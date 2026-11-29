@@ -2,7 +2,8 @@
  * Engine-agnostic rigid-segment biomechanics for MANN-K.
  *
  * No React or Three.js. A 3D world can call `getState(pose)` every frame
- * and `stepGait(t)` to drive the named gait keyframes.
+ * and `stepGait(t)` to drive the named gait keyframes. Dynamic walking with
+ * capture-point foot placement lives in `gait.ts` (`createWalker`).
  *
  * World frame: Y-up, X-forward, Z-to-the-person's-right. SI units (m, kg, N·m).
  * Gravity is (0, −g, 0) with g = 9.80665 m/s² (standard, not a body measurement).
@@ -35,6 +36,23 @@ import {
 import { JOINTS, STATES } from "./catalog.ts";
 
 export const G = 9.80665;
+
+/** LIPM natural frequency ω0 = √(g / z0). z0 is the standing COM height. */
+export function lipmOmega(comHeightM: number): number {
+  const z0 = Math.max(comHeightM, 1e-4);
+  return Math.sqrt(G / z0);
+}
+
+/**
+ * Extrapolated COM / capture point in the horizontal plane
+ * (Hof 2008, Gait Posture 27:192–198, ξ = x + ẋ/ω0;
+ * Pratt et al. 2006 “Capture Point”).
+ */
+export function capturePointOf(com: Vec3, vel: Vec2, comHeightM: number): Vec2 {
+  const w = lipmOmega(comHeightM);
+  return { x: com.x + vel.x / w, z: com.z + vel.z / w };
+}
+
 
 export type Vec3 = { x: number; y: number; z: number };
 export type Vec2 = { x: number; z: number };
@@ -757,7 +775,7 @@ export function getState(pose: PoseMap = {}, options: BiomechOptions = {}): Body
   };
 }
 
-function convexHull(points: Vec2[]): Vec2[] {
+export function convexHull(points: Vec2[]): Vec2[] {
   const pts = points
     .slice()
     .sort((a, b) => (a.x === b.x ? a.z - b.z : a.x - b.x))
@@ -780,7 +798,7 @@ function convexHull(points: Vec2[]): Vec2[] {
   return lower.concat(upper);
 }
 
-function pointInPolygon(p: Vec2, poly: Vec2[]): boolean {
+export function pointInPolygon(p: Vec2, poly: Vec2[]): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i];
@@ -791,7 +809,7 @@ function pointInPolygon(p: Vec2, poly: Vec2[]): boolean {
   return inside;
 }
 
-function signedEdgeDistance(p: Vec2, poly: Vec2[], inside: boolean): number {
+export function signedEdgeDistance(p: Vec2, poly: Vec2[], inside: boolean): number {
   let min = Infinity;
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i];

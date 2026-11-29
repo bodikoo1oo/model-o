@@ -4,7 +4,7 @@
 
 Сирий `body_research_all.csv` у репозиторій не входить (окремий дамп ~12 МБ). Похідні з нього ряди (денні гормони, архітектура кінцівок) лежать у `src/model/`.
 
-Біомеханічний шар `src/model/biomech.ts` не залежить від React чи Three: його можна викликати з 3D-світу як `getState(pose)` і `stepGait(t)`.
+Біомеханічний шар `src/model/biomech.ts` не залежить від React чи Three: його можна викликати з 3D-світу як `getState(pose)` і `stepGait(t)`. Динамічна хода з точкою захоплення (capture point) — `createWalker()` / `walker.step(dt, input)` у `src/model/gait.ts`.
 
 ```bash
 npm install

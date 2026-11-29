@@ -9,6 +9,7 @@ import {
   statureScale,
 } from "./body.ts";
 import { getState, restPoseMap, stepGait } from "./biomech.ts";
+import { createWalker, HABITUAL_GAIT, scaleHabitual } from "./gait.ts";
 import { EXTRA_STATES } from "./extra-states.ts";
 import { JOINTS, SLOTS, STATES, endometriumOn, nearestHormone } from "./catalog.ts";
 import { HORMONE_DAY_MAX, HORMONE_DAY_MIN, HORMONES } from "./hormones-daily.ts";
@@ -166,5 +167,85 @@ describe("COM, balance and gravity torques", () => {
       }
     }
     assert.deepEqual([...seen].sort(), ["mid", "push", "strike", "swing"]);
+  });
+});
+
+
+describe("dynamic gait controller", () => {
+  const dt = 1 / 60;
+  const seconds = 8;
+  const n = Math.round(seconds / dt);
+
+  it("stays dynamically balanced over N steps on flat ground and respects joint limits", () => {
+    const walker = createWalker();
+    let maxSteps = 0;
+    let outside = 0;
+    const samples: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const s = walker.step(dt);
+      maxSteps = Math.max(maxSteps, s.stepsTaken);
+      samples.push(i);
+      if (!s.dynamicallyBalanced) outside += 1;
+      for (const joint of JOINTS) {
+        const value = s.pose[joint.id] ?? joint.rest;
+        assert.ok(value >= joint.min - 1e-6, `${joint.id} ${value} < min ${joint.min} at t=${s.timeS}`);
+        assert.ok(value <= joint.max + 1e-6, `${joint.id} ${value} > max ${joint.max} at t=${s.timeS}`);
+      }
+    }
+    const gait = scaleHabitual(ANSUR_STATURE_MM);
+    const expectedSteps = (seconds / gait.periodS) * 2;
+    assert.ok(maxSteps >= 6, `expected several steps, got ${maxSteps}`);
+    assert.ok(maxSteps >= expectedSteps * 0.7, `steps ${maxSteps} vs expected ~${expectedSteps.toFixed(1)}`);
+    assert.ok(outside / n <= 0.05, `unbalanced frames ${outside}/${n}`);
+  });
+
+  it("habitual speed and step length stay in the scaled DP69 range", () => {
+    const walker = createWalker();
+    const gait = scaleHabitual(ANSUR_STATURE_MM);
+    const heels: { x: number; z: number; side: "L" | "R" }[] = [];
+    let lastSteps = 0;
+    const speeds: number[] = [];
+    let prev = walker.getState();
+    for (let i = 0; i < n; i++) {
+      const s = walker.step(dt);
+      const inst = Math.hypot(s.comVel.x, s.comVel.z);
+      if (s.timeS > 1) speeds.push(inst);
+      if (s.stepsTaken > lastSteps) {
+        const side = s.stepsTaken % 2 === 1 ? "R" : "L";
+        const ankle = side === "R" ? s.footR : s.footL;
+        heels.push({ ...ankle, side });
+        lastSteps = s.stepsTaken;
+      }
+      prev = s;
+    }
+    void prev;
+    const meanSpeed = speeds.reduce((a, b) => a + b, 0) / speeds.length;
+    // 2 SD of the source sample, after the same stature scaling used for the target.
+    const rVel = Math.sqrt(ANSUR_STATURE_MM / 1000 / HABITUAL_GAIT.refStatureM);
+    const rLen = ANSUR_STATURE_MM / 1000 / HABITUAL_GAIT.refStatureM;
+    assert.ok(
+      Math.abs(meanSpeed - gait.speedMps) < 2 * HABITUAL_GAIT.speedSdMps * rVel,
+      `mean speed ${meanSpeed.toFixed(3)} vs target ${gait.speedMps.toFixed(3)}`,
+    );
+    const sl: number[] = [];
+    for (let i = 1; i < heels.length; i++) {
+      sl.push(Math.hypot(heels[i].x - heels[i - 1].x, heels[i].z - heels[i - 1].z));
+    }
+    const meanSL = sl.reduce((a, b) => a + b, 0) / sl.length;
+    assert.ok(
+      Math.abs(meanSL - gait.stepLengthM) < 2 * HABITUAL_GAIT.stepLengthSdM * rLen,
+      `mean step length ${meanSL.toFixed(3)} vs target ${gait.stepLengthM.toFixed(3)}`,
+    );
+  });
+
+  it("manual direction input changes the walk heading", () => {
+    const walker = createWalker();
+    for (let i = 0; i < 60; i++) walker.step(dt);
+    const before = walker.getState();
+    for (let i = 0; i < 180; i++) walker.step(dt, { direction: { x: 0, z: 1 } });
+    const after = walker.getState();
+    const headingShift = after.heading - before.heading;
+    assert.ok(headingShift > 0.3, `heading should increase toward +Z, got ${before.heading} → ${after.heading}`);
+    assert.ok(after.com.z > before.com.z + 0.2, `COM should move in +Z, ${before.com.z} → ${after.com.z}`);
   });
 });

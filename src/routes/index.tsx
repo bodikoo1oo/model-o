@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { MannequinView } from "@/components/MannequinView";
 import { DEFAULT_MASS_KG, DEFAULT_STATURE_MM,
@@ -16,6 +16,7 @@ import { EXTRA_LIGAMENTS } from "@/model/extra-ligaments";
 import { EXTRA_STATES } from "@/model/extra-states";
 import { GRAPH_EDGES, GRAPH_NODES, GRAPH_SUMMARY } from "@/model/structure-graph";
 import { getState, stepGait } from "@/model/biomech";
+import { createWalker, scaleHabitual, type Walker, type WalkerSnapshot } from "@/model/gait";
 import { LIMB_MUSCLES } from "@/model/limb-muscles";
 import { numSlot, useModel } from "@/model/store";
 
@@ -47,12 +48,18 @@ function Home() {
   const sceneKey = useModel((s) => `${s.hydrated}:${JSON.stringify(s.overrides)}`);
   const [tab, setTab] = useState<Tab>("states");
   const [group, setGroup] = useState("Усі");
+  const [walking, setWalking] = useState(false);
+  const [walkSpeed, setWalkSpeed] = useState<number | "habit">("habit");
+  const [walkTurn, setWalkTurn] = useState(0);
+  const [walkSnap, setWalkSnap] = useState<WalkerSnapshot | null>(null);
+  const walkerRef = useRef<Walker | null>(null);
 
   useEffect(() => {
     hydrate();
   }, [hydrate]);
 
   useEffect(() => {
+    if (walking) return;
     if (!playing) return;
     const start = performance.now();
     let raf = 0;
@@ -63,7 +70,32 @@ function Home() {
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [playing]);
+  }, [playing, walking]);
+
+  useEffect(() => {
+    if (!walking) {
+      walkerRef.current = null;
+      setWalkSnap(null);
+      return;
+    }
+    const walker = createWalker({ statureMm, massKg: massKgBody });
+    walkerRef.current = walker;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+      last = now;
+      const speed = walkSpeed === "habit" ? undefined : walkSpeed;
+      const snap = walker.step(dt, { speed, turnRate: walkTurn });
+      useModel.getState().applyPose(snap.pose, "gait_walk");
+      setWalkSnap(snap);
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+    // stature/mass are read once when walking starts
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walking, walkSpeed, walkTurn]);
 
   const slots = useMemo<Slot[]>(
     () =>
@@ -107,12 +139,24 @@ function Home() {
         <section className="overflow-hidden rounded-xl border border-border bg-surface">
           <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2">
             <p className="text-sm">Оболонка з обхватів</p>
-            <p className={`font-mono text-xs ${snapshot.balanced ? "text-primary" : "text-warn"}`}>
-              {snapshot.balanced
-                ? `рівновага · запас ${(snapshot.support.marginM * 100).toFixed(1)} см`
-                : snapshot.support.contactingFeet.length === 0
-                  ? "немає опори"
-                  : `поза опорою · ${(snapshot.support.marginM * 100).toFixed(1)} см`}
+            <p className={`font-mono text-xs ${
+              walkSnap
+                ? walkSnap.dynamicallyBalanced
+                  ? "text-primary"
+                  : "text-warn"
+                : snapshot.balanced
+                  ? "text-primary"
+                  : "text-warn"
+            }`}>
+              {walkSnap
+                ? walkSnap.dynamicallyBalanced
+                  ? `динамічна рівновага · CP запас ${(walkSnap.supportWorld.marginM * 100).toFixed(1)} см · ${walkSnap.speedMps.toFixed(2)} м/с`
+                  : `CP поза опорою · ${(walkSnap.supportWorld.marginM * 100).toFixed(1)} см`
+                : snapshot.balanced
+                  ? `рівновага · запас ${(snapshot.support.marginM * 100).toFixed(1)} см`
+                  : snapshot.support.contactingFeet.length === 0
+                    ? "немає опори"
+                    : `поза опорою · ${(snapshot.support.marginM * 100).toFixed(1)} см`}
             </p>
           </div>
           <div className="flex flex-wrap gap-1 border-b border-border px-3 py-2">
@@ -172,7 +216,28 @@ function Home() {
             ))}
           </div>
 
-          {tab === "states" && <StatesPanel stateId={stateId} playing={playing} onPlay={togglePlay} onState={applyState} />}
+          {tab === "states" && (
+              <StatesPanel
+                stateId={stateId}
+                playing={playing}
+                onPlay={togglePlay}
+                onState={applyState}
+                walking={walking}
+                onWalk={() => {
+                  setWalking((on) => {
+                    const next = !on;
+                    if (next && playing) togglePlay();
+                    return next;
+                  });
+                }}
+                walkSpeed={walkSpeed}
+                onWalkSpeed={setWalkSpeed}
+                walkTurn={walkTurn}
+                onWalkTurn={setWalkTurn}
+                walkSnap={walkSnap}
+                statureMm={statureMm}
+              />
+            )}
           {tab === "graph" && <GraphPanel stateId={stateId} />}
 
           {tab === "slots" && (
@@ -363,11 +428,27 @@ function StatesPanel({
   playing,
   onPlay,
   onState,
+  walking,
+  onWalk,
+  walkSpeed,
+  onWalkSpeed,
+  walkTurn,
+  onWalkTurn,
+  walkSnap,
+  statureMm,
 }: {
   stateId: string;
   playing: boolean;
   onPlay: () => void;
   onState: (id: string) => void;
+  walking: boolean;
+  onWalk: () => void;
+  walkSpeed: number | "habit";
+  onWalkSpeed: (v: number | "habit") => void;
+  walkTurn: number;
+  onWalkTurn: (v: number) => void;
+  walkSnap: WalkerSnapshot | null;
+  statureMm: number;
 }) {
   const ligamentMm = useModel((s) => s.ligamentMm);
   const allStates = [...STATES, ...EXTRA_STATES];
@@ -386,13 +467,43 @@ function StatesPanel({
   return (
     <div className="flex max-h-[70vh] flex-col gap-3 overflow-auto p-3 text-sm">
       <div className="flex flex-wrap gap-1">
-        <button type="button" className={`min-h-11 rounded-md px-3 text-sm font-medium ${playing ? "bg-primary text-primary-ink" : "bg-bg text-muted"}`} onClick={onPlay}>
-          {playing ? "Зупинити ходу" : "Грати ходу без зупинки"}
+        <button type="button" className={`min-h-11 rounded-md px-3 text-sm font-medium ${playing && !walking ? "bg-primary text-primary-ink" : "bg-bg text-muted"}`} onClick={onPlay} disabled={walking}>
+          {playing && !walking ? "Зупинити ходу" : "Грати ключі ходи"}
+        </button>
+        <button type="button" className={`min-h-11 rounded-md px-3 text-sm font-medium ${walking ? "bg-primary text-primary-ink" : "bg-bg text-muted"}`} onClick={onWalk}>
+          {walking ? "Зупинити контролер" : "Йти контролером"}
         </button>
         <button type="button" className="min-h-11 rounded-md bg-bg px-3 text-sm text-muted" onClick={() => useModel.getState().resetPose()}>
           Скинути позу
         </button>
       </div>
+      {walking && (
+        <div className="flex flex-col gap-2 rounded-md border border-border bg-bg px-3 py-2 text-xs text-muted">
+          <p>
+            Звичайна швидкість {scaleHabitual(statureMm).speedMps.toFixed(2)} м/с (DP69K11, масштабовано до зросту).
+            {walkSnap
+              ? ` ЦМ ${walkSnap.com.x.toFixed(2)}, ${walkSnap.com.z.toFixed(2)} м · CP ${walkSnap.capturePoint.x.toFixed(2)}, ${walkSnap.capturePoint.z.toFixed(2)} м · курс ${((walkSnap.heading * 180) / Math.PI).toFixed(0)}°.`
+              : ""}
+          </p>
+          <label className="flex items-center gap-2">
+            <span className="w-20">Швидкість</span>
+            <input
+              type="range"
+              min={0}
+              max={1.6}
+              step={0.05}
+              value={walkSpeed === "habit" ? scaleHabitual(statureMm).speedMps : walkSpeed}
+              onChange={(e) => onWalkSpeed(Number(e.target.value))}
+            />
+            <span className="font-mono">{(walkSpeed === "habit" ? scaleHabitual(statureMm).speedMps : walkSpeed).toFixed(2)} м/с</span>
+          </label>
+          <label className="flex items-center gap-2">
+            <span className="w-20">Поворот</span>
+            <input type="range" min={-1} max={1} step={0.05} value={walkTurn} onChange={(e) => onWalkTurn(Number(e.target.value))} />
+            <span className="font-mono">{walkTurn.toFixed(2)} рад/с</span>
+          </label>
+        </div>
+      )}
       {groups.map(([name, items]) => (
         <div key={name}>
           <p className="mb-1 text-xs text-muted">{name}</p>
