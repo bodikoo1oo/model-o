@@ -53,6 +53,7 @@ type ModelState = Persisted & {
   applyState: (id: string) => void;
   setLayer: (id: keyof Layers, on: boolean) => void;
   resetPose: () => void;
+  applyPose: (pose: Record<string, number>, stateId?: string) => void;
   slotValue: (id: string) => string;
   resolvedSlots: () => Slot[];
 };
@@ -169,8 +170,13 @@ export const useModel = create<ModelState>((set, get) => ({
   },
   resetPose: () => {
     const pose = restPose();
-    set({ pose });
-    save({ ...get(), pose });
+    set({ pose, stateId: "neutral" });
+    save({ ...get(), pose, stateId: "neutral" });
+  },
+  applyPose: (partial, stateId = "custom") => {
+    const pose = { ...restPose(), ...partial };
+    set({ pose, stateId });
+    save({ ...get(), pose, stateId });
   },
   slotValue: (id) => {
     const override = get().overrides[id];

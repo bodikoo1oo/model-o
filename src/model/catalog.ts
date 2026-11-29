@@ -1,3 +1,8 @@
+import { HORMONES, nearestHormone, type HormoneRow, HORMONE_DAY_MIN, HORMONE_DAY_MAX } from "./hormones-daily.ts";
+
+export { HORMONES, nearestHormone, HORMONE_DAY_MIN, HORMONE_DAY_MAX };
+export type { HormoneRow };
+
 export type SlotStatus = "filled" | "partial" | "empty";
 
 export type Slot = {
@@ -86,7 +91,7 @@ export const STATES: BodyState[] = [
 
 /** Schematic segment lengths in mm. Marked partial where not taken from a measured row. */
 export const SLOTS: Slot[] = [
-  { id: "stature_mm", group: "Сегменти", label: "Зріст", unit: "мм", value: "1620", status: "partial", source: "базова модель MANN-K", note: "Масштаб довжин de Leva: × зріст/1735." },
+  { id: "stature_mm", group: "Сегменти", label: "Зріст", unit: "мм", value: "1628.43", status: "filled", source: "ANSUR II, n=1985, mean (DP76A01)", note: "Середнє жіночої вибірки, SD 64.19; P50 1626. Довжини de Leva масштабуються × зріст/1735." },
   { id: "len_head", group: "Сегменти", label: "Голова з шиєю", unit: "мм", value: "200.2", status: "filled", source: "de Leva 1996, S01", note: "Таблиця для 1735 мм." },
   { id: "len_torso_up", group: "Сегменти", label: "Верхній тулуб", unit: "мм", value: "142.5", status: "filled", source: "de Leva 1996, S03", note: "Разом S03+S04+S05 = 529.3 мм тулуба." },
   { id: "len_torso_mid", group: "Сегменти", label: "Середній тулуб", unit: "мм", value: "205.3", status: "filled", source: "de Leva 1996, S04", note: "" },
@@ -156,8 +161,8 @@ export const SLOTS: Slot[] = [
   { id: "mass_torso_up_pct", group: "Маси", label: "Верхній тулуб", unit: "%", value: "15.45", status: "filled", source: "de Leva 1996", note: "S03" },
   { id: "mass_torso_mid_pct", group: "Маси", label: "Середній тулуб", unit: "%", value: "14.65", status: "filled", source: "de Leva 1996", note: "S04" },
   { id: "mass_pelvis_pct", group: "Маси", label: "Таз", unit: "%", value: "12.47", status: "filled", source: "de Leva 1996", note: "S05" },
-  { id: "mass_thigh_pct", group: "Маси", label: "Стегно (одне)", unit: "%", value: "14.78", status: "filled", source: "de Leva 1996", note: "S09, частка пари в джерелі — звірити" },
-  { id: "body_mass_kg", group: "Маси", label: "Маса тіла", unit: "кг", value: "61.9", status: "partial", source: "de Leva 1996", note: "Еталон вибірки, не маса цього манекена." },
+  { id: "mass_thigh_pct", group: "Маси", label: "Стегно (одне)", unit: "%", value: "14.78", status: "filled", source: "de Leva 1996", note: "S09, одне стегно. Парні кінцівки в таблиці вже як одна сторона: 2×(стегно+гомілка+стопа+плече+передпліччя+кисть) + голова + три сегменти тулуба = 100%." },
+  { id: "body_mass_kg", group: "Маси", label: "Маса тіла", unit: "кг", value: "67.75", status: "filled", source: "ANSUR II, n=1985, mean (DP76A01)", note: "Середнє тієї самої жіночої вибірки, що й обхвати, SD 10.99; P50 66.8. Частки маси сегментів лишаються de Leva і множаться на цю масу." },
   { id: "breast_ml_menses", group: "Цикл", label: "Груди, менструація", unit: "мл", value: "564", status: "filled", source: "Hussain 1999", note: "Орієнтир; ліва 561, права 567" },
   { id: "breast_scale_ovulation", group: "Цикл", label: "Груди, масштаб на овуляції", unit: "×", value: "0.945", status: "filled", source: "Hussain 1999", note: "Відносно менструації" },
   { id: "breast_scale_premenses", group: "Цикл", label: "Груди, перед місячними", unit: "×", value: "1.081", status: "filled", source: "Hussain 1999", note: "" },
@@ -171,27 +176,7 @@ export const SLOTS: Slot[] = [
   { id: "muscle_paths", group: "Геометрія", label: "Лінії м’язів тулуба", unit: "", value: "24", status: "filled", source: "trunk_model_spec_v2", note: "Ніг і рук досі немає." },
 ];
 
-export type HormoneRow = {
-  day: number;
-  oestr: number;
-  prog: number;
-  lh: number;
-  fsh: number;
-};
 
-/** Means, day relative to LH peak. Oestradiol in pmol/L. */
-export const HORMONES: HormoneRow[] = [
-  { day: -16, oestr: 138, prog: 1.08, lh: 7.0, fsh: 5.6 },
-  { day: -7, oestr: 229, prog: 0.67, lh: 6.8, fsh: 6.7 },
-  { day: -2, oestr: 885, prog: 0.76, lh: 9.6, fsh: 4.6 },
-  { day: -1, oestr: 1195, prog: 0.78, lh: 16.4, fsh: 5.7 },
-  { day: 0, oestr: 953, prog: 1.09, lh: 37.8, fsh: 11.4 },
-  { day: 1, oestr: 355, prog: 1.61, lh: 14.1, fsh: 7.7 },
-  { day: 4, oestr: 500, prog: 6.99, lh: 7.6, fsh: 5.0 },
-  { day: 8, oestr: 587, prog: 8.96, lh: 5.9, fsh: 3.7 },
-  { day: 12, oestr: 650, prog: 3.26, lh: 10.9, fsh: 4.0 },
-  { day: 14, oestr: 323, prog: 2.68, lh: 11.8, fsh: 6.2 },
-];
 
 export type EndoBin = { from: number; to: number; median: number; n: number };
 
@@ -209,12 +194,6 @@ export const ENDOMETRIUM: EndoBin[] = [
   { from: 25, to: 26, median: 9.2, n: 25 },
   { from: 27, to: 30, median: 9.4, n: 22 },
 ];
-
-export function nearestHormone(day: number): HormoneRow {
-  return HORMONES.reduce((best, row) =>
-    Math.abs(row.day - day) < Math.abs(best.day - day) ? row : best,
-  );
-}
 
 export function endometriumOn(day: number): EndoBin | undefined {
   return ENDOMETRIUM.find((bin) => day >= bin.from && day <= bin.to);

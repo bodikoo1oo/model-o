@@ -1,5 +1,7 @@
 #!/bin/sh
-cd /workspace
+# Start the dev server from this repository if nothing is already on port 8080.
+ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+cd "$ROOT"
 if curl -sf -o /dev/null --max-time 1 http://127.0.0.1:8080/; then
   exit 0
 fi

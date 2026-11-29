@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import {
+import { DEFAULT_STATURE_MM,
   BALL_FOOT_MM,
   BREADTH,
   CALCANEUS,
@@ -258,7 +258,7 @@ export function MannequinView() {
       return mesh;
     };
 
-    const scale = statureScale(numSlot("stature_mm", 1620));
+    const scale = statureScale(numSlot("stature_mm", DEFAULT_STATURE_MM));
     const segM = (slot: string, tableMm: number) => (numSlot(slot, tableMm) * scale) / 1000;
     const boneM = (slot: string, tableMm: number) => numSlot(slot, tableMm) / 1000;
     const mm = (slot: string, tableMm: number) => numSlot(slot, tableMm);

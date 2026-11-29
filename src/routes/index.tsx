@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { MannequinView } from "@/components/MannequinView";
-import {
+import { DEFAULT_MASS_KG, DEFAULT_STATURE_MM,
   KNEE_LIGAMENTS,
   MUSCLE_PHYS,
   ROUND_LIGAMENT_MM,
@@ -11,10 +11,12 @@ import {
   statureScale,
   tendonForceN,
 } from "@/model/body";
-import { JOINTS, SLOTS, STATES, endometriumOn, nearestHormone, type Slot } from "@/model/catalog";
+import { HORMONE_DAY_MAX, HORMONE_DAY_MIN, JOINTS, SLOTS, STATES, endometriumOn, nearestHormone, type Slot } from "@/model/catalog";
 import { EXTRA_LIGAMENTS } from "@/model/extra-ligaments";
 import { EXTRA_STATES } from "@/model/extra-states";
 import { GRAPH_EDGES, GRAPH_NODES, GRAPH_SUMMARY } from "@/model/structure-graph";
+import { getState, stepGait } from "@/model/biomech";
+import { LIMB_MUSCLES } from "@/model/limb-muscles";
 import { numSlot, useModel } from "@/model/store";
 
 export const Route = createFileRoute("/")({ component: Home });
@@ -36,6 +38,7 @@ function Home() {
   const layers = useModel((s) => s.layers);
   const setLayer = useModel((s) => s.setLayer);
   const applyState = useModel((s) => s.applyState);
+  const resetPose = useModel((s) => s.resetPose);
   const stateId = useModel((s) => s.stateId);
   const playing = useModel((s) => s.playing);
   const togglePlay = useModel((s) => s.togglePlay);
@@ -51,13 +54,15 @@ function Home() {
 
   useEffect(() => {
     if (!playing) return;
-    const order = ["gait_strike", "gait_mid", "gait_push", "gait_swing"];
-    const timer = window.setInterval(() => {
-      const current = useModel.getState().stateId;
-      const index = order.indexOf(current);
-      useModel.getState().applyState(order[(index + 1) % order.length]);
-    }, 1200);
-    return () => window.clearInterval(timer);
+    const start = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const step = stepGait((now - start) / 1000, { periodS: 1.2 });
+      useModel.getState().applyPose(step.pose, `gait_${step.phase}`);
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
   }, [playing]);
 
   const slots = useMemo<Slot[]>(
@@ -74,6 +79,14 @@ function Home() {
   const empty = slots.filter((slot) => slot.status === "empty").length;
   const hormone = nearestHormone(lhDay);
   const lining = endometriumOn(mensesDay);
+  const statureMm = numSlot("stature_mm", DEFAULT_STATURE_MM);
+  const massKgBody = numSlot("body_mass_kg", DEFAULT_MASS_KG);
+  const snapshot = useMemo(
+    () => getState(pose, { statureMm, massKg: massKgBody }),
+    // overrides change slot-driven stature/mass
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pose, statureMm, massKgBody, overrides],
+  );
 
   return (
     <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-4 p-4 md:p-6">
@@ -92,8 +105,15 @@ function Home() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.8fr)]">
         <section className="overflow-hidden rounded-xl border border-border bg-surface">
-          <div className="flex items-center justify-between border-b border-border px-4 py-2">
+          <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2">
             <p className="text-sm">Оболонка з обхватів</p>
+            <p className={`font-mono text-xs ${snapshot.balanced ? "text-primary" : "text-warn"}`}>
+              {snapshot.balanced
+                ? `рівновага · запас ${(snapshot.support.marginM * 100).toFixed(1)} см`
+                : snapshot.support.contactingFeet.length === 0
+                  ? "немає опори"
+                  : `поза опорою · ${(snapshot.support.marginM * 100).toFixed(1)} см`}
+            </p>
           </div>
           <div className="flex flex-wrap gap-1 border-b border-border px-3 py-2">
             {(
@@ -125,7 +145,7 @@ function Home() {
             <MannequinView key={sceneKey} />
           </div>
           <p className="border-t border-border px-4 py-2 text-xs text-muted">
-            Рука виходить з-під плеча, не з його середини. Поки ти пишеш, працюю я. Коли мовчиш, той самий хід підхоплює сам, раз на хвилину.
+            Рука виходить з-під плеча, не з його середини.
           </p>
         </section>
 
@@ -239,8 +259,8 @@ function Home() {
                 <input
                   className="mt-1 h-11 w-full accent-primary"
                   type="range"
-                  min={-16}
-                  max={14}
+                  min={HORMONE_DAY_MIN}
+                  max={HORMONE_DAY_MAX}
                   value={lhDay}
                   onChange={(event) => setLhDay(Number(event.target.value))}
                 />
@@ -252,7 +272,7 @@ function Home() {
                 <div className="rounded-md bg-bg p-2">FSH {hormone.fsh}</div>
               </dl>
               <p className="text-xs text-muted">
-                Показано найближчий виміряний день ({hormone.day}), не інтерполяцію.
+                Денне середнє, день {hormone.day} відносно піку LH (n={hormone.nLh} для LH). Не інтерполяція. Після дня +11 дві когорти розходяться — див. примітку в джерелі.
               </p>
               <label className="block">
                 <span className="flex justify-between">
@@ -365,9 +385,14 @@ function StatesPanel({
   const tableOnly = EXTRA_LIGAMENTS.filter((item) => !drawn.has(item.id));
   return (
     <div className="flex max-h-[70vh] flex-col gap-3 overflow-auto p-3 text-sm">
-      <button type="button" className={`min-h-11 rounded-md px-3 text-sm font-medium ${playing ? "bg-primary text-primary-ink" : "bg-bg text-muted"}`} onClick={onPlay}>
-        {playing ? "Зупинити ходу" : "Грати ходу без зупинки"}
-      </button>
+      <div className="flex flex-wrap gap-1">
+        <button type="button" className={`min-h-11 rounded-md px-3 text-sm font-medium ${playing ? "bg-primary text-primary-ink" : "bg-bg text-muted"}`} onClick={onPlay}>
+          {playing ? "Зупинити ходу" : "Грати ходу без зупинки"}
+        </button>
+        <button type="button" className="min-h-11 rounded-md bg-bg px-3 text-sm text-muted" onClick={() => useModel.getState().resetPose()}>
+          Скинути позу
+        </button>
+      </div>
       {groups.map(([name, items]) => (
         <div key={name}>
           <p className="mb-1 text-xs text-muted">{name}</p>
@@ -410,6 +435,7 @@ function StatesPanel({
         {tableOnly.map((item) => (
           <li key={item.id}>
             {item.label}: {item.lengthMm} мм · {item.n}
+            {item.stiffnessNperMm != null ? ` · k ${item.stiffnessNperMm} Н/мм` : ""}
           </li>
         ))}
       </ul>
@@ -419,10 +445,16 @@ function StatesPanel({
 
 function PhysicsPanel({ muscleId, onMuscle }: { muscleId: string; onMuscle: (id: string) => void }) {
   useModel((s) => s.overrides);
-  const massKg = numSlot("body_mass_kg", 61.9);
-  const scale = statureScale(numSlot("stature_mm", 1620));
+  const pose = useModel((s) => s.pose);
+  const massKg = numSlot("body_mass_kg", DEFAULT_MASS_KG);
+  const statureMm = numSlot("stature_mm", DEFAULT_STATURE_MM);
+  const scale = statureScale(statureMm);
+  const snapshot = getState(pose, { statureMm, massKg });
   const muscle = MUSCLE_PHYS.find((item) => item.id === muscleId) ?? MUSCLE_PHYS[0];
   const force = tendonForceN(muscle);
+  const focusTorques = snapshot.joints.filter((joint) =>
+    /^(lumbar_flex|thoracic_flex|hip_flex_|knee_flex_|ankle_|shoulder_flex_)/.test(joint.id),
+  );
 
   return (
     <div className="flex max-h-[70vh] flex-col gap-3 overflow-auto p-3 text-sm">
@@ -448,6 +480,17 @@ function PhysicsPanel({ muscleId, onMuscle }: { muscleId: string; onMuscle: (id:
             </li>
           );
         })}
+      </ul>
+      <p className="text-xs text-muted">
+        Моменти сили ваги відносно осі суглоба, з поточної пози. Доповнюють, а не замінюють, таблицю пучків тулуба нижче (та не перераховується з пози). ЦМ на висоті {(snapshot.com.y * 100).toFixed(1)} см.
+      </p>
+      <ul className="flex flex-col gap-1 font-mono text-xs">
+        {focusTorques.map((joint) => (
+          <li key={joint.id} className="flex justify-between rounded-md bg-bg px-2 py-1">
+            <span>{joint.label}</span>
+            <span className="text-primary">{joint.gravityTorqueNm.toFixed(2)} Н·м</span>
+          </li>
+        ))}
       </ul>
       <label className="block">
         <span>Пучок тулуба</span>
@@ -481,6 +524,22 @@ function PhysicsPanel({ muscleId, onMuscle }: { muscleId: string; onMuscle: (id:
       <p className="text-xs text-muted">
         Плече зі статичної таблиці рівнів L3, T12, J1, J2. Повзунки пози його не перераховують. Додатне плече — згинач. Лінія пучка на схемі підсвічена.
       </p>
+      <p className="text-xs text-muted">М’язи кінцівок: довжини й PCSA з каталогу, без вигаданих ліній шляху.</p>
+      <ul className="flex max-h-64 flex-col gap-1 overflow-auto font-mono text-xs">
+        {LIMB_MUSCLES.map((item) => (
+          <li key={item.id} className="rounded-md bg-bg px-2 py-1">
+            <span className="flex justify-between gap-2">
+              <span>{item.label}</span>
+              <span className="text-muted">{item.region === "lower" ? "нога" : "рука"}</span>
+            </span>
+            <span className="text-muted">
+              {item.lengthMm != null ? `L ${item.lengthMm} мм` : "L —"}
+              {item.pcsaCm2 != null ? ` · PCSA ${item.pcsaCm2} см²` : ""}
+              {item.volumeMl != null ? ` · V ${item.volumeMl} мл` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

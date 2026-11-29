@@ -1,6 +1,7 @@
 /** Measured drivers for the schematic rig. Placement that is not in the table is marked schematic. */
 
 export const DELEVA_STATURE_MM = 1735;
+/** de Leva 1996 female sample mass. Not the mass of this mannequin. */
 export const DELEVA_MASS_KG = 61.9;
 
 export type SegId = "head" | "up" | "mid" | "pelvis" | "uarm" | "farm" | "hand" | "thigh" | "shank" | "foot";
@@ -68,7 +69,13 @@ export const GIRTH = {
   wristMm: 154.79,
 };
 
+/** ANSUR II women, n=1985, derived mean of public CSV (DP76A01). */
 export const ANSUR_STATURE_MM = 1628.43;
+/** Same sample, derived mean body mass (DP76A01). P50 is 66.8 kg. */
+export const ANSUR_MASS_KG = 67.75;
+/** Defaults for this mannequin: ANSUR II female means, same sample as the girths. */
+export const DEFAULT_STATURE_MM = ANSUR_STATURE_MM;
+export const DEFAULT_MASS_KG = ANSUR_MASS_KG;
 /** stature − cervicale. Head and neck together, not a neck length. */
 export const HEAD_NECK_MM = 232.79;
 export const PALM_MM = 108.69;
