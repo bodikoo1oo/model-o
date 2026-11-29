@@ -1,0 +1,1127 @@
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import {
+  BALL_FOOT_MM,
+  BREADTH,
+  CALCANEUS,
+  CERVICAL,
+  CLAVICLE,
+  DORSAL_ARCH_MM,
+  ELBOW_BREADTH_MM,
+  FEMUR_CONDYLE_MM,
+  FOOT_LENGTH_MM,
+  FOOT_RAYS,
+  GIRTH,
+  HALLUX_ABD_DEG,
+  HEAD_NECK_MM,
+  INTERNIPPLE_MM,
+  KNEE_LIGAMENTS,
+  LUMBAR,
+  NAC,
+  PATELLA,
+  PELVIS_BONE,
+  ROUND_LIGAMENT_MM,
+  SCAPULA,
+  TIBIA_PLATEAU_MM,
+  THORACIC_LOW,
+  MALLEOLUS_MM,
+  PALM_MM,
+  DIGITS,
+  LEVELS,
+  MUSCLES,
+  ORGANS,
+  SEGMENTS,
+  TRUNK_Z0,
+  breastScale,
+  circRadiusM,
+  ellipseDepthMm,
+  envelopeRadius,
+  follicleMm,
+  ovaryMl,
+  sphereRadiusM,
+  statureScale,
+  uterusMl,
+  type TrunkSeg,
+} from "@/model/body";
+import { endometriumOn } from "@/model/catalog";
+import { useModel, numSlot, type Layers } from "@/model/store";
+
+const BONE = 0xd7d2c4;
+const JOINT = 0xc6f25c;
+const MARK = 0xe0a15a;
+const MUSCLE = 0x93a08b;
+const PLASTER = 0xe7d4c3;
+
+function capsule(length: number, radius: number, color: number, opacity = 1, layer?: keyof Layers) {
+  const geo = new THREE.CapsuleGeometry(radius, Math.max(length - radius * 2, 0.01), 5, 10);
+  const mat = new THREE.MeshStandardMaterial({
+    color,
+    roughness: 0.72,
+    metalness: 0.04,
+    transparent: opacity < 1,
+    opacity,
+    depthWrite: opacity >= 1,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  if (layer) mesh.userData.layer = layer;
+  return mesh;
+}
+
+function ball(radius: number, color: number, opacity = 1, layer?: keyof Layers) {
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 18, 14),
+    new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.55,
+      metalness: 0.08,
+      transparent: opacity < 1,
+      opacity,
+      depthWrite: opacity >= 1,
+    }),
+  );
+  if (layer) mesh.userData.layer = layer;
+  return mesh;
+}
+
+function rod(length: number, radius: number) {
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, Math.max(length, 0.004), 6),
+    new THREE.MeshStandardMaterial({ color: BONE, roughness: 0.45, metalness: 0.12 }),
+  );
+  mesh.userData.layer = "bones";
+  return mesh;
+}
+
+type Station = { y: number; rx: number; rz: number; z?: number };
+
+/** Loft along local Y. Cross-section is an ellipse; z shifts the center. */
+function loftGeometry(stations: Station[], segs = 28, caps: "both" | "none" | "bottom" = "both") {
+  const geo = new THREE.BufferGeometry();
+  const stride = segs;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (const s of stations) {
+    for (let j = 0; j < segs; j++) {
+      const a = (j / segs) * Math.PI * 2;
+      pos.push(Math.cos(a) * s.rx, s.y, Math.sin(a) * s.rz + (s.z ?? 0));
+    }
+  }
+  for (let i = 0; i < stations.length - 1; i++) {
+    for (let j = 0; j < segs; j++) {
+      const j2 = (j + 1) % segs;
+      const a = i * stride + j;
+      const b = i * stride + j2;
+      const c = (i + 1) * stride + j;
+      const d = (i + 1) * stride + j2;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const s0 = stations[0];
+  const sN = stations[stations.length - 1];
+  if (caps !== "none") {
+    const bottom = pos.length / 3;
+    pos.push(0, s0.y, s0.z ?? 0);
+    for (let j = 0; j < segs; j++) {
+      const j2 = (j + 1) % segs;
+      idx.push(bottom, j2, j);
+    }
+    if (caps === "both") {
+      const top = pos.length / 3;
+      pos.push(0, sN.y, sN.z ?? 0);
+      const ring = (stations.length - 1) * stride;
+      for (let j = 0; j < segs; j++) {
+        const j2 = (j + 1) % segs;
+        idx.push(top, ring + j, ring + j2);
+      }
+    }
+  }
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Loft along local Z. Sole sits at y = -floor, top at -floor + height. rx is half-width. */
+function loftZ(stations: { z: number; rx: number; h: number }[], floor: number, segs = 18) {
+  const geo = new THREE.BufferGeometry();
+  const stride = segs;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (const s of stations) {
+    const h = Math.max(s.h, 0.004);
+    const cy = -floor + h / 2;
+    for (let j = 0; j < segs; j++) {
+      const a = (j / segs) * Math.PI * 2;
+      pos.push(Math.cos(a) * s.rx, cy + Math.sin(a) * (h / 2), s.z);
+    }
+  }
+  for (let i = 0; i < stations.length - 1; i++) {
+    for (let j = 0; j < segs; j++) {
+      const j2 = (j + 1) % segs;
+      const a = i * stride + j;
+      const b = i * stride + j2;
+      const c = (i + 1) * stride + j;
+      const d = (i + 1) * stride + j2;
+      idx.push(a, b, c, b, d, c);
+    }
+  }
+  const s0 = stations[0];
+  const sN = stations[stations.length - 1];
+  const bottom = pos.length / 3;
+  pos.push(0, -floor + Math.max(s0.h, 0.004) / 2, s0.z);
+  const top = pos.length / 3;
+  pos.push(0, -floor + Math.max(sN.h, 0.004) / 2, sN.z);
+  for (let j = 0; j < segs; j++) {
+    const j2 = (j + 1) % segs;
+    idx.push(bottom, j, j2);
+    const ring = (stations.length - 1) * stride;
+    idx.push(top, ring + j2, ring + j);
+  }
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function FigureMark() {
+  return (
+    <svg viewBox="0 0 200 480" className="absolute inset-0 m-auto h-full w-auto" aria-hidden>
+      <g fill="#e7d4c3">
+        <ellipse cx="100" cy="46" rx="26" ry="30" />
+        <rect x="90" y="74" width="20" height="22" rx="10" />
+        <path d="M62 108 Q100 96 138 108 L148 168 Q128 188 100 196 Q72 188 52 168 Z" />
+        <path d="M70 190 Q100 176 130 190 L122 248 Q100 262 78 248 Z" />
+        <ellipse cx="78" cy="262" rx="18" ry="16" />
+        <ellipse cx="122" cy="262" rx="18" ry="16" />
+        <path d="M64 268 L58 400 Q70 408 80 400 L86 268 Z" />
+        <path d="M136 268 L142 400 Q130 408 120 400 L114 268 Z" />
+        <path d="M52 112 L28 118 L22 250 Q34 256 38 246 L46 130 Z" />
+        <path d="M148 112 L172 118 L178 250 Q166 256 162 246 L154 130 Z" />
+      </g>
+    </svg>
+  );
+}
+
+export function MannequinView() {
+  const host = useRef<HTMLCanvasElement>(null);
+  const [live, setLive] = useState(false);
+
+  useEffect(() => {
+    const canvas = host.current;
+    if (!canvas) return;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x10140f);
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.02, 40);
+    camera.position.set(1.45, 0.9, 2.65);
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    const controls = new OrbitControls(camera, canvas);
+    controls.target.set(0, 0.82, 0);
+    controls.enablePan = false;
+    controls.minDistance = 0.7;
+    controls.maxDistance = 7;
+    controls.update();
+
+    scene.add(new THREE.HemisphereLight(0xf7f4ee, 0x2a2620, 0.72));
+    const key = new THREE.DirectionalLight(0xfff4e6, 1.45);
+    key.position.set(1.8, 3.6, 2.2);
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(0xc5d4ff, 0.55);
+    rim.position.set(-2.6, 2.1, -1.8);
+    scene.add(rim);
+    scene.add(new THREE.GridHelper(3, 12, 0x31402c, 0x232b20));
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.22, 40),
+      new THREE.MeshBasicMaterial({ color: 0x060806, transparent: true, opacity: 0.45, depthWrite: false }),
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.001;
+    scene.add(shadow);
+
+    const skinMat = new THREE.MeshStandardMaterial({
+      color: PLASTER,
+      roughness: 0.62,
+      metalness: 0.03,
+    });
+    const nacMat = new THREE.MeshStandardMaterial({
+      color: 0xa68478,
+      roughness: 0.48,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    });
+    const boneMat = new THREE.MeshStandardMaterial({ color: BONE, roughness: 0.45, metalness: 0.12 });
+    const boneBox = (wMm: number, hMm: number, dMm: number) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(wMm / 1000, hMm / 1000, dMm / 1000), boneMat);
+      mesh.userData.layer = "bones";
+      return mesh;
+    };
+
+    const scale = statureScale(numSlot("stature_mm", 1620));
+    const segM = (slot: string, tableMm: number) => (numSlot(slot, tableMm) * scale) / 1000;
+    const boneM = (slot: string, tableMm: number) => numSlot(slot, tableMm) / 1000;
+    const mm = (slot: string, tableMm: number) => numSlot(slot, tableMm);
+    const row = (id: string) => SEGMENTS.find((item) => item.id === id)!;
+    const len = {
+      head: segM("len_head", 200.2),
+      up: segM("len_torso_up", 142.5),
+      mid: segM("len_torso_mid", 205.3),
+      pelvis: segM("len_pelvis", 181.5),
+      uarm: segM("len_upper_arm", 275.1),
+      farm: segM("len_forearm", 264.3),
+      hand: segM("len_hand", 78),
+      thigh: segM("len_thigh", 368.5),
+      shank: segM("len_shank", 432.3),
+      foot: segM("len_foot", 228.3),
+    };
+    const env = (id: keyof typeof len) => envelopeRadius(len[id], row(id).rLong);
+    const girth = (slot: string, tableMm: number) => circRadiusM(mm(slot, tableMm));
+    const rHead = girth("girth_head", GIRTH.headMm);
+    const rNeck = girth("girth_neck", GIRTH.neckMm);
+    const rChest = girth("girth_chest", GIRTH.chestMm);
+    const rWaist = girth("girth_waist", GIRTH.waistMm);
+    const rThigh = girth("girth_thigh", GIRTH.thighMm);
+    const rThighLow = girth("girth_thigh_distal", GIRTH.thighDistalMm);
+    const rCalf = girth("girth_calf", GIRTH.calfMm);
+    const rAnkle = girth("girth_ankle", GIRTH.ankleMm);
+    const rBiceps = girth("girth_biceps", GIRTH.bicepsMm);
+    const rFore = girth("girth_forearm", GIRTH.forearmMm);
+    const rWrist = girth("girth_wrist", GIRTH.wristMm);
+    const hipBreadth = mm("width_hip", BREADTH.hipMm) / 1000;
+    const hipDepth = ellipseDepthMm(hipBreadth * 1000, mm("girth_buttock", GIRTH.buttockMm)) / 1000;
+    const shoulderX = mm("width_biacromial", BREADTH.biacromialMm) / 2000;
+    const hipX = mm("width_bicristal", BREADTH.bicristalMm) / 2000;
+    const handW = mm("width_hand", BREADTH.handMm) / 1000;
+    const footW = mm("width_foot", BREADTH.footMm) / 1000;
+    const heelW = mm("width_heel", BREADTH.heelMm) / 1000;
+    const palm = mm("len_palm", PALM_MM) / 1000;
+    const footH = mm("height_malleolus", MALLEOLUS_MM) / 1000;
+    const headNeck = mm("len_head_neck", HEAD_NECK_MM) / 1000;
+    const neckLen = Math.max(headNeck - rHead * 2, 0.04);
+
+    const wear = (geo: THREE.BufferGeometry, parent: THREE.Object3D) => {
+      const mesh = new THREE.Mesh(geo, skinMat);
+      mesh.userData.layer = "skin";
+      mesh.castShadow = false;
+      parent.add(mesh);
+      return mesh;
+    };
+
+    const envelope = new THREE.Group();
+    const bones = new THREE.Group();
+    const organs = new THREE.Group();
+    const coms = new THREE.Group();
+    const muscleGroup = new THREE.Group();
+    scene.add(envelope, bones, organs, coms, muscleGroup);
+
+    const footR = Math.min(env("foot"), footW * 0.5);
+    const hipY = footH + len.shank + len.thigh;
+
+    const pelvis = new THREE.Group();
+    pelvis.position.y = hipY;
+    scene.add(pelvis);
+    const pelvisMesh = capsule(len.pelvis, env("pelvis"), BONE, 0.55, "envelope");
+    pelvisMesh.position.y = len.pelvis * 0.5;
+    envelope.add(pelvisMesh);
+    pelvis.attach(pelvisMesh);
+    const trunkTop = len.pelvis + len.mid + len.up;
+    const yShoulder = len.pelvis + len.mid + len.up * 0.5;
+    const rShoulder = mm("width_bideltoid", BREADTH.bideltoidMm) / 2000;
+    wear(
+      loftGeometry(
+        [
+          { y: -0.03, rx: hipBreadth / 2, rz: hipDepth },
+          { y: len.pelvis * 0.28, rx: (hipBreadth / 2) * 0.96, rz: hipDepth * 0.93 },
+          { y: len.pelvis * 0.72, rx: (hipBreadth / 2 + rWaist) / 2, rz: (hipDepth + rWaist) / 2 },
+          { y: len.pelvis, rx: rWaist, rz: rWaist },
+          { y: len.pelvis + len.mid * 0.45, rx: rWaist * 0.4 + rChest * 0.6, rz: rWaist * 0.4 + rChest * 0.6 },
+          { y: len.pelvis + len.mid, rx: rChest, rz: rChest },
+          { y: len.pelvis + len.mid + len.up * 0.32, rx: (rChest + rShoulder) / 2, rz: rChest * 0.95 },
+          { y: yShoulder, rx: rShoulder, rz: rChest * 0.9 },
+          { y: yShoulder + len.up * 0.28, rx: (rShoulder + rNeck) / 2, rz: rChest * 0.55 },
+          { y: trunkTop, rx: rNeck * 1.15, rz: rNeck },
+        ],
+        40,
+        "none",
+      ),
+      pelvis,
+    );
+
+    const comPelvis = ball(0.014, JOINT, 1, "com");
+    comPelvis.position.y = len.pelvis * (1 - row("pelvis").comPct / 100);
+    coms.add(comPelvis);
+    pelvis.attach(comPelvis);
+
+    const lumbar = new THREE.Group();
+    lumbar.position.y = len.pelvis;
+    pelvis.add(lumbar);
+    const mid = capsule(len.mid, env("mid"), BONE, 0.5, "envelope");
+    mid.position.y = len.mid * 0.5;
+    envelope.add(mid);
+    lumbar.add(mid);
+    const comMid = ball(0.014, JOINT, 1, "com");
+    comMid.position.y = len.mid * (1 - row("mid").comPct / 100);
+    coms.add(comMid);
+    lumbar.add(comMid);
+
+    const thoracic = new THREE.Group();
+    thoracic.position.y = len.mid;
+    lumbar.add(thoracic);
+    const up = capsule(len.up, env("up"), BONE, 0.48, "envelope");
+    up.position.y = len.up * 0.5;
+    envelope.add(up);
+    thoracic.add(up);
+    const comUp = ball(0.014, JOINT, 1, "com");
+    comUp.position.y = len.up * (1 - row("up").comPct / 100);
+    coms.add(comUp);
+    thoracic.add(comUp);
+
+    const neck = new THREE.Group();
+    neck.position.y = len.up;
+    thoracic.add(neck);
+    const head = ball(Math.max(env("head"), len.head * 0.28), BONE, 0.5, "envelope");
+    head.position.y = len.head * 0.42;
+    envelope.add(head);
+    neck.add(head);
+    wear(
+      loftGeometry(
+        [
+          { y: -0.02, rx: rNeck * 1.15, rz: rNeck },
+          { y: neckLen * 0.4, rx: rNeck, rz: rNeck },
+          { y: neckLen, rx: rNeck * 0.92, rz: rNeck * 0.92 },
+        ],
+        20,
+        "none",
+      ),
+      neck,
+    );
+    const headSkin = wear(new THREE.SphereGeometry(rHead, 32, 24), neck);
+    headSkin.position.y = neckLen + rHead * 0.62;
+    const comHead = ball(0.012, JOINT, 1, "com");
+    comHead.position.y = len.head * (1 - row("head").comPct / 100);
+    coms.add(comHead);
+    neck.add(comHead);
+
+    const segGroups: Record<TrunkSeg | "head", THREE.Group> = {
+      pelvis,
+      torso_mid: lumbar,
+      torso_up: thoracic,
+      head: neck,
+    };
+    const organHost = { head: neck, up: thoracic, mid: lumbar, pelvis } as const;
+
+    for (const organ of ORGANS) {
+      const radius = sphereRadiusM(organ.ml);
+      const mesh = ball(Math.max(radius, 0.008), MARK, 0.55, "organs");
+      const hostGroup = organHost[organ.seg];
+      const height = organ.seg === "head" ? len.head : organ.seg === "up" ? len.up : organ.seg === "mid" ? len.mid : len.pelvis;
+      mesh.position.set(organ.leftMm / 1000, height * organ.u, organ.antMm / 1000);
+      mesh.userData.base = radius;
+      organs.add(mesh);
+      hostGroup.attach(mesh);
+    }
+
+    const bustR = sphereRadiusM(561);
+    const breastRightR = sphereRadiusM(567);
+    const breastL = new THREE.Mesh(new THREE.SphereGeometry(bustR, 24, 18), skinMat);
+    const breastRight = new THREE.Mesh(new THREE.SphereGeometry(breastRightR, 24, 18), skinMat);
+    breastL.userData.layer = "skin";
+    breastRight.userData.layer = "skin";
+    const nipX = mm("internipple_mm", INTERNIPPLE_MM) / 2000;
+    const chestFront = Math.sqrt(Math.max(rChest * rChest - nipX * nipX, 0.0004));
+    const bustZ = chestFront - bustR * 0.72;
+    breastL.position.set(nipX, len.up * 0.42, bustZ);
+    breastRight.position.set(-nipX, len.up * 0.42, bustZ);
+    thoracic.add(breastL, breastRight);
+    const areolaR = mm("areola_mm", NAC.areolaMm) / 2000;
+    const nippleR = mm("nipple_mm", NAC.nippleMm) / 2000;
+    const nippleProj = mm("nipple_proj_mm", NAC.projectionMm) / 1000;
+    for (const [breast, radius] of [
+      [breastL, bustR],
+      [breastRight, breastRightR],
+    ] as const) {
+      const areola = new THREE.Mesh(new THREE.CylinderGeometry(areolaR, areolaR, 0.003, 24), nacMat);
+      areola.rotation.x = Math.PI / 2;
+      areola.position.z = radius + 0.002;
+      areola.userData.layer = "skin";
+      breast.add(areola);
+      const nipple = new THREE.Mesh(new THREE.SphereGeometry(nippleR, 12, 10), nacMat);
+      nipple.scale.z = nippleProj / Math.max(nippleR * 2, 0.001);
+      nipple.position.z = radius + nippleProj / 2;
+      nipple.userData.layer = "skin";
+      breast.add(nipple);
+    }
+
+    const uterus = ball(sphereRadiusM(31.4), MARK, 0.7, "organs");
+    uterus.position.set(0, len.pelvis * 0.42, 0.02);
+    organs.add(uterus);
+    pelvis.add(uterus);
+    const lining = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008, 0.008, 0.007, 12),
+      new THREE.MeshStandardMaterial({ color: JOINT, roughness: 0.4 }),
+    );
+    lining.userData.layer = "organs";
+    lining.position.set(0, len.pelvis * 0.42, 0.02);
+    organs.add(lining);
+    pelvis.add(lining);
+    const ovaryL = ball(sphereRadiusM(6.43), MARK, 0.85, "organs");
+    const ovaryR = ball(sphereRadiusM(6.43), MARK, 0.85, "organs");
+    ovaryL.position.set(0.04, len.pelvis * 0.5, 0.01);
+    ovaryR.position.set(-0.04, len.pelvis * 0.5, -0.005);
+    organs.add(ovaryL, ovaryR);
+    pelvis.add(ovaryL, ovaryR);
+    const follicle = ball(0.0035, JOINT, 1, "organs");
+    follicle.position.set(-0.04, len.pelvis * 0.5, 0.012);
+    organs.add(follicle);
+    pelvis.add(follicle);
+
+    const placeBone = (measured: number, segment: number, radius = 0.006) => {
+      const length = Math.min(measured, segment * 0.98);
+      const mesh = rod(length, radius);
+      return mesh;
+    };
+
+    const arm = (side: 1 | -1, tag: "l" | "r") => {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * shoulderX, len.up * 0.42, 0);
+      thoracic.add(shoulder);
+      const clavLen = mm("len_clavicle", CLAVICLE.lengthMm) / 1000;
+      const clavR = circRadiusM(mm("girth_clavicle", CLAVICLE.midGirthMm));
+      const clavFrom = new THREE.Vector3(side * 0.02, len.up * 0.9, 0.012);
+      const clavAim = new THREE.Vector3(side * shoulderX, len.up * 0.42, 0).sub(clavFrom);
+      clavAim.setLength(clavLen);
+      const clav = rod(clavLen, clavR);
+      clav.position.copy(clavFrom).addScaledVector(clavAim, 0.5);
+      clav.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), clavAim.normalize());
+      thoracic.add(clav);
+      const scap = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), boneMat);
+      scap.userData.layer = "bones";
+      scap.scale.set(mm("scapula_breadth", SCAPULA.breadthMm) / 2000, mm("scapula_length", SCAPULA.lengthMm) / 2000, 0.008);
+      scap.position.set(side * shoulderX * 0.45, len.up * 0.15, -rChest * 0.55);
+      scap.rotation.z = (side * SCAPULA.upRotDeg * Math.PI) / 180;
+      thoracic.add(scap);
+      shoulder.add(ball(0.018, JOINT, 1, "bones"));
+      const upper = capsule(len.uarm, env("uarm"), BONE, 0.55, "envelope");
+      upper.position.y = -len.uarm * 0.5;
+      envelope.add(upper);
+      shoulder.add(upper);
+      const rElbow = Math.max(rFore, mm("elbow_breadth", ELBOW_BREADTH_MM) / 2000);
+      wear(
+        loftGeometry(
+          [
+            { y: -0.015, rx: rBiceps * 1.05, rz: rBiceps },
+            { y: -len.uarm * 0.22, rx: rBiceps, rz: rBiceps },
+            { y: -len.uarm, rx: rElbow, rz: rFore },
+          ],
+          22,
+          "none",
+        ),
+        shoulder,
+      );
+      const humerus = placeBone(boneM("bone_humerus", 282.75), len.uarm);
+      humerus.position.y = -len.uarm * 0.5;
+      bones.add(humerus);
+      shoulder.add(humerus);
+      const com = ball(0.01, JOINT, 1, "com");
+      com.position.y = -len.uarm * (row("uarm").comPct / 100);
+      coms.add(com);
+      shoulder.add(com);
+
+      const elbow = new THREE.Group();
+      elbow.position.y = -len.uarm;
+      shoulder.add(elbow);
+      elbow.add(ball(0.016, JOINT, 1, "bones"));
+      const fore = capsule(len.farm, env("farm"), BONE, 0.55, "envelope");
+      fore.position.y = -len.farm * 0.5;
+      envelope.add(fore);
+      elbow.add(fore);
+      wear(
+        loftGeometry(
+          [
+            { y: 0, rx: rElbow, rz: rFore },
+            { y: -len.farm * 0.35, rx: rFore * 0.96, rz: rFore * 0.96 },
+            { y: -len.farm, rx: rWrist, rz: rWrist * 0.75 },
+          ],
+          18,
+          "none",
+        ),
+        elbow,
+      );
+      const ulna = placeBone(boneM("bone_ulna", 237.04), len.farm, 0.005);
+      ulna.position.set(side * -0.008, -len.farm * 0.45, 0);
+      const radiusBone = placeBone(boneM("bone_radius", 219.44), len.farm, 0.005);
+      radiusBone.position.set(side * 0.008, -len.farm * 0.42, 0.006);
+      bones.add(ulna, radiusBone);
+      elbow.add(ulna, radiusBone);
+
+      const pronation = new THREE.Group();
+      pronation.position.y = -len.farm;
+      elbow.add(pronation);
+      const wrist = new THREE.Group();
+      pronation.add(wrist);
+      wrist.add(ball(rWrist, JOINT, 1, "bones"));
+      const handMesh = capsule(len.hand, Math.min(env("hand"), handW * 0.45), BONE, 0.45, "envelope");
+      handMesh.position.y = -len.hand * 0.5;
+      envelope.add(handMesh);
+      wrist.add(handMesh);
+      wear(
+        loftGeometry(
+          [
+            { y: 0, rx: rWrist, rz: rWrist * 0.72 },
+            { y: -palm * 0.5, rx: handW / 2, rz: rWrist * 0.48 },
+            { y: -palm, rx: handW * 0.4, rz: rWrist * 0.36 },
+          ],
+          16,
+          "none",
+        ),
+        wrist,
+      );
+
+      for (const digit of DIGITS) {
+        const finger = new THREE.Group();
+        const across = digit.id === "I" ? -handW * 0.48 : digit.across * handW * 0.72;
+        const forward = digit.id === "I" ? rWrist * 0.55 : 0;
+        finger.position.set(across, digit.id === "I" ? -palm * 0.36 : -palm + 0.01, forward);
+        if (digit.id === "I") {
+          finger.rotation.z = side * 0.28;
+          finger.rotation.x = -0.2;
+        }
+        wrist.add(finger);
+        let cursor = 0;
+        const skinBones = digit.id === "I" ? digit.bones : digit.bones.slice(1);
+        let skinCursor = 0;
+        for (const bone of digit.bones) {
+          const length = bone / 1000;
+          const piece = rod(length, digit.id === "I" ? 0.005 : 0.004);
+          piece.position.y = -(cursor + length * 0.5);
+          bones.add(piece);
+          finger.add(piece);
+          cursor += length;
+        }
+        const fingerR = digit.id === "I" ? handW * 0.09 : handW / 12;
+        for (const bone of skinBones) {
+          const length = bone / 1000;
+          const piece = wear(
+            loftGeometry(
+              [
+                { y: 0, rx: fingerR, rz: fingerR },
+                { y: -length, rx: Math.max(fingerR * 0.74, 0.003), rz: Math.max(fingerR * 0.74, 0.003) },
+              ],
+              7,
+            ),
+            finger,
+          );
+          piece.position.y = -skinCursor;
+          skinCursor += length;
+        }
+      }
+
+      return { shoulder, elbow, pronation, wrist };
+    };
+
+    const leg = (side: 1 | -1) => {
+      const hip = new THREE.Group();
+      hip.position.set(side * hipX, 0, 0);
+      pelvis.add(hip);
+      hip.add(ball(0.02, JOINT, 1, "bones"));
+      const thigh = capsule(len.thigh, env("thigh"), BONE, 0.55, "envelope");
+      thigh.position.y = -len.thigh * 0.5;
+      envelope.add(thigh);
+      hip.add(thigh);
+      const rKnee = mm("femur_condyle", FEMUR_CONDYLE_MM) / 2000;
+      wear(
+        loftGeometry(
+          [
+            { y: 0.07, rx: Math.max(rThigh * 1.05, hipBreadth * 0.22), rz: rThigh },
+            { y: -len.thigh * 0.12, rx: rThigh, rz: rThigh },
+            { y: -len.thigh * 0.55, rx: (rThigh + rThighLow) / 2, rz: (rThigh + rThighLow) / 2 },
+            { y: -len.thigh * 0.86, rx: rThighLow, rz: rThighLow },
+            { y: -len.thigh, rx: rKnee, rz: rThighLow },
+          ],
+          22,
+          "none",
+        ),
+        hip,
+      );
+      const femur = placeBone(boneM("bone_femur", 442.19), len.thigh, 0.008);
+      femur.position.y = -len.thigh * 0.5;
+      bones.add(femur);
+      hip.add(femur);
+      const com = ball(0.012, JOINT, 1, "com");
+      com.position.y = -len.thigh * (row("thigh").comPct / 100);
+      coms.add(com);
+      hip.add(com);
+
+      const knee = new THREE.Group();
+      knee.position.y = -len.thigh;
+      hip.add(knee);
+      knee.add(ball(0.018, JOINT, 1, "bones"));
+      const patW = mm("patella_width", PATELLA.widthMm) / 2000;
+      const patH = mm("patella_height", PATELLA.heightMm) / 2000;
+      const patT = mm("patella_thick", PATELLA.thickMm) / 2000;
+      const patella = wear(new THREE.SphereGeometry(1, 18, 14), knee);
+      patella.scale.set(patW, patH, patT);
+      patella.position.set(0, 0.01, rThighLow - patT + 0.007);
+      const shank = capsule(len.shank, env("shank"), BONE, 0.55, "envelope");
+      shank.position.y = -len.shank * 0.5;
+      envelope.add(shank);
+      knee.add(shank);
+      wear(
+        loftGeometry(
+          [
+            { y: 0, rx: rKnee, rz: rThighLow },
+            { y: -len.shank * 0.08, rx: mm("tibia_plateau", TIBIA_PLATEAU_MM) / 2000, rz: rThighLow * 0.86 },
+            { y: -len.shank * 0.32, rx: rCalf, rz: rCalf },
+            { y: -len.shank, rx: rAnkle, rz: rAnkle },
+          ],
+          20,
+          "none",
+        ),
+        knee,
+      );
+      const tibia = placeBone(boneM("bone_tibia", 377.7), len.shank, 0.007);
+      tibia.position.y = -Math.min(boneM("bone_tibia", 377.7), len.shank * 0.98) * 0.5;
+      bones.add(tibia);
+      knee.add(tibia);
+
+      const ankle = new THREE.Group();
+      ankle.position.y = -len.shank;
+      knee.add(ankle);
+      ankle.add(ball(rAnkle * 0.85, JOINT, 1, "bones"));
+      const subtalar = new THREE.Group();
+      ankle.add(subtalar);
+      const foot = capsule(len.foot, footR, BONE, 0.4, "envelope");
+      foot.rotation.x = Math.PI / 2;
+      foot.position.set(0, -footR * 0.3, len.foot * 0.28);
+      envelope.add(foot);
+      subtalar.add(foot);
+      const heelBack = mm("len_calcaneus", CALCANEUS.lengthMm) / 1000;
+      const calcH = mm("height_calcaneus", CALCANEUS.heightMm) / 1000;
+      const archH = mm("height_arch", DORSAL_ARCH_MM) / 1000;
+      const footLen = mm("len_foot_surface", FOOT_LENGTH_MM) / 1000;
+      const ballAt = Math.min(mm("len_ball_foot", BALL_FOOT_MM) / 1000, footLen - 0.02);
+      const neckSum = FOOT_RAYS.reduce((sum, ray) => sum + ray.neckMm, 0);
+      const ballH = (footW * FOOT_RAYS[0].neckMm) / neckSum;
+      const midW = (heelW + footW) / 4;
+      wear(
+        loftZ(
+          [
+            { z: -heelBack, rx: heelW / 2, h: calcH },
+            { z: -heelBack * 0.25, rx: heelW / 2, h: footH },
+            { z: footLen * 0.5 - heelBack, rx: midW, h: archH },
+            { z: ballAt - heelBack, rx: footW / 2, h: Math.min(ballH, archH) },
+          ],
+          footH,
+          18,
+        ),
+        subtalar,
+      );
+      const calc = new THREE.Mesh(
+        new THREE.CapsuleGeometry(CALCANEUS.widthMm / 2000, Math.max(heelBack - CALCANEUS.widthMm / 1000, 0.01), 4, 8),
+        new THREE.MeshStandardMaterial({ color: BONE, roughness: 0.45, metalness: 0.12 }),
+      );
+      calc.userData.layer = "bones";
+      calc.rotation.x = Math.PI / 2;
+      calc.position.set(0, -footH + calcH * 0.55, -heelBack * 0.45);
+      bones.add(calc);
+      subtalar.add(calc);
+
+      let toeCursor = -footW / 2;
+      for (const ray of FOOT_RAYS) {
+        const dia = (footW * ray.neckMm) / neckSum;
+        const radius = dia / 2;
+        const center = toeCursor + dia / 2;
+        toeCursor += dia;
+        const toe = new THREE.Group();
+        toe.position.set(center, -footH + radius * 0.85, ballAt - heelBack);
+        if (ray.id === "I") toe.rotation.y = (side * HALLUX_ABD_DEG * Math.PI) / 180;
+        subtalar.add(toe);
+        let along = 0;
+        for (const bone of ray.bones) {
+          const length = bone / 1000;
+          const thick = Math.max(Math.min(radius * 0.86, length * 0.42), 0.0035);
+          const piece = wear(
+            loftGeometry(
+              [
+                { y: 0, rx: thick, rz: thick * 0.62 },
+                { y: length, rx: Math.max(thick * 0.7, 0.003), rz: Math.max(thick * 0.45, 0.0025) },
+              ],
+              8,
+            ),
+            toe,
+          );
+          piece.rotation.x = -Math.PI / 2;
+          piece.position.set(0, 0, along);
+          along += length;
+        }
+        const mt = rod(ray.mtMm / 1000, Math.max(ray.neckMm / 2000, 0.003));
+        mt.rotation.x = Math.PI / 2;
+        mt.position.set(center * 0.55, -footH + calcH * 0.7, ballAt - heelBack - ray.mtMm / 2000);
+        subtalar.add(mt);
+      }
+      const pin = (parent: THREE.Object3D, x: number, y: number, z: number) => {
+        const node = new THREE.Object3D();
+        node.position.set(x, y, z);
+        parent.add(node);
+        return node;
+      };
+      const kneeY = -len.thigh;
+      const ligaments = {
+        ACL: [
+          pin(hip, 0, kneeY + 0.02, -0.008),
+          pin(knee, 0, -0.01, 0.011),
+        ],
+        PCL: [
+          pin(hip, 0, kneeY + 0.022, -0.014),
+          pin(knee, 0, -0.012, -0.002),
+        ],
+        MCL: [
+          pin(hip, -side * 0.016, kneeY + 0.048, 0),
+          pin(knee, -side * 0.01, -0.055, 0.004),
+        ],
+        LCL: [
+          pin(hip, side * 0.014, kneeY + 0.032, 0),
+          pin(knee, side * 0.012, -0.03, 0),
+        ],
+        ATFL: [
+          pin(knee, side * 0.012, -len.shank + 0.01, -0.002),
+          pin(ankle, side * 0.006, -0.004, 0.008),
+        ],
+        CFL: [
+          pin(knee, side * 0.012, -len.shank + 0.008, 0),
+          pin(subtalar, side * 0.006, -0.016, -0.028),
+        ],
+      };
+
+      return { hip, knee, ankle, subtalar, ligaments };
+    };
+
+    const l3 = LEVELS.find((level) => level.id === "L3");
+    const t12 = LEVELS.find((level) => level.id === "T12");
+    if (l3 && t12) {
+      const l3y = ((l3.up - TRUNK_Z0.torso_mid) * scale) / 1000;
+      const t12y = ((t12.up - TRUNK_Z0.torso_mid) * scale) / 1000;
+      const l3z = (l3.ant * scale) / 1000;
+      const t12z = (t12.ant * scale) / 1000;
+      const slope = (t12z - l3z) / Math.max(t12y - l3y, 0.001);
+      const byId = Object.fromEntries(LUMBAR.map((v) => [v.id, v]));
+      const centerFromL3 = (id: string) => {
+        const order = ["L1", "L2", "L3", "L4", "L5"];
+        const i = order.indexOf(id);
+        const i3 = 2;
+        const step = i > i3 ? 1 : -1;
+        let cursor = 0;
+        for (let k = i3; k !== i; k += step) {
+          const a = byId[order[k]].h / 1000;
+          const b = byId[order[k + step]].h / 1000;
+          cursor += step * ((a + b) / 2);
+        }
+        return cursor;
+      };
+      for (const v of LUMBAR) {
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(v.w / 1000, v.h / 1000, v.d / 1000),
+          new THREE.MeshStandardMaterial({ color: BONE, roughness: 0.45, metalness: 0.12 }),
+        );
+        body.userData.layer = "bones";
+        const dy = centerFromL3(v.id);
+        body.position.set(0, l3y + dy, l3z + slope * dy);
+        lumbar.add(body);
+      }
+      const l1 = byId.L1;
+      let top = l3y + centerFromL3("L1") + l1.h / 2000;
+      for (const level of [...THORACIC_LOW].reverse()) {
+        const h = level.h / 1000;
+        const center = top + h / 2;
+        const body = boneBox(l1.w, level.h, l1.d);
+        body.position.set(0, center, l3z + slope * (center - l3y));
+        lumbar.add(body);
+        top += h;
+      }
+    }
+
+    let neckCursor = 0;
+    for (const level of [...CERVICAL].reverse()) {
+      const body = boneBox(level.w, level.h, level.d);
+      body.position.set(0, neckCursor + level.h / 2000, -rNeck * 0.2);
+      neck.add(body);
+      neckCursor += level.h / 1000;
+    }
+
+    const sacrum = boneBox(mm("sacrum_w", PELVIS_BONE.sacrumW), mm("sacrum_h", PELVIS_BONE.sacrumH), PELVIS_BONE.s1W);
+    sacrum.position.set(0, 0.02, -hipDepth * 0.35);
+    pelvis.add(sacrum);
+    const inlet = new THREE.Mesh(new THREE.TorusGeometry(1, 0.004, 8, 48), boneMat);
+    inlet.userData.layer = "bones";
+    inlet.rotation.x = Math.PI / 2;
+    inlet.scale.set(mm("inlet_ml", PELVIS_BONE.inletMl) / 2000, mm("inlet_ap", PELVIS_BONE.inletAp) / 2000, 1);
+    inlet.position.set(0, 0.03, 0.01);
+    pelvis.add(inlet);
+    const sym = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, mm("symphysis", PELVIS_BONE.symphysis) / 1000, 10), boneMat);
+    sym.userData.layer = "bones";
+    sym.position.set(0, -0.01, hipDepth * 0.55);
+    pelvis.add(sym);
+    const ramusLen = PELVIS_BONE.pubicL / 1000;
+    const ramusAngle = (mm("subpubic_deg", PELVIS_BONE.subpubicDeg) / 2) * (Math.PI / 180);
+    for (const side of [1, -1] as const) {
+      const ilium = boneBox(8, mm("innominate_h", PELVIS_BONE.innominateH), mm("iliac_ap", PELVIS_BONE.iliacAp));
+      ilium.position.set(side * hipBreadth * 0.32, 0.01, 0);
+      pelvis.add(ilium);
+      const cup = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), boneMat);
+      cup.userData.layer = "bones";
+      cup.scale.set(PELVIS_BONE.acetabularW / 2000, PELVIS_BONE.acetabularH / 2000, PELVIS_BONE.acetabularW / 2000);
+      cup.position.set(side * hipX, 0, 0);
+      pelvis.add(cup);
+      const ramus = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, ramusLen, 8), boneMat);
+      ramus.userData.layer = "bones";
+      ramus.position.set(side * Math.sin(ramusAngle) * ramusLen * 0.5, -0.01 - Math.cos(ramusAngle) * ramusLen * 0.5, hipDepth * 0.5);
+      ramus.rotation.z = side * ramusAngle;
+      pelvis.add(ramus);
+      const ischium = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, PELVIS_BONE.ischialL / 1000, 8), boneMat);
+      ischium.userData.layer = "bones";
+      ischium.position.set(side * hipX * 0.55, -PELVIS_BONE.ischialL / 2000, -0.01);
+      pelvis.add(ischium);
+    }
+
+    const leftArm = arm(1, "l");
+    const rightArm = arm(-1, "r");
+    const leftLeg = leg(1);
+    const rightLeg = leg(-1);
+
+    const world = new THREE.Vector3();
+    const local = new THREE.Vector3();
+    const linkPoint = new THREE.Vector3();
+    const linkMat = new THREE.LineBasicMaterial({ color: 0x7dcec4 });
+    const linkGroup = new THREE.Group();
+    linkGroup.userData.layer = "links";
+    scene.add(linkGroup);
+    const chains: THREE.Object3D[][] = [
+      [pelvis, lumbar, thoracic, neck, headSkin],
+      [thoracic, leftArm.shoulder, leftArm.elbow, leftArm.wrist],
+      [thoracic, rightArm.shoulder, rightArm.elbow, rightArm.wrist],
+      [pelvis, leftLeg.hip, leftLeg.knee, leftLeg.ankle],
+      [pelvis, rightLeg.hip, rightLeg.knee, rightLeg.ankle],
+    ];
+    const linkLines = chains.flatMap((chain) =>
+      chain.slice(1).map((node, index) => {
+        const positions = new Float32Array(6);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+        const line = new THREE.Line(geo, linkMat);
+        linkGroup.add(line);
+        return { a: chain[index], b: node, positions, line };
+      }),
+    );
+    const ligamentMat = new THREE.LineBasicMaterial({ color: 0xe07a5f });
+    const ligamentGroup = new THREE.Group();
+    ligamentGroup.userData.layer = "ligaments";
+    scene.add(ligamentGroup);
+    const ligamentLines: { id: string; a: THREE.Object3D; b: THREE.Object3D; positions: Float32Array; line: THREE.Line }[] = [];
+    const addLigament = (id: string, a: THREE.Object3D, b: THREE.Object3D) => {
+      const positions = new Float32Array(6);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      const line = new THREE.Line(geo, ligamentMat);
+      ligamentGroup.add(line);
+      ligamentLines.push({ id, a, b, positions, line });
+    };
+    for (const spec of [...KNEE_LIGAMENTS, { id: "ATFL" }, { id: "CFL" }]) {
+      for (const limb of [leftLeg, rightLeg]) {
+        const pair = limb.ligaments[spec.id as keyof typeof limb.ligaments];
+        addLigament(spec.id, pair[0], pair[1]);
+      }
+    }
+    for (const side of [1, -1] as const) {
+      const start = new THREE.Object3D();
+      const end = new THREE.Object3D();
+      const dir = new THREE.Vector3(side * 0.75, -0.45, 0.5).normalize().multiplyScalar(ROUND_LIGAMENT_MM / 1000);
+      start.position.set(side * 0.02, len.pelvis * 0.42, 0.02);
+      end.position.copy(start.position).add(dir);
+      pelvis.add(start, end);
+      addLigament("round", start, end);
+    }
+    let ligamentTick = 0;
+    const muscleLines = MUSCLES.map((muscle) => {
+      const positions = new Float32Array(muscle.points.length * 3);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      const line = new THREE.Line(
+        geo,
+        new THREE.LineBasicMaterial({ color: MUSCLE, transparent: true, opacity: 0.9 }),
+      );
+      muscleGroup.add(line);
+      return { muscle, positions, line };
+    });
+    for (const level of LEVELS) {
+      const marker = ball(0.011, JOINT, 1, "muscles");
+      marker.position.set(
+        (level.left * scale) / 1000,
+        ((level.up - TRUNK_Z0.torso_mid) * scale) / 1000,
+        (level.ant * scale) / 1000,
+      );
+      lumbar.add(marker);
+    }
+
+    const resize = () => {
+      const w = canvas.clientWidth || 1;
+      const h = canvas.clientHeight || 1;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(w, h, false);
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+
+    let frame = 0;
+    let painted = false;
+    const loop = () => {
+      const state = useModel.getState();
+      const pose = state.pose;
+      const deg = (id: string) => ((pose[id] ?? 0) * Math.PI) / 180;
+      lumbar.rotation.x = -deg("lumbar_flex");
+      lumbar.rotation.z = deg("lumbar_bend");
+      lumbar.rotation.y = deg("lumbar_rot");
+      thoracic.rotation.x = -deg("thoracic_flex");
+      thoracic.rotation.z = deg("thoracic_bend");
+      thoracic.rotation.y = deg("thoracic_rot");
+      neck.rotation.x = -deg("neck_flex");
+      neck.rotation.z = deg("neck_bend");
+      neck.rotation.y = deg("neck_rot");
+
+      const poseArm = (joints: typeof leftArm, tag: "l" | "r", side: 1 | -1) => {
+        joints.shoulder.rotation.x = -deg(`shoulder_flex_${tag}`);
+        joints.shoulder.rotation.z = -side * deg(`shoulder_abd_${tag}`);
+        joints.shoulder.rotation.y = deg(`shoulder_rot_${tag}`);
+        joints.elbow.rotation.x = -deg(`elbow_flex_${tag}`);
+        joints.pronation.rotation.y = deg(`forearm_pro_${tag}`);
+        joints.wrist.rotation.x = -deg(`wrist_flex_${tag}`);
+        joints.wrist.rotation.z = deg(`wrist_dev_${tag}`);
+      };
+      poseArm(leftArm, "l", 1);
+      poseArm(rightArm, "r", -1);
+
+      const poseLeg = (joints: typeof leftLeg, tag: "l" | "r", side: 1 | -1) => {
+        joints.hip.rotation.x = -deg(`hip_flex_${tag}`);
+        joints.hip.rotation.z = -side * deg(`hip_abd_${tag}`);
+        joints.hip.rotation.y = deg(`hip_rot_${tag}`);
+        joints.knee.rotation.x = deg(`knee_flex_${tag}`);
+        joints.ankle.rotation.x = -deg(`ankle_${tag}`);
+        joints.subtalar.rotation.z = side * deg(`subtalar_${tag}`);
+      };
+      poseLeg(leftLeg, "l", 1);
+      poseLeg(rightLeg, "r", -1);
+
+      const bScale = breastScale(state.mensesDay);
+      breastL.scale.setScalar(bScale);
+      breastRight.scale.setScalar(bScale);
+      const uScale = Math.cbrt(uterusMl(state.mensesDay) / 31.4);
+      uterus.scale.setScalar(uScale);
+      const oScale = Math.cbrt(ovaryMl(state.mensesDay) / 6.43);
+      ovaryL.scale.setScalar(oScale);
+      ovaryR.scale.setScalar(oScale);
+      const fR = follicleMm(state.ovDay) / 2000;
+      follicle.scale.setScalar(fR / 0.0035);
+      const liningMm = endometriumOn(state.mensesDay)?.median ?? 7;
+      lining.scale.y = Math.max(liningMm / 7, 0.4);
+
+      const internals =
+        state.layers.envelope || state.layers.bones || state.layers.muscles || state.layers.organs || state.layers.com;
+      const ghost = state.layers.skin && internals;
+      skinMat.transparent = ghost;
+      skinMat.opacity = ghost ? 0.32 : 1;
+      skinMat.depthWrite = !ghost;
+      nacMat.transparent = ghost;
+      nacMat.opacity = ghost ? 0.45 : 1;
+      nacMat.depthWrite = !ghost;
+
+      scene.traverse((obj) => {
+        const layer = obj.userData.layer as keyof Layers | undefined;
+        if (layer) obj.visible = state.layers[layer];
+      });
+      muscleGroup.visible = state.layers.muscles;
+
+      pelvis.updateMatrixWorld(true);
+      for (const item of muscleLines) {
+        item.muscle.points.forEach((point, index) => {
+          const group = segGroups[point.seg];
+          local.set(
+            (point.left * scale) / 1000,
+            ((point.up - TRUNK_Z0[point.seg]) * scale) / 1000,
+            (point.ant * scale) / 1000,
+          );
+          world.copy(local);
+          group.localToWorld(world);
+          item.positions[index * 3] = world.x;
+          item.positions[index * 3 + 1] = world.y;
+          item.positions[index * 3 + 2] = world.z;
+        });
+        item.line.geometry.attributes.position.needsUpdate = true;
+        const code = item.muscle.id.replace(/_[lr]$/, "");
+        const mat = item.line.material as THREE.LineBasicMaterial;
+        mat.color.setHex(code === state.muscleId ? JOINT : MUSCLE);
+      }
+      for (const link of linkLines) {
+        link.a.getWorldPosition(world);
+        link.b.getWorldPosition(linkPoint);
+        link.positions[0] = world.x;
+        link.positions[1] = world.y;
+        link.positions[2] = world.z;
+        link.positions[3] = linkPoint.x;
+        link.positions[4] = linkPoint.y;
+        link.positions[5] = linkPoint.z;
+        link.line.geometry.attributes.position.needsUpdate = true;
+      }
+      const ligamentLive: Record<string, number> = {};
+      const ligamentCount: Record<string, number> = {};
+      for (const lig of ligamentLines) {
+        lig.a.getWorldPosition(world);
+        lig.b.getWorldPosition(linkPoint);
+        lig.positions[0] = world.x;
+        lig.positions[1] = world.y;
+        lig.positions[2] = world.z;
+        lig.positions[3] = linkPoint.x;
+        lig.positions[4] = linkPoint.y;
+        lig.positions[5] = linkPoint.z;
+        lig.line.geometry.attributes.position.needsUpdate = true;
+        const mmLen = world.distanceTo(linkPoint) * 1000;
+        ligamentLive[lig.id] = (ligamentLive[lig.id] ?? 0) + mmLen;
+        ligamentCount[lig.id] = (ligamentCount[lig.id] ?? 0) + 1;
+      }
+      if (ligamentTick++ % 8 === 0) {
+        for (const id of Object.keys(ligamentLive)) ligamentLive[id] /= ligamentCount[id];
+        useModel.setState({ ligamentMm: ligamentLive });
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+      if (!painted) {
+        painted = true;
+        setLive(true);
+      }
+      frame = requestAnimationFrame(loop);
+    };
+    loop();
+
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      controls.dispose();
+      skinMat.dispose();
+      nacMat.dispose();
+      boneMat.dispose();
+      linkMat.dispose();
+      ligamentMat.dispose();
+      renderer.dispose();
+    };
+  }, []);
+
+  return (
+    <div className="relative h-full min-h-72 w-full">
+      {!live && <FigureMark />}
+      <canvas ref={host} className={`absolute inset-0 block h-full w-full ${live ? "opacity-100" : "opacity-0"}`} />
+    </div>
+  );
+}

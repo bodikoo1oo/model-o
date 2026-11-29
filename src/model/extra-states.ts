@@ -1,0 +1,156 @@
+export type ExtraState = {
+  id: string;
+  label: string;
+  kind: "pose" | "cycle";
+  note: string;
+  pose?: Record<string, number>;
+  lhDay?: number;
+  mensesDay?: number;
+  ovDay?: number;
+};
+
+/** Extra snapshots. Pose angles stay strictly inside JOINTS min/max. Cycle clocks use existing HORMONES days and ENDOMETRIUM bins only. */
+export const EXTRA_STATES: ExtraState[] = [
+  {
+    id: "extra_sit",
+    label: "Сидіння",
+    kind: "pose",
+    note: "Стегна й коліна близько до прямого кута, тулуб майже вертикальний. Не присід.",
+    pose: {
+      hip_flex_l: 92,
+      hip_flex_r: 92,
+      knee_flex_l: 88,
+      knee_flex_r: 88,
+      ankle_l: -10,
+      ankle_r: -10,
+      lumbar_flex: 6,
+      thoracic_flex: 4,
+    },
+  },
+  {
+    id: "extra_overhead",
+    label: "Руки вгору",
+    kind: "pose",
+    note: "Плечі у відведенні, не у згинанні як у «Руки». Лікті майже прямі.",
+    pose: {
+      shoulder_abd_l: 162,
+      shoulder_abd_r: 162,
+      elbow_flex_l: 10,
+      elbow_flex_r: 10,
+      thoracic_flex: -8,
+      neck_flex: -12,
+      wrist_flex_l: -8,
+      wrist_flex_r: -8,
+    },
+  },
+  {
+    id: "extra_lunge",
+    label: "Випад",
+    kind: "pose",
+    note: "Передня нога зігнута, задня майже розігнута в стегні, її стопа в підошовному згинанні.",
+    pose: {
+      hip_flex_l: 82,
+      knee_flex_l: 98,
+      ankle_l: -28,
+      hip_abd_l: 10,
+      hip_flex_r: -16,
+      knee_flex_r: 22,
+      ankle_r: 11,
+      hip_abd_r: -6,
+      shoulder_flex_l: -22,
+      shoulder_flex_r: 28,
+      lumbar_flex: 10,
+      thoracic_flex: 6,
+    },
+  },
+  {
+    id: "extra_twist",
+    label: "Поворот",
+    kind: "pose",
+    note: "Груди, поперек і шия повернені в один бік. Права рука попереду.",
+    pose: {
+      thoracic_rot: 28,
+      lumbar_rot: 8,
+      neck_rot: 42,
+      thoracic_bend: 12,
+      lumbar_bend: 10,
+      neck_bend: 8,
+      shoulder_flex_r: 48,
+      elbow_flex_r: 95,
+      shoulder_abd_l: 20,
+      hip_rot_l: 15,
+      hip_rot_r: -12,
+    },
+  },
+  {
+    id: "extra_look_up",
+    label: "Погляд угору",
+    kind: "pose",
+    note: "Шия й груди в розгинанні, руки трохи позаду. Не нахил уперед.",
+    pose: {
+      neck_flex: -48,
+      thoracic_flex: -18,
+      lumbar_flex: -12,
+      shoulder_flex_l: -35,
+      shoulder_flex_r: -35,
+      elbow_flex_l: 18,
+      elbow_flex_r: 18,
+      hip_flex_l: -8,
+      hip_flex_r: -8,
+    },
+  },
+  {
+    id: "extra_kneel",
+    label: "Навколішки",
+    kind: "pose",
+    note: "Обидва коліна глибоко зігнуті, стопи в підошовному згинанні. Не присід: гомілки не в тильне.",
+    pose: {
+      hip_flex_l: 48,
+      hip_flex_r: 48,
+      knee_flex_l: 128,
+      knee_flex_r: 128,
+      ankle_l: 12,
+      ankle_r: 12,
+      hip_abd_l: 18,
+      hip_abd_r: 18,
+      lumbar_flex: 8,
+      neck_flex: 12,
+    },
+  },
+  {
+    id: "extra_cycle_lh_m7",
+    label: "Фолікул, LH −7",
+    kind: "cycle",
+    note: "Рядок гормонів день −7: E2 229 пмоль/л, P4 0.67, LH 6.8, FSH 6.7. Ендометрій біна 7–8, медіана 5.4 мм. Фолікул день −7.",
+    lhDay: -7,
+    mensesDay: 8,
+    ovDay: -7,
+  },
+  {
+    id: "extra_cycle_lh_m1",
+    label: "Перед піком LH",
+    kind: "cycle",
+    note: "Рядок гормонів день −1: E2 1195 пмоль/л, P4 0.78, LH 16.4, FSH 5.7. Ендометрій біна 11–12, медіана 6.8 мм. Фолікул день −1.",
+    lhDay: -1,
+    mensesDay: 12,
+    ovDay: -1,
+  },
+  {
+    id: "extra_cycle_lh_p1",
+    label: "Після піку LH",
+    kind: "cycle",
+    note: "Рядок гормонів день +1: E2 355 пмоль/л, P4 1.61, LH 14.1, FSH 7.7. Ендометрій біна 15–16, медіана 8.5 мм. Фолікул день 0, останній рядок.",
+    lhDay: 1,
+    mensesDay: 16,
+    ovDay: 0,
+  },
+  {
+    id: "extra_cycle_lh_p4",
+    label: "Ранній лютеїн",
+    kind: "cycle",
+    note: "Рядок гормонів день +4: E2 500 пмоль/л, P4 6.99, LH 7.6, FSH 5.0. Ендометрій біна 17–18, медіана 11.1 мм. Фолікул день 0, останній рядок.",
+    lhDay: 4,
+    mensesDay: 18,
+    ovDay: 0,
+  },
+];
