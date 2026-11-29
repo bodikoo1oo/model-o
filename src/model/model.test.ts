@@ -9,7 +9,7 @@ import {
   statureScale,
 } from "./body.ts";
 import { getState, restPoseMap, stepGait } from "./biomech.ts";
-import { createWalker, HABITUAL_GAIT, scaleHabitual } from "./gait.ts";
+import { createWalker, GAIT_INITIATION, GAIT_PELVIS, HABITUAL_GAIT, STANDING_PELVIC_TILT, scaleHabitual } from "./gait.ts";
 import { EXTRA_STATES } from "./extra-states.ts";
 import { JOINTS, SLOTS, STATES, endometriumOn, nearestHormone } from "./catalog.ts";
 import { HORMONE_DAY_MAX, HORMONE_DAY_MIN, HORMONES } from "./hormones-daily.ts";
@@ -193,7 +193,8 @@ describe("dynamic gait controller", () => {
       }
     }
     const gait = scaleHabitual(ANSUR_STATURE_MM);
-    const expectedSteps = (seconds / gait.periodS) * 2;
+    const walkSeconds = Math.max(0, seconds - GAIT_INITIATION.heelLiftS);
+    const expectedSteps = (walkSeconds / gait.periodS) * 2;
     assert.ok(maxSteps >= 6, `expected several steps, got ${maxSteps}`);
     assert.ok(maxSteps >= expectedSteps * 0.7, `steps ${maxSteps} vs expected ~${expectedSteps.toFixed(1)}`);
     assert.ok(outside / n <= 0.05, `unbalanced frames ${outside}/${n}`);
@@ -206,19 +207,23 @@ describe("dynamic gait controller", () => {
     let lastSteps = 0;
     const speeds: number[] = [];
     let prev = walker.getState();
+    let walkStart = -1;
     for (let i = 0; i < n; i++) {
       const s = walker.step(dt);
+      if (s.mode === "walk" && walkStart < 0) walkStart = s.timeS;
       const inst = Math.hypot(s.comVel.x, s.comVel.z);
-      if (s.timeS > 1) speeds.push(inst);
+      // Sample after initiation plus 1 s of walking so the first-step ramp is out.
+      if (walkStart >= 0 && s.timeS > walkStart + 1) speeds.push(inst);
       if (s.stepsTaken > lastSteps) {
-        const side = s.stepsTaken % 2 === 1 ? "R" : "L";
+        const dL = Math.hypot(s.footL.x - prev.footL.x, s.footL.z - prev.footL.z);
+        const dR = Math.hypot(s.footR.x - prev.footR.x, s.footR.z - prev.footR.z);
+        const side = dL >= dR ? "L" : "R";
         const ankle = side === "R" ? s.footR : s.footL;
         heels.push({ ...ankle, side });
         lastSteps = s.stepsTaken;
       }
       prev = s;
     }
-    void prev;
     const meanSpeed = speeds.reduce((a, b) => a + b, 0) / speeds.length;
     // 2 SD of the source sample, after the same stature scaling used for the target.
     const rVel = Math.sqrt(ANSUR_STATURE_MM / 1000 / HABITUAL_GAIT.refStatureM);
@@ -228,7 +233,7 @@ describe("dynamic gait controller", () => {
       `mean speed ${meanSpeed.toFixed(3)} vs target ${gait.speedMps.toFixed(3)}`,
     );
     const sl: number[] = [];
-    for (let i = 1; i < heels.length; i++) {
+    for (let i = 3; i < heels.length; i++) {
       sl.push(Math.hypot(heels[i].x - heels[i - 1].x, heels[i].z - heels[i - 1].z));
     }
     const meanSL = sl.reduce((a, b) => a + b, 0) / sl.length;
@@ -240,6 +245,8 @@ describe("dynamic gait controller", () => {
 
   it("manual direction input changes the walk heading", () => {
     const walker = createWalker();
+    let guard = 0;
+    while (walker.getState().mode !== "walk" && guard++ < 120) walker.step(dt);
     for (let i = 0; i < 60; i++) walker.step(dt);
     const before = walker.getState();
     for (let i = 0; i < 180; i++) walker.step(dt, { direction: { x: 0, z: 1 } });
@@ -247,5 +254,52 @@ describe("dynamic gait controller", () => {
     const headingShift = after.heading - before.heading;
     assert.ok(headingShift > 0.3, `heading should increase toward +Z, got ${before.heading} → ${after.heading}`);
     assert.ok(after.com.z > before.com.z + 0.2, `COM should move in +Z, ${before.com.z} → ${after.com.z}`);
+  });
+
+  it("starts standing, then initiates, walks, and can stop", () => {
+    const walker = createWalker();
+    const rest = walker.getState();
+    assert.equal(rest.mode, "stand");
+    assert.ok(Math.abs((rest.pose.pelvis_tilt ?? 0) - STANDING_PELVIC_TILT.deg) < 0.2);
+    assert.ok(Math.abs(rest.pose.pelvis_obliq ?? 0) < 0.2);
+    assert.ok(Math.hypot(rest.comVel.x, rest.comVel.z) < 0.05);
+    let modeAt: Record<string, number> = {};
+    let firstWalk = -1;
+    const tilts: number[] = [];
+    const obliqs: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const s = walker.step(dt);
+      if (modeAt[s.mode] == null) modeAt[s.mode] = s.timeS;
+      if (s.mode === "walk") {
+        if (firstWalk < 0) firstWalk = s.timeS;
+        tilts.push(s.pose.pelvis_tilt ?? 0);
+        obliqs.push(s.pose.pelvis_obliq ?? 0);
+      }
+    }
+    assert.ok(modeAt.initiate != null, "should enter initiate");
+    assert.ok(firstWalk >= GAIT_INITIATION.heelLiftS - 0.05, `first walk at ${firstWalk}`);
+    assert.ok(firstWalk <= GAIT_INITIATION.heelLiftS + 0.05, `first walk at ${firstWalk}`);
+    assert.ok(walker.getState().stepsTaken >= 6, "should take several steps after initiation");
+    assert.ok(walker.getState().com.x > 2, `root motion should carry COM forward, got ${walker.getState().com.x}`);
+    const minT = Math.min(...tilts);
+    const maxT = Math.max(...tilts);
+    assert.ok(minT >= GAIT_PELVIS.tiltPeakMinus - 0.3, `walk tilt min ${minT}`);
+    assert.ok(maxT <= GAIT_PELVIS.tiltPeakPlus + 0.3, `walk tilt max ${maxT}`);
+    assert.ok(Math.min(...obliqs) >= GAIT_PELVIS.obliqPeakMinus - 0.4);
+    assert.ok(Math.max(...obliqs) <= GAIT_PELVIS.obliqPeakPlus + 0.4);
+    // Stop from mid-walk: speed 0 until standing again.
+    const mid = createWalker();
+    for (let i = 0; i < Math.round(3 / dt); i++) mid.step(dt);
+    assert.equal(mid.getState().mode, "walk");
+    let stopped = false;
+    for (let i = 0; i < Math.round(5 / dt); i++) {
+      const s = mid.step(dt, { speed: 0 });
+      if (s.mode === "stand" && Math.hypot(s.comVel.x, s.comVel.z) < 0.05) {
+        stopped = true;
+        assert.ok(Math.abs((s.pose.pelvis_tilt ?? 0) - STANDING_PELVIC_TILT.deg) < 0.4);
+        break;
+      }
+    }
+    assert.ok(stopped, "walker should return to stand after a stop command");
   });
 });

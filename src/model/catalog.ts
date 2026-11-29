@@ -60,6 +60,10 @@ export const JOINTS: JointDef[] = [
   { id: "ankle_r", label: "Гомілка П", min: -62.1, max: 13.8, rest: 0 },
   { id: "subtalar_l", label: "Підтаранний Л", min: -15, max: 35, rest: 0 },
   { id: "subtalar_r", label: "Підтаранний П", min: -15, max: 35, rest: 0 },
+  // Pelvis DOF. Limits are a workspace wide enough for the sourced
+  // standing/gait values below, not a measured end-range of motion.
+  { id: "pelvis_tilt", label: "Таз, нахил уперед", min: -5, max: 25, rest: 0 },
+  { id: "pelvis_obliq", label: "Таз, косозалежність", min: -15, max: 15, rest: 0 },
 ];
 
 export type BodyState = {

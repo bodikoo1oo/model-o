@@ -213,7 +213,7 @@ export function MannequinView() {
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x10140f);
-    const camera = new THREE.PerspectiveCamera(34, 1, 0.02, 40);
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.02, 80);
     camera.position.set(1.45, 0.9, 2.65);
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -221,7 +221,7 @@ export function MannequinView() {
     controls.target.set(0, 0.82, 0);
     controls.enablePan = false;
     controls.minDistance = 0.7;
-    controls.maxDistance = 7;
+    controls.maxDistance = 16;
     controls.update();
 
     scene.add(new THREE.HemisphereLight(0xf7f4ee, 0x2a2620, 0.72));
@@ -231,7 +231,14 @@ export function MannequinView() {
     const rim = new THREE.DirectionalLight(0xc5d4ff, 0.55);
     rim.position.set(-2.6, 2.1, -1.8);
     scene.add(rim);
-    scene.add(new THREE.GridHelper(3, 12, 0x31402c, 0x232b20));
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 40),
+      new THREE.MeshStandardMaterial({ color: 0x1a2218, roughness: 0.95, metalness: 0 }),
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.002;
+    scene.add(ground);
+    scene.add(new THREE.GridHelper(40, 80, 0x31402c, 0x232b20));
     const shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.22, 40),
       new THREE.MeshBasicMaterial({ color: 0x060806, transparent: true, opacity: 0.45, depthWrite: false }),
@@ -318,9 +325,11 @@ export function MannequinView() {
     const footR = Math.min(env("foot"), footW * 0.5);
     const hipY = footH + len.shank + len.thigh;
 
+    const worldRoot = new THREE.Group();
+    scene.add(worldRoot);
     const pelvis = new THREE.Group();
     pelvis.position.y = hipY;
-    scene.add(pelvis);
+    worldRoot.add(pelvis);
     const pelvisMesh = capsule(len.pelvis, env("pelvis"), BONE, 0.55, "envelope");
     pelvisMesh.position.y = len.pelvis * 0.5;
     envelope.add(pelvisMesh);
@@ -981,6 +990,15 @@ export function MannequinView() {
       const state = useModel.getState();
       const pose = state.pose;
       const deg = (id: string) => ((pose[id] ?? 0) * Math.PI) / 180;
+      // Biomech X-forward / Z-right maps to Three as x = -z, z = x, yaw = -heading.
+      const root = state.worldRoot;
+      const threeX = root.active ? -root.z : 0;
+      const threeZ = root.active ? root.x : 0;
+      worldRoot.position.set(threeX, 0, threeZ);
+      worldRoot.rotation.y = root.active ? -root.heading : 0;
+      pelvis.rotation.x = -deg("pelvis_tilt");
+      pelvis.rotation.z = -deg("pelvis_obliq");
+      pelvis.rotation.y = 0;
       lumbar.rotation.x = -deg("lumbar_flex");
       lumbar.rotation.z = deg("lumbar_bend");
       lumbar.rotation.y = deg("lumbar_rot");
@@ -1095,6 +1113,14 @@ export function MannequinView() {
         useModel.setState({ ligamentMm: ligamentLive });
       }
 
+      const follow = new THREE.Vector3(threeX, 0.82, threeZ);
+      const delta = follow.clone().sub(controls.target);
+      camera.position.add(delta);
+      controls.target.copy(follow);
+      shadow.position.x = threeX;
+      shadow.position.z = threeZ;
+      key.position.set(threeX + 1.8, 3.6, threeZ + 2.2);
+      rim.position.set(threeX - 2.6, 2.1, threeZ - 1.8);
       controls.update();
       renderer.render(scene, camera);
       if (!painted) {

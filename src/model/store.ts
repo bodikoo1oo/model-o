@@ -38,10 +38,14 @@ type Persisted = {
   layersRev?: number;
 };
 
+export type WorldRoot = { x: number; z: number; heading: number; active: boolean };
+
 type ModelState = Persisted & {
   hydrated: boolean;
   ligamentMm: Record<string, number>;
   playing: boolean;
+  worldRoot: WorldRoot;
+  setWorldRoot: (root: WorldRoot) => void;
   togglePlay: () => void;
   hydrate: () => void;
   setPose: (id: string, value: number) => void;
@@ -121,6 +125,8 @@ export const useModel = create<ModelState>((set, get) => ({
   ...blank(),
   ligamentMm: {},
   playing: false,
+  worldRoot: { x: 0, z: 0, heading: 0, active: false },
+  setWorldRoot: (worldRoot) => set({ worldRoot }),
   hydrated: false,
   hydrate: () => {
     if (get().hydrated) return;
@@ -170,7 +176,7 @@ export const useModel = create<ModelState>((set, get) => ({
   },
   resetPose: () => {
     const pose = restPose();
-    set({ pose, stateId: "neutral" });
+    set({ pose, stateId: "neutral", worldRoot: { x: 0, z: 0, heading: 0, active: false } });
     save({ ...get(), pose, stateId: "neutral" });
   },
   applyPose: (partial, stateId = "custom") => {

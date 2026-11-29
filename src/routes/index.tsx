@@ -52,7 +52,10 @@ function Home() {
   const [walkSpeed, setWalkSpeed] = useState<number | "habit">("habit");
   const [walkTurn, setWalkTurn] = useState(0);
   const [walkSnap, setWalkSnap] = useState<WalkerSnapshot | null>(null);
+  const [walkHalt, setWalkHalt] = useState(false);
   const walkerRef = useRef<Walker | null>(null);
+  const walkInputRef = useRef({ walkSpeed, walkTurn, walkHalt });
+  walkInputRef.current = { walkSpeed, walkTurn, walkHalt };
 
   useEffect(() => {
     hydrate();
@@ -80,22 +83,25 @@ function Home() {
     }
     const walker = createWalker({ statureMm, massKg: massKgBody });
     walkerRef.current = walker;
+    useModel.getState().setWorldRoot({ x: 0, z: 0, heading: 0, active: true });
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
-      const speed = walkSpeed === "habit" ? undefined : walkSpeed;
-      const snap = walker.step(dt, { speed, turnRate: walkTurn });
-      useModel.getState().applyPose(snap.pose, "gait_walk");
+      const inp = walkInputRef.current;
+      const speed = inp.walkHalt ? 0 : inp.walkSpeed === "habit" ? undefined : inp.walkSpeed;
+      const snap = walker.step(dt, { speed, turnRate: inp.walkTurn });
+      useModel.getState().applyPose(snap.pose, snap.mode === "stand" ? "neutral" : "gait_walk");
+      useModel.getState().setWorldRoot({ x: snap.com.x, z: snap.com.z, heading: snap.heading, active: true });
       setWalkSnap(snap);
       raf = window.requestAnimationFrame(tick);
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-    // stature/mass are read once when walking starts
+    // stature/mass are read once when walking starts; speed/turn go through the ref
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [walking, walkSpeed, walkTurn]);
+  }, [walking]);
 
   const slots = useMemo<Slot[]>(
     () =>
@@ -224,11 +230,17 @@ function Home() {
                 onState={applyState}
                 walking={walking}
                 onWalk={() => {
-                  setWalking((on) => {
-                    const next = !on;
-                    if (next && playing) togglePlay();
-                    return next;
-                  });
+                  if (!walking) {
+                    if (playing) togglePlay();
+                    setWalkHalt(false);
+                    setWalking(true);
+                    return;
+                  }
+                  if (walkSnap && (walkSnap.mode === "walk" || walkSnap.mode === "initiate")) {
+                    setWalkHalt(true);
+                    return;
+                  }
+                  setWalking(false);
                 }}
                 walkSpeed={walkSpeed}
                 onWalkSpeed={setWalkSpeed}
@@ -471,7 +483,13 @@ function StatesPanel({
           {playing && !walking ? "Зупинити ходу" : "Грати ключі ходи"}
         </button>
         <button type="button" className={`min-h-11 rounded-md px-3 text-sm font-medium ${walking ? "bg-primary text-primary-ink" : "bg-bg text-muted"}`} onClick={onWalk}>
-          {walking ? "Зупинити контролер" : "Йти контролером"}
+          {!walking
+            ? "Йти контролером"
+            : walkSnap?.mode === "stop"
+              ? "Зупиняється…"
+              : walkSnap?.mode === "stand"
+                ? "Вимкнути контролер"
+                : "Зупинитись"}
         </button>
         <button type="button" className="min-h-11 rounded-md bg-bg px-3 text-sm text-muted" onClick={() => useModel.getState().resetPose()}>
           Скинути позу
@@ -482,7 +500,7 @@ function StatesPanel({
           <p>
             Звичайна швидкість {scaleHabitual(statureMm).speedMps.toFixed(2)} м/с (DP69K11, масштабовано до зросту).
             {walkSnap
-              ? ` ЦМ ${walkSnap.com.x.toFixed(2)}, ${walkSnap.com.z.toFixed(2)} м · CP ${walkSnap.capturePoint.x.toFixed(2)}, ${walkSnap.capturePoint.z.toFixed(2)} м · курс ${((walkSnap.heading * 180) / Math.PI).toFixed(0)}°.`
+              ? ` ${{ stand: "стоячи", initiate: "розгін (APA)", walk: "хода", stop: "зупинка" }[walkSnap.mode]} · ЦМ ${walkSnap.com.x.toFixed(2)}, ${walkSnap.com.z.toFixed(2)} м · CP ${walkSnap.capturePoint.x.toFixed(2)}, ${walkSnap.capturePoint.z.toFixed(2)} м · курс ${((walkSnap.heading * 180) / Math.PI).toFixed(0)}°.`
               : ""}
           </p>
           <label className="flex items-center gap-2">

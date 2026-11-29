@@ -28,9 +28,21 @@
  * time-series from that sample. Arm swing is taken from the named
  * gait poses already in catalog.ts (schematic, not a measured series).
  *
- * Not modelled: pelvic tilt, measured COP path, gait initiation,
- * terrain other than a flat floor. Controller turn-rate limits are
- * not body measurements.
+ * Pelvic tilt and obliquity while walking are Winiarski et al. 2019
+ * (BioMed Research International, PMC6335661): 20 young active women,
+ * preferred walking speed. Timing of the peaks inside the cycle is
+ * conventional (left-high in mid left stance), not a measured series
+ * from that sample. Standing anterior tilt is DP81W04 (young women
+ * 22–34 y, n=12, 13.3°); the two sources are not mixed into one
+ * waveform. Gait initiation uses DP78V10 (young mixed-sex n=17)
+ * go-cue to APA onset and APA duration; the first step length is not
+ * prescribed (it comes from the existing speed-error scale, v starts
+ * at 0). Stop lands the current swing and brings the feet together;
+ * no measured termination time is used.
+ *
+ * Not modelled: measured COP path, terrain other than a flat floor.
+ * Controller turn-rate limits and stop blend rates are not body
+ * measurements.
  */
 import {
   ANSUR_MASS_KG,
@@ -96,6 +108,40 @@ export const GAIT_JOINT_PEAKS = {
   source: "DP83X02 Van Criekinge 2023, female 18–39 y, n=23, comfortable overground",
 } as const;
 
+/** DP81W04, young women 22–34 y, n=12, skin markers (Santos / Fukuchi / Duarte PDS). */
+export const STANDING_PELVIC_TILT = {
+  deg: 13.3,
+  source: "DP81W04, young women 22–34 y, n=12, skin markers, standing anterior pelvic tilt",
+} as const;
+
+/**
+ * Winiarski et al. 2019, Biomed Res Int, PMC6335661, Table of pelvic
+ * motion at preferred walking speed. 20 young physically active women.
+ * Mean / Peak+ / Peak− / ROM, degrees. Not mixed with the standing
+ * DP81W04 value.
+ */
+export const GAIT_PELVIS = {
+  tiltMean: 6.2,
+  tiltPeakPlus: 6.8,
+  tiltPeakMinus: 5.4,
+  tiltRom: 1.8,
+  obliqMean: 0.2,
+  obliqPeakPlus: 5.9,
+  obliqPeakMinus: -5.4,
+  obliqRom: 11.3,
+  source: "Winiarski et al. 2019, Biomed Res Int, PMC6335661, n=20 young active women, preferred walking speed",
+} as const;
+
+/** DP78V10, young mixed-sex n=17, self-selected gait initiation. */
+export const GAIT_INITIATION = {
+  apaOnsetS: 0.1822,
+  apaDurationS: 0.4849,
+  heelLiftS: 0.6671,
+  source: "DP78V10, young mixed-sex n=17, self-selected gait initiation, go-cue to APA onset and APA duration",
+} as const;
+
+export type WalkerMode = "stand" | "initiate" | "walk" | "stop";
+
 export type WalkerOptions = BiomechOptions & {
   heading?: number;
   /** Controller cap (rad/s) when steering toward `input.direction`. Not a measured value. */
@@ -132,6 +178,7 @@ export type WalkerSnapshot = {
   footL: Vec2;
   footR: Vec2;
   stepsTaken: number;
+  mode: WalkerMode;
 };
 
 export type Walker = {
@@ -400,6 +447,10 @@ type Internal = {
   liftL: FootPlant | null;
   liftR: FootPlant | null;
   stepsTaken: number;
+  mode: WalkerMode;
+  initiateT: number;
+  /** 0 = standing pelvis/arms, 1 = walking waveform. Controller blend, not measured. */
+  gaitBlend: number;
   last: WalkerSnapshot;
 };
 
@@ -558,6 +609,45 @@ function currentCop(
   return lerp2(midL, midR, clamp((phase - 0.5) / Math.max(dsFrac, 1e-6), 0, 1));
 }
 
+function pelvisAngles(phase: number, blend: number): { tilt: number; obliq: number } {
+  const standTilt = STANDING_PELVIC_TILT.deg;
+  const standObliq = 0;
+  // Two mild anterior-tilt peaks per cycle (conventional mid-stance timing,
+  // not a measured series). Amplitudes are the Winiarski peaks.
+  const sTilt = Math.sin(4 * Math.PI * phase);
+  const walkTilt =
+    sTilt >= 0
+      ? GAIT_PELVIS.tiltMean + (GAIT_PELVIS.tiltPeakPlus - GAIT_PELVIS.tiltMean) * sTilt
+      : GAIT_PELVIS.tiltMean + (GAIT_PELVIS.tiltMean - GAIT_PELVIS.tiltPeakMinus) * sTilt;
+  // Left iliac crest high (+) around mid left stance (~0.30), right-high
+  // around mid right stance (~0.80). Conventional timing, Winiarski peaks.
+  const sOb = Math.sin(2 * Math.PI * (phase - 0.05));
+  const walkObliq =
+    sOb >= 0
+      ? GAIT_PELVIS.obliqMean + (GAIT_PELVIS.obliqPeakPlus - GAIT_PELVIS.obliqMean) * sOb
+      : GAIT_PELVIS.obliqMean + (GAIT_PELVIS.obliqMean - GAIT_PELVIS.obliqPeakMinus) * sOb;
+  return {
+    tilt: lerp(standTilt, walkTilt, blend),
+    obliq: lerp(standObliq, walkObliq, blend),
+  };
+}
+
+function moveToward(from: Vec2, to: Vec2, maxStep: number): Vec2 {
+  const d = sub2(to, from);
+  const L = len2(d);
+  if (L <= maxStep || L < 1e-9) return to;
+  return add2(from, scale2(d, maxStep / L));
+}
+
+function standingPlants(com: Vec2, heading: number, strideWidthM: number): { L: FootPlant; R: FootPlant } {
+  const { right } = headingVec(heading);
+  const lat = strideWidthM / 2;
+  return {
+    L: { ankle: add2(com, scale2(right, -lat)), heading },
+    R: { ankle: add2(com, scale2(right, lat)), heading },
+  };
+}
+
 function buildPose(
   phase: number,
   gait: ScaledGait,
@@ -572,6 +662,7 @@ function buildPose(
   statureMm: number,
   massKg: number,
   z0: number,
+  gaitBlend: number,
 ): { pose: PoseMap; body: BodySnapshot } {
   const k = statureScale(statureMm);
   const Lth = segLenM("thigh", statureMm);
@@ -615,7 +706,14 @@ function buildPose(
   }
   pelvisY = Math.max(pelvisY, ankleY + 0.2);
 
-  const pose: PoseMap = { ...restPoseMap(), ...catalogArmPose(phase) };
+  const pose: PoseMap = { ...restPoseMap() };
+  const arms = catalogArmPose(phase);
+  for (const id of Object.keys(arms)) {
+    pose[id] = (arms[id] ?? 0) * gaitBlend;
+  }
+  const pelv = pelvisAngles(phase, gaitBlend);
+  pose.pelvis_tilt = clampJoint("pelvis_tilt", pelv.tilt);
+  pose.pelvis_obliq = clampJoint("pelvis_obliq", pelv.obliq);
 
   const applyLeg = (side: FootSide, psi: number) => {
     const s = side === "L" ? "l" : "r";
@@ -664,6 +762,7 @@ function snapshotOf(w: Internal, gait: ScaledGait, statureMm: number, massKg: nu
     statureMm,
     massKg,
     z0,
+    w.gaitBlend,
   );
   const com2 = v2(w.comX, w.comZ);
   const vel = v2(w.velX, w.velZ);
@@ -712,17 +811,13 @@ function snapshotOf(w: Internal, gait: ScaledGait, statureMm: number, massKg: nu
     footL: w.footL.ankle,
     footR: w.footR.ankle,
     stepsTaken: w.stepsTaken,
+    mode: w.mode,
   };
 }
 
-function placeInitialFeet(gait: ScaledGait, heading: number): { L: FootPlant; R: FootPlant; com: Vec2; vel: Vec2 } {
-  const { fwd, right } = headingVec(heading);
-  // Left heel strike: left foot ahead by SL/2, right behind, ±width/2.
-  const half = gait.stepLengthM / 2;
-  const lat = gait.strideWidthM / 2;
-  const L: FootPlant = { ankle: add2(scale2(fwd, half), scale2(right, -lat)), heading };
-  const R: FootPlant = { ankle: add2(scale2(fwd, -half), scale2(right, lat)), heading };
-  return { L, R, com: v2(0, 0), vel: scale2(fwd, gait.speedMps) };
+function placeStandingFeet(gait: ScaledGait, heading: number): { L: FootPlant; R: FootPlant; com: Vec2; vel: Vec2 } {
+  const plants = standingPlants(v2(0, 0), heading, gait.strideWidthM);
+  return { L: plants.L, R: plants.R, com: v2(0, 0), vel: v2(0, 0) };
 }
 
 export function createWalker(options: WalkerOptions = {}): Walker {
@@ -733,7 +828,7 @@ export function createWalker(options: WalkerOptions = {}): Walker {
     const gait = scaleHabitual(statureMm);
     const rest = getState(restPoseMap(), { statureMm, massKg });
     const z0 = rest.com.y;
-    const planted = placeInitialFeet(gait, heading);
+    const planted = placeStandingFeet(gait, heading);
     const w: Internal = {
       options: { ...opts, statureMm, massKg },
       timeS: 0,
@@ -750,23 +845,11 @@ export function createWalker(options: WalkerOptions = {}): Walker {
       liftL: null,
       liftR: null,
       stepsTaken: 0,
+      mode: "stand",
+      initiateT: 0,
+      gaitBlend: 0,
       last: null as unknown as WalkerSnapshot,
     };
-    // First left-foot target is already planted; prepare the next right target.
-    const initCop = currentCop(0, gait.dsFrac, gait.stanceFrac, w.footL, w.footR, statureMm, planted.com);
-    w.targetR = footTarget(
-      w.footL,
-      "R",
-      heading,
-      gait,
-      planted.com,
-      planted.vel,
-      z0,
-      timeToHeelStrike(0, "R", gait.periodS),
-      timeToSingleSupport(0, "R", gait.stanceFrac, gait.periodS),
-      initCop,
-      statureMm,
-    );
     w.last = snapshotOf(w, gait, statureMm, massKg, z0);
     return w;
   };
@@ -778,6 +861,82 @@ export function createWalker(options: WalkerOptions = {}): Walker {
     const massKg = w.options.massKg && w.options.massKg > 0 ? w.options.massKg : ANSUR_MASS_KG;
     const z0 = getState(restPoseMap(), { statureMm, massKg }).com.y;
     return { statureMm, massKg, z0 };
+  };
+
+  const applyLipm = (cop: Vec2, z0: number, hdt: number) => {
+    const omega = lipmOmega(z0);
+    const nx = lipmStep(w.comX, w.velX, cop.x, omega, hdt);
+    const nz = lipmStep(w.comZ, w.velZ, cop.z, omega, hdt);
+    w.comX = nx.x;
+    w.velX = nx.v;
+    w.comZ = nz.x;
+    w.velZ = nz.v;
+  };
+
+  const startFirstStep = (statureMm: number, z0: number, gait: ScaledGait) => {
+    // First swing is the left foot; right is the initial stance. Phase is
+    // left toe-off so the existing swing machinery runs from standing.
+    w.mode = "walk";
+    w.phase = gait.stanceFrac;
+    w.liftL = { ...w.footL };
+    w.targetR = null;
+    w.liftR = null;
+    const comNow = v2(w.comX, w.comZ);
+    const velNow = v2(w.velX, w.velZ);
+    const cop = midFoot(w.footR, statureMm);
+    w.targetL = footTarget(
+      w.footR,
+      "L",
+      w.heading,
+      gait,
+      comNow,
+      velNow,
+      z0,
+      timeToHeelStrike(w.phase, "L", gait.periodS),
+      timeToSingleSupport(w.phase, "L", gait.stanceFrac, gait.periodS),
+      cop,
+      statureMm,
+    );
+  };
+
+  const finishStop = (statureMm: number, z0: number, gait: ScaledGait, hdt: number) => {
+    const comNow = v2(w.comX, w.comZ);
+    const velNow = v2(w.velX, w.velZ);
+    const omega = lipmOmega(z0);
+    // Plant a standing pair under the capture point so p = ξ lies in the
+    // BoS and LIPM orbital energy is 0: the COM comes to rest at ξ.
+    // Instant relocation is a controller stop, not a measured termination.
+    const xi = omega > 1e-6 ? v2(comNow.x + velNow.x / omega, comNow.z + velNow.z / omega) : comNow;
+    const stand = standingPlants(xi, w.heading, gait.strideWidthM);
+    w.footL = stand.L;
+    w.footR = stand.R;
+    w.liftL = null;
+    w.liftR = null;
+    w.targetL = null;
+    w.targetR = null;
+    w.phase = 0;
+    const bos = worldSupport(
+      [
+        { side: "L", plant: w.footL },
+        { side: "R", plant: w.footR },
+      ],
+      statureMm,
+      comNow,
+    );
+    const cop = desiredCop(comNow, velNow, w.heading, 0, z0, bos.polygon);
+    applyLipm(cop, z0, hdt);
+    w.gaitBlend = Math.max(0, w.gaitBlend - hdt / 0.5);
+    if (len2(v2(w.velX, w.velZ)) < STAND_SPEED) {
+      w.mode = "stand";
+      w.velX = 0;
+      w.velZ = 0;
+      const parked = standingPlants(v2(w.comX, w.comZ), w.heading, gait.strideWidthM);
+      w.footL = parked.L;
+      w.footR = parked.R;
+      w.phase = 0;
+      w.gaitBlend = 0;
+      w.initiateT = 0;
+    }
   };
 
   const api: Walker = {
@@ -800,21 +959,100 @@ export function createWalker(options: WalkerOptions = {}): Walker {
       if (input.turnRate != null && Number.isFinite(input.turnRate)) {
         w.heading = wrapPi(w.heading + input.turnRate * hdt);
       }
+      const habit = scaleHabitual(statureMm);
       const gait = scaleHabitual(statureMm, input.speed);
-      if (gait.speedMps < STAND_SPEED) {
-        w.velX = 0;
-        w.velZ = 0;
-        const mid = scale2(add2(w.footL.ankle, w.footR.ankle), 0.5);
-        w.comX = lerp(w.comX, mid.x, 0.2);
-        w.comZ = lerp(w.comZ, mid.z, 0.2);
+      const wantWalk = gait.speedMps >= STAND_SPEED;
+
+      if (!wantWalk) {
+        if (w.mode === "initiate") {
+          w.mode = "stand";
+          w.initiateT = 0;
+          w.gaitBlend = 0;
+          w.velX = 0;
+          w.velZ = 0;
+          const mid = scale2(add2(w.footL.ankle, w.footR.ankle), 0.5);
+          w.comX = mid.x;
+          w.comZ = mid.z;
+          w.timeS += hdt;
+          w.last = snapshotOf(w, habit, statureMm, massKg, z0);
+          return w.last;
+        }
+        if (w.mode === "walk") w.mode = "stop";
+        if (w.mode === "stand") {
+          const mid = scale2(add2(w.footL.ankle, w.footR.ankle), 0.5);
+          w.comX = lerp(w.comX, mid.x, 0.2);
+          w.comZ = lerp(w.comZ, mid.z, 0.2);
+          w.velX = 0;
+          w.velZ = 0;
+          w.gaitBlend = 0;
+          w.timeS += hdt;
+          w.last = snapshotOf(w, habit, statureMm, massKg, z0);
+          return w.last;
+        }
         w.timeS += hdt;
-        w.last = snapshotOf(w, gait, statureMm, massKg, z0);
+        finishStop(statureMm, z0, habit, hdt);
+        w.last = snapshotOf(w, habit, statureMm, massKg, z0);
+        return w.last;
+      }
+
+      if (w.mode === "stand") {
+        w.mode = "initiate";
+        w.initiateT = 0;
+      }
+      if (w.mode === "stop") {
+        // Speed requested again: if both feet are down, restart from initiate.
+        const stancesNow = stanceSet(w.phase, habit.stanceFrac);
+        if (stancesNow.length === 2 || w.phase === 0) {
+          w.mode = "initiate";
+          w.initiateT = 0;
+          w.targetL = null;
+          w.targetR = null;
+          w.liftL = null;
+          w.liftR = null;
+          w.phase = 0;
+        } else {
+          w.timeS += hdt;
+          finishStop(statureMm, z0, habit, hdt);
+          w.last = snapshotOf(w, habit, statureMm, massKg, z0);
+          return w.last;
+        }
+      }
+
+      if (w.mode === "initiate") {
+        w.initiateT += hdt;
+        w.timeS += hdt;
+        // After APA onset, shift the COM over the initial (right) stance
+        // mid-foot so single support does not start from a midline fall.
+        // The duration is DP78V10; the path is a controller smoothstep,
+        // not a measured APA displacement.
+        const mid = scale2(add2(midFoot(w.footL, statureMm), midFoot(w.footR, statureMm)), 0.5);
+        const stanceMid = midFoot(w.footR, statureMm);
+        if (w.initiateT < GAIT_INITIATION.apaOnsetS) {
+          w.comX = mid.x;
+          w.comZ = mid.z;
+          w.velX = 0;
+          w.velZ = 0;
+        } else {
+          const u = clamp((w.initiateT - GAIT_INITIATION.apaOnsetS) / GAIT_INITIATION.apaDurationS, 0, 1);
+          const s = u * u * (3 - 2 * u);
+          const com = lerp2(mid, stanceMid, s);
+          w.comX = com.x;
+          w.comZ = com.z;
+          w.velX = 0;
+          w.velZ = 0;
+        }
+        w.gaitBlend = clamp((w.initiateT - GAIT_INITIATION.apaOnsetS) / GAIT_INITIATION.apaDurationS, 0, 1);
+        if (w.initiateT >= GAIT_INITIATION.heelLiftS) {
+          startFirstStep(statureMm, z0, habit);
+        }
+        w.last = snapshotOf(w, habit, statureMm, massKg, z0);
         return w.last;
       }
 
       const prev = w.phase;
       w.phase = wrap01(w.phase + hdt / gait.periodS);
       w.timeS += hdt;
+      w.gaitBlend = 1;
 
       const leftTo = gait.stanceFrac;
       const rightHs = 0.5;
@@ -846,9 +1084,6 @@ export function createWalker(options: WalkerOptions = {}): Walker {
       const bos = worldSupport(stancePlants, statureMm, comNow);
       const cop = desiredCop(comNow, velNow, w.heading, gait.speedMps, z0, bos.polygon);
 
-      // Update the swinging foot target from the predicted capture point,
-      // freezing in the last 10% of swing so the landing pose can settle
-      // (controller choice, not a measured commit time).
       const maybeUpdate = (side: FootSide) => {
         const psi = legPhase(w.phase, side);
         if (inStance(psi, gait.stanceFrac)) return;
@@ -873,13 +1108,7 @@ export function createWalker(options: WalkerOptions = {}): Walker {
       };
       maybeUpdate("L");
       maybeUpdate("R");
-      const omega = lipmOmega(z0);
-      const nx = lipmStep(w.comX, w.velX, cop.x, omega, hdt);
-      const nz = lipmStep(w.comZ, w.velZ, cop.z, omega, hdt);
-      w.comX = nx.x;
-      w.velX = nx.v;
-      w.comZ = nz.x;
-      w.velZ = nz.v;
+      applyLipm(cop, z0, hdt);
 
       w.last = snapshotOf(w, gait, statureMm, massKg, z0);
       return w.last;

@@ -14,8 +14,9 @@
  * placed at the cranial end of the upper trunk. Foot support uses ANSUR
  * foot length, ball-of-foot length, foot breadth and heel breadth; the ankle
  * sits Koh 2024 calcaneus length behind the heel end of that foot (bone
- * length, not a soft-tissue heel-to-ankle tape). Standing pelvic tilt is
- * not a pose DOF and is left at 0.
+ * length, not a soft-tissue heel-to-ankle tape). Pelvic tilt (anterior +)
+ * and obliquity (left iliac crest high +) are pose DOFs when present in
+ * the pose map; rest is 0 so existing named poses stay unchanged.
  *
  * Gravity torques are the moment about each joint axis of the weight of
  * segments distal to that joint. They complement, and do not replace, the
@@ -261,8 +262,12 @@ export function getState(pose: PoseMap = {}, options: BiomechOptions = {}): Body
   const lenFarm = L("farm");
   const lenHand = L("hand");
 
-  // Pelvis: origin at mid-hips, +Y cranial. No pelvic tilt DOF.
+  // Pelvis: origin at mid-hips, +Y cranial.
+  // Anterior tilt (+) rotates about +Z (toward +X). Obliquity (+) is left
+  // crest high, a rotation about −X (left is −Z in this frame).
   let pelvis: Frame = { o: v(0, 0, 0), r: I };
+  pelvis = applyRot(pelvis, rodrigues(v(0, 0, 1), jointAngle(pose, "pelvis_tilt")));
+  pelvis = applyRot(pelvis, rodrigues(v(1, 0, 0), -jointAngle(pose, "pelvis_obliq")));
 
   const placeTrunk = (
     id: SegId,
