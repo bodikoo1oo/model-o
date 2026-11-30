@@ -56,6 +56,9 @@ import { attachBodyPartsSkeleton, createBoneMaterial, loadBodyPartsSkeleton, set
 import { attachHraOrgans, createOrganHighlightMaterial, loadHraOrgans, setHighlightedOrgan, type RealOrganHandle } from "@/model/hra-organs";
 import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
+import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
+import type { MakeHumanSkinData } from "@/model/mh-skin";
+import type { OrgansData } from "@/model/hra-organs";
 import { isSuperficialDissection } from "@/model/muscle-layers.ts";
 
 const BONE = 0xd7d2c4;
@@ -1154,6 +1157,8 @@ export function MannequinView() {
     const skinMode = useModel.getState().skinMode ?? "makehuman";
     const bootSkin = async () => {
       const skeletonPromise = loadBodyPartsSkeleton();
+      let mhSkinData: MakeHumanSkinData | null = null;
+      let fatDataForSeat: OrgansData | null = null;
       try {
         if (skinMode === "procedural") {
           if (skinCancelled) return;
@@ -1161,6 +1166,7 @@ export function MannequinView() {
         } else {
           const data = await loadMakeHumanSkin();
           if (skinCancelled) return;
+          mhSkinData = data;
           bodySkin = createMakeHumanSkin(scene, skinJoints, data, skinMat);
         }
       } catch (err) {
@@ -1189,6 +1195,7 @@ export function MannequinView() {
       try {
         const fatData = await loadHraFat();
         if (!skinCancelled) {
+          fatDataForSeat = fatData;
           realFat = attachHraFat(skinJoints, fatData, realOrganHi);
           hasRealFat = true;
         }
@@ -1198,7 +1205,10 @@ export function MannequinView() {
       try {
         const muscleData = await loadBodyPartsMuscles();
         if (!skinCancelled) {
-          realMuscles = attachBodyPartsMuscles(skinJoints, muscleData, realMuscleHi);
+          const seated = mhSkinData
+            ? seatMusclesInsideEnvelope(muscleData, mhSkinData, fatDataForSeat).muscles
+            : muscleData;
+          realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
           hasRealMuscles = true;
         }
       } catch (err) {

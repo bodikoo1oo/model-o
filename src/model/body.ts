@@ -105,6 +105,10 @@ export const PATELLA = { widthMm: 39.2, heightMm: 37.48, thickMm: 19.41 };
 export const NAC = { areolaMm: 40, nippleMm: 13, projectionMm: 9 };
 /** Straight distance between nipples. n=50. Not a vertical drop from the sternal notch. */
 export const INTERNIPPLE_MM = 222;
+/** ANSUR II women, public working data, n=1986, same file as chest breadth/depth
+ * (Gordon et al. 2014, NATICK/TR-15/007). Chest height is the vertical
+ * distance from the standing surface to the right chest (bust) point. */
+export const CHEST_HEIGHT_MM = 1171.64;
 /** Ghorpade 2026, women, n=60. Maximum length and mid-shaft circumference. */
 export const CLAVICLE = { lengthMm: 139.12, midGirthMm: 32.45 };
 /** Duangto 2020, women, n=114. Mediolateral elbow width. */

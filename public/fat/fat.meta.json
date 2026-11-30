@@ -13,22 +13,22 @@
   "source_stature_note": "Measured crown-to-toe of VH_F_skin in the v1.10 united GLB (same method as public/organs/organs.meta.json).",
   "ansur_stature_m": 1.62843,
   "scale": 0.9822967713477062,
-  "verts": 21603,
-  "tris": 46172,
+  "verts": 21470,
+  "tris": 45686,
   "organs": 7,
   "index_format": "uint16-local",
-  "bytes": 536304,
-  "gzip_bytes": 397566,
+  "bytes": 531792,
+  "gzip_bytes": 394755,
   "bbox": {
     "min": [
-      -0.14050115233245536,
+      -0.1410951988658235,
       0.9190104938693262,
-      0.07939157064300634
+      0.08285569896065813
     ],
     "max": [
-      0.14126274362661717,
-      1.297602136544395,
-      0.1601474195189681
+      0.14230865150085553,
+      1.3085197887914897,
+      0.16366319358348846
     ]
   },
   "catalog": [
@@ -76,27 +76,27 @@
       "joint": "thoracic",
       "jointIndex": 2,
       "v0": 880,
-      "verts": 1842,
+      "verts": 1838,
       "i0": 6030,
-      "indices": 13872,
+      "indices": 13737,
       "parts": [
         "VH_F_mammary_lobes_L"
       ],
       "centroid": [
-        0.09685093527359201,
-        1.1724110048173486,
-        0.1371840991620437
+        0.09843061712321795,
+        1.1835524615448993,
+        0.14063710331095927
       ],
       "bbox": {
         "min": [
-          0.06286228764854113,
-          1.130643251827454,
-          0.11806473146033376
+          0.06484206707945081,
+          1.1424382136574744,
+          0.1214597099606752
         ],
         "max": [
-          0.13065791479835975,
-          1.239102505432281,
-          0.15987822465147666
+          0.13257397804570922,
+          1.249318867466428,
+          0.16300422407882947
         ]
       }
     },
@@ -108,28 +108,28 @@
       "ontology": "FMA:57987",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 2722,
-      "verts": 1854,
-      "i0": 19902,
-      "indices": 13899,
+      "v0": 2718,
+      "verts": 1824,
+      "i0": 19767,
+      "indices": 13509,
       "parts": [
         "VH_F_mammary_lobes_R"
       ],
       "centroid": [
-        -0.09679244062968484,
-        1.1751874134502827,
-        0.13706598061542496
+        -0.09761872600141921,
+        1.1835294681521014,
+        0.14059126877792877
       ],
       "bbox": {
         "min": [
-          -0.13083714684626224,
-          1.1331306322255073,
-          0.11850910949176709
+          -0.13234541571471897,
+          1.142144657974081,
+          0.12152023180028505
         ],
         "max": [
-          -0.06284820789692196,
-          1.2399014779219506,
-          0.15972245884212438
+          -0.0642099905212547,
+          1.2490785839337835,
+          0.1631400959958907
         ]
       }
     },
@@ -141,28 +141,28 @@
       "ontology": "FMA:73166",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 4576,
-      "verts": 7208,
-      "i0": 33801,
-      "indices": 44406,
+      "v0": 4542,
+      "verts": 7179,
+      "i0": 33276,
+      "indices": 44055,
       "parts": [
         "VH_F_fat_L"
       ],
       "centroid": [
-        0.08991507579075712,
-        1.1908504579239771,
-        0.12240871671635921
+        0.09088666986080426,
+        1.2022653108449017,
+        0.12599394060440824
       ],
       "bbox": {
         "min": [
-          0.016288917632099564,
-          1.1184053628622315,
-          0.08003855377124472
+          0.017333884308469976,
+          1.1299170624525705,
+          0.08363292551258532
         ],
         "max": [
-          0.14126274362661717,
-          1.2970051519704031,
-          0.1601474195189681
+          0.14230865150085553,
+          1.3085197887914897,
+          0.16366319358348846
         ]
       }
     },
@@ -174,28 +174,28 @@
       "ontology": "FMA:73165",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 11784,
-      "verts": 8981,
-      "i0": 78207,
-      "indices": 57090,
+      "v0": 11721,
+      "verts": 8966,
+      "i0": 77331,
+      "indices": 56877,
       "parts": [
         "VH_F_fat_R"
       ],
       "centroid": [
-        -0.08912830775927748,
-        1.1920205937645898,
-        0.12234745247255911
+        -0.08977588442174893,
+        1.2015833500190263,
+        0.12574723103744315
       ],
       "bbox": {
         "min": [
-          -0.14050115233245536,
-          1.1209478109315032,
-          0.07939157064300634
+          -0.1410951988658235,
+          1.130183742186879,
+          0.08285569896065813
         ],
         "max": [
-          -0.015428662285614871,
-          1.297602136544395,
-          0.16013856104212115
+          -0.016020444425491276,
+          1.3068250965286108,
+          0.16363329221462225
         ]
       }
     },
@@ -207,28 +207,28 @@
       "ontology": "FMA:73119",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 20765,
-      "verts": 437,
-      "i0": 135297,
-      "indices": 1833,
+      "v0": 20687,
+      "verts": 409,
+      "i0": 134208,
+      "indices": 1602,
       "parts": [
         "VH_F_suspensory_ligaments_L"
       ],
       "centroid": [
-        0.10016965213458426,
-        1.1670372165518177,
-        0.14565333149657939
+        0.10176459736907349,
+        1.1775687197868199,
+        0.14867521259671287
       ],
       "bbox": {
         "min": [
-          0.0648715271618965,
-          1.1289522609916371,
-          0.12421985162430416
+          0.06610865199088133,
+          1.1399042208217762,
+          0.12729794114526227
         ],
         "max": [
-          0.13130076539571878,
-          1.2006872616095292,
-          0.16008603927893175
+          0.13264476612044615,
+          1.2125579221455873,
+          0.16314861986230356
         ]
       }
     },
@@ -240,28 +240,28 @@
       "ontology": "FMA:73118",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 21202,
-      "verts": 401,
-      "i0": 137130,
-      "indices": 1386,
+      "v0": 21096,
+      "verts": 374,
+      "i0": 135810,
+      "indices": 1248,
       "parts": [
         "VH_F_suspensory_ligaments_R"
       ],
       "centroid": [
-        -0.10048574063113956,
-        1.168965213409572,
-        0.1456046695717244
+        -0.1003933525605151,
+        1.1774014968705995,
+        0.1491507887434447
       ],
       "bbox": {
         "min": [
-          -0.13130500755651825,
-          1.1308089510822985,
-          0.12446076042740947
+          -0.1317427702269884,
+          1.1398492436395757,
+          0.12855506516628742
         ],
         "max": [
-          -0.06496814346195472,
-          1.2026408855387722,
-          0.1600797195799041
+          -0.06563072835222247,
+          1.2116846153027028,
+          0.1632055236433454
         ]
       }
     }
@@ -297,73 +297,135 @@
       "post_zmax": 0.15056697344779968,
       "z_front": 0.15099661183357238,
       "dz": 0.0728117167819443,
-      "anterior_margin_m": 0.008
+      "anterior_margin_m": 0.008,
+      "bust_land_m": null,
+      "bust_target": null
     },
     "mammary_l": {
       "kind": "skin_trunk_warp_plus_anterior",
       "note": "Same measured-stature scale and arm-excluded trunk warp as scripts/build-hra-organs.py, then a forward Δz so the tissue's anterior face meets the MH skin front minus 8 mm (containment margin, not a published thickness). No visceral-cavity seat.",
       "pre_centroid_x": 0.0969948382224847,
-      "post_centroid_x": 0.09685093527359194,
+      "post_centroid_x": 0.09843061712321793,
       "pre_zmax": 0.05935183178275731,
-      "post_zmax": 0.15987822465147666,
+      "post_zmax": 0.16300422407882947,
       "z_front": 0.160167844414711,
       "dz": 0.10081601263195368,
-      "anterior_margin_m": 0.008
+      "anterior_margin_m": 0.008,
+      "bust_land_m": [
+        0.0010449666763704124,
+        0.011501599810193275,
+        0.003495349168777473
+      ],
+      "bust_target": [
+        0.08909346908330917,
+        1.172670602798462,
+        0.16366319358348846
+      ]
     },
     "mammary_r": {
       "kind": "skin_trunk_warp_plus_anterior",
       "note": "Same measured-stature scale and arm-excluded trunk warp as scripts/build-hra-organs.py, then a forward Δz so the tissue's anterior face meets the MH skin front minus 8 mm (containment margin, not a published thickness). No visceral-cavity seat.",
       "pre_centroid_x": -0.09690860443209971,
-      "post_centroid_x": -0.09679244062968477,
+      "post_centroid_x": -0.09761872600141912,
       "pre_zmax": 0.059031054439806364,
-      "post_zmax": 0.15972245884212438,
+      "post_zmax": 0.1631400959958907,
       "z_front": 0.160167844414711,
       "dz": 0.10113678997490463,
-      "anterior_margin_m": 0.008
+      "anterior_margin_m": 0.008,
+      "bust_land_m": [
+        -0.0006070615519405687,
+        0.009214131343447507,
+        0.003495349168777473
+      ],
+      "bust_target": [
+        -0.08909346908330917,
+        1.172670602798462,
+        0.16366319358348846
+      ]
     },
     "breast_fat_l": {
       "kind": "skin_trunk_warp_plus_anterior",
       "note": "Same measured-stature scale and arm-excluded trunk warp as scripts/build-hra-organs.py, then a forward Δz so the tissue's anterior face meets the MH skin front minus 8 mm (containment margin, not a published thickness). No visceral-cavity seat.",
       "pre_centroid_x": 0.09601303181898986,
-      "post_centroid_x": 0.08991507579075747,
+      "post_centroid_x": 0.09088666986080456,
       "pre_zmax": 0.06444744993371021,
-      "post_zmax": 0.1601474195189681,
+      "post_zmax": 0.16366319358348846,
       "z_front": 0.160167844414711,
       "dz": 0.09572039448100078,
-      "anterior_margin_m": 0.008
+      "anterior_margin_m": 0.008,
+      "bust_land_m": [
+        0.0010449666763704124,
+        0.011501599810193275,
+        0.003495349168777473
+      ],
+      "bust_target": [
+        0.08909346908330917,
+        1.172670602798462,
+        0.16366319358348846
+      ]
     },
     "breast_fat_r": {
       "kind": "skin_trunk_warp_plus_anterior",
       "note": "Same measured-stature scale and arm-excluded trunk warp as scripts/build-hra-organs.py, then a forward Δz so the tissue's anterior face meets the MH skin front minus 8 mm (containment margin, not a published thickness). No visceral-cavity seat.",
       "pre_centroid_x": -0.09644096425464414,
-      "post_centroid_x": -0.08912830775927714,
+      "post_centroid_x": -0.08977588442174884,
       "pre_zmax": 0.06395296666474366,
-      "post_zmax": 0.16013856104212115,
+      "post_zmax": 0.16363329221462225,
       "z_front": 0.160167844414711,
       "dz": 0.09621487774996733,
-      "anterior_margin_m": 0.008
+      "anterior_margin_m": 0.008,
+      "bust_land_m": [
+        -0.0006070615519405687,
+        0.009214131343447507,
+        0.003495349168777473
+      ],
+      "bust_target": [
+        -0.08909346908330917,
+        1.172670602798462,
+        0.16366319358348846
+      ]
     },
     "suspensory_ligament_breast_l": {
       "kind": "skin_trunk_warp_plus_anterior",
       "note": "Same measured-stature scale and arm-excluded trunk warp as scripts/build-hra-organs.py, then a forward Δz so the tissue's anterior face meets the MH skin front minus 8 mm (containment margin, not a published thickness). No visceral-cavity seat.",
       "pre_centroid_x": 0.1004863118362372,
-      "post_centroid_x": 0.10016965213458434,
+      "post_centroid_x": 0.1017645973690736,
       "pre_zmax": 0.06313984887793268,
-      "post_zmax": 0.16008603927893175,
+      "post_zmax": 0.16314861986230356,
       "z_front": 0.160167844414711,
       "dz": 0.09702799553677831,
-      "anterior_margin_m": 0.008
+      "anterior_margin_m": 0.008,
+      "bust_land_m": [
+        0.0010449666763704124,
+        0.011501599810193275,
+        0.003495349168777473
+      ],
+      "bust_target": [
+        0.08909346908330917,
+        1.172670602798462,
+        0.16366319358348846
+      ]
     },
     "suspensory_ligament_breast_r": {
       "kind": "skin_trunk_warp_plus_anterior",
       "note": "Same measured-stature scale and arm-excluded trunk warp as scripts/build-hra-organs.py, then a forward Δz so the tissue's anterior face meets the MH skin front minus 8 mm (containment margin, not a published thickness). No visceral-cavity seat.",
       "pre_centroid_x": -0.09988779887775279,
-      "post_centroid_x": -0.10048574063113955,
+      "post_centroid_x": -0.10039335256051511,
       "pre_zmax": 0.06260286626279929,
-      "post_zmax": 0.1600797195799041,
+      "post_zmax": 0.1632055236433454,
       "z_front": 0.160167844414711,
       "dz": 0.0975649781519117,
-      "anterior_margin_m": 0.008
+      "anterior_margin_m": 0.008,
+      "bust_land_m": [
+        -0.0006070615519405687,
+        0.009214131343447507,
+        0.003495349168777473
+      ],
+      "bust_target": [
+        -0.08909346908330917,
+        1.172670602798462,
+        0.16366319358348846
+      ]
     }
   },
   "clamp_verts": {
@@ -383,13 +445,13 @@
       "margin_m": 0.004
     },
     "breast_fat_l": {
-      "clamped_verts": 0,
-      "max_overshoot_mm": 0.0,
+      "clamped_verts": 169,
+      "max_overshoot_mm": 5.654125951017496,
       "margin_m": 0.004
     },
     "breast_fat_r": {
-      "clamped_verts": 0,
-      "max_overshoot_mm": 0.0,
+      "clamped_verts": 877,
+      "max_overshoot_mm": 3.943748486020901,
       "margin_m": 0.004
     },
     "suspensory_ligament_breast_l": {

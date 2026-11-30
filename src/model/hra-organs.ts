@@ -221,6 +221,10 @@ export function attachHraOrgans(
     mesh.receiveShadow = true;
     mesh.userData.layer = layer;
     mesh.userData.realOrgan = true;
+    // Fat sits in front of the wall muscles (breast over pec major). A
+    // higher renderOrder avoids z-fighting if a leftover millimetre of
+    // overlap remains after the envelope seat.
+    if (layer === "fat") mesh.renderOrder = 1;
     mesh.userData.organ = organ;
     mesh.userData.highlight = highlight;
     mesh.userData.baseMaterial = mat;

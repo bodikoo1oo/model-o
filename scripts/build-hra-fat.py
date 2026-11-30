@@ -34,6 +34,17 @@ from pathlib import Path
 import numpy as np
 
 ANSUR_STATURE = 1.62843  # m, ANSUR II women, Gordon et al. 2014, NATICK/TR-15/007
+# ANSUR II women, public working data, n=1986, same file as chest breadth/depth
+# (Gordon et al. 2014, NATICK/TR-15/007). Chest height = standing-surface to
+# the right chest (bust) point.
+CHEST_HEIGHT_M = 1.17164
+# Straight internipple distance, already in src/model/body.ts (n=50). Used
+# only as a mid-sagittal check; the landing target is the MH bust surface
+# at this height (corresponding surfaces), not a new invented nipple site.
+INTERNIPPLE_M = 0.222
+# 4 mm of slack under the MH mound so official fat meets the inner skin
+# without poking. Containment, not a published breast-skin thickness.
+BUST_SKIN_SLACK_M = 0.004
 
 SKIN_BONES = [
     "pelvis", "lumbar", "thoracic", "neck", "head",
@@ -337,6 +348,54 @@ def main():
             over_mm = float(np.max(v[z_poke, 2] - z_cap[z_poke]) * 1000)
         return out, n, over_mm
 
+    # Corresponding-surface bust landmarks: anterior-most MakeHuman *bust*
+    # vertex (the packed bustIndex band) on each side. That peak already
+    # sits at ANSUR chest height on this mesh (y≈1.173 vs 1.172). The
+    # official HRA breast complex is then rigidly translated so its
+    # anterior pole meets that standing mound, minus BUST_SKIN_SLACK_M.
+    # No scale, no invented volume.
+    raw_skin = args.skin.read_bytes()
+    n_skin, ni_skin, nb_skin = struct.unpack_from("<III", raw_skin, 4)
+    bust_off = 36 + n_skin * 3 * 4 + n_skin * 3 * 4 + n_skin * 4 + n_skin * 4 * 2 + ni_skin * 2
+    bust_idx = np.frombuffer(raw_skin, dtype="<u2", count=nb_skin, offset=bust_off)
+    bust_v = our[bust_idx]
+    bust_target = {}
+    for sign in (1.0, -1.0):
+        sel = bust_v[((sign > 0) & (bust_v[:, 0] > 0.03)) | ((sign < 0) & (bust_v[:, 0] < -0.03))]
+        if len(sel) < 8:
+            raise SystemExit(f"no MH bustIndex verts on side {sign}")
+        ant = sel[int(np.argmax(sel[:, 2]))]
+        target = ant.copy()
+        target[2] -= BUST_SKIN_SLACK_M
+        bust_target[sign] = target
+        print(
+            f"  MH bust landmark side={'L' if sign>0 else 'R'}: "
+            f"({ant[0]:+.4f},{ant[1]:.4f},{ant[2]:.4f})  "
+            f"target z {target[2]:.4f} (ANSUR chest height {CHEST_HEIGHT_M:.4f} m, "
+            f"internipple half {INTERNIPPLE_M/2:.4f} m, bustIndex n={len(sel)})"
+        )
+
+    breast_delta = {}
+    for sign, oid in ((1.0, "breast_fat_l"), (-1.0, "breast_fat_r")):
+        if oid not in groups:
+            continue
+        # Replay place + anterior dz (same as the pack loop) to find the pole.
+        v = warp(place(groups[oid]["verts"]))
+        y0, y1 = float(v[:, 1].min()) - 0.01, float(v[:, 1].max()) + 0.01
+        sl = our[(our[:, 1] >= y0) & (our[:, 1] <= y1) & (np.abs(our[:, 0]) < 0.17)]
+        if len(sl) >= 12:
+            z_front = float(sl[:, 2].max()) - 0.008
+            dz = z_front - float(v[:, 2].max())
+            if dz > 0:
+                v[:, 2] += dz
+        ant = v[int(np.argmax(v[:, 2]))]
+        dlt = bust_target[sign] - ant
+        breast_delta[sign] = dlt
+        print(
+            f"  breast land {oid}: anterior ({ant[0]:+.4f},{ant[1]:.4f},{ant[2]:.4f}) "
+            f"Δ=({dlt[0]:+.4f},{dlt[1]:+.4f},{dlt[2]:+.4f}) m"
+        )
+
     all_v, all_i, catalog = [], [], []
     v_off = i_off = 0
     seat_log = {}
@@ -376,6 +435,13 @@ def main():
                 v[:, 2] += dz
             else:
                 dz = 0.0
+        land = None
+        if oid.endswith("_l") and 1.0 in breast_delta and oid != "subcutaneous_abdominal_fat":
+            land = breast_delta[1.0]
+        elif oid.endswith("_r") and -1.0 in breast_delta:
+            land = breast_delta[-1.0]
+        if land is not None and oid != "subcutaneous_abdominal_fat":
+            v = v + land
         v, nclamp, over_mm = clamp_inside(v, margin=0.004)
         cell = CELL_M.get(oid, 0.0045)
         v, f = cluster_decimate(v, f, cell)
@@ -419,6 +485,11 @@ def main():
             "z_front": z_front,
             "dz": dz,
             "anterior_margin_m": 0.008,
+            "bust_land_m": (land.tolist() if land is not None else None),
+            "bust_target": (
+                bust_target[1.0 if oid.endswith("_l") else -1.0].tolist()
+                if land is not None else None
+            ),
         }
         clamp_log[oid] = {
             "clamped_verts": nclamp,
