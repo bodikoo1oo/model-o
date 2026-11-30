@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { SKIN_BONES, type SkinBoneName, type SkinJoints } from "./body-skin.ts";
 import { perryActivation } from "./muscle-activation.ts";
+import { isSuperficialDissection } from "./muscle-layers.ts";
 
 export const BP3D_MUSCLES_URL = "/muscles/muscles.bin";
 export const BP3D_MUSCLES_META_URL = "/muscles/muscles.meta.json";
@@ -101,20 +102,56 @@ export function isTendonOrAponeurosis(catalogId: string, id = ""): boolean {
   return s.includes("tendon") || s.includes("aponeuros") || s.includes("tendo");
 }
 
+function hash32(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** Subtle per-muscle hue/lightness shift (±8°, ±3% L) so neighbouring bellies separate. */
+export function muscleRestHex(catalogId: string, id: string): { rest: number; active: number } {
+  if (isTendonOrAponeurosis(catalogId, id)) return { rest: TENDON, active: TENDON_ACTIVE };
+  const u = hash32(id || catalogId);
+  const dHue = ((u % 2101) / 2100 - 0.5) * (8 / 360);
+  const dLit = (((u >> 11) % 1001) / 1000 - 0.5) * 0.06;
+  const rest = new THREE.Color(REST);
+  const hsl = { h: 0, s: 0, l: 0 };
+  rest.getHSL(hsl);
+  rest.setHSL((hsl.h + dHue + 1) % 1, hsl.s, Math.min(0.55, Math.max(0.18, hsl.l + dLit)));
+  const active = new THREE.Color(ACTIVE);
+  active.getHSL(hsl);
+  active.setHSL((hsl.h + dHue + 1) % 1, hsl.s, Math.min(0.7, Math.max(0.25, hsl.l + dLit)));
+  return { rest: rest.getHex(), active: active.getHex() };
+}
+
 export function createMuscleMaterial(catalogId = "", id = ""): THREE.MeshPhysicalMaterial {
   const tendon = isTendonOrAponeurosis(catalogId, id);
-  return new THREE.MeshPhysicalMaterial({
-    color: tendon ? TENDON : REST,
-    roughness: tendon ? 0.35 : 0.48,
+  const { rest, active } = muscleRestHex(catalogId, id);
+  const superficial = isSuperficialDissection(id, undefined);
+  const unit = 1 + (hash32(id) % 3);
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: rest,
+    roughness: tendon ? 0.35 : 0.5,
     metalness: 0,
-    sheen: tendon ? 0.2 : 0.4,
+    sheen: tendon ? 0.2 : 0.35,
     sheenColor: new THREE.Color(tendon ? 0xf4efe6 : 0xc07060),
     sheenRoughness: tendon ? 0.4 : 0.55,
-    clearcoat: tendon ? 0.18 : 0.07,
+    clearcoat: tendon ? 0.18 : 0.06,
     clearcoatRoughness: tendon ? 0.35 : 0.65,
     specularIntensity: 0.2,
-    side: THREE.FrontSide,
+    // Official 99% muscles are open sheets, not closed volumes. FrontSide
+    // hides the far side of a curved sheet and reads as holes. DoubleSide
+    // plus a slight polygonOffset lets overlapping sheets coexist.
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: superficial ? 1 : 2,
+    polygonOffsetUnits: superficial ? unit : unit + 2,
+    anisotropy: tendon ? 0.15 : 0.45,
+    anisotropyRotation: 0,
   });
+  mat.userData.restHex = rest;
+  mat.userData.activeHex = active;
+  return mat;
 }
 
 export function createMuscleHighlightMaterial(): THREE.MeshPhysicalMaterial {
@@ -126,8 +163,69 @@ export function createMuscleHighlightMaterial(): THREE.MeshPhysicalMaterial {
     metalness: 0,
     sheen: 0.3,
     sheenColor: new THREE.Color(0xf0d78a),
-    side: THREE.FrontSide,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: 0,
   });
+}
+
+/** Project UVs along the muscle long axis (PCA) so anisotropy runs origin→insertion. */
+export function setFiberAttributes(geo: THREE.BufferGeometry) {
+  const pos = geo.getAttribute("position") as THREE.BufferAttribute;
+  const n = pos.count;
+  if (n < 3) return;
+  const c = new THREE.Vector3();
+  for (let i = 0; i < n; i++) c.x += pos.getX(i), c.y += pos.getY(i), c.z += pos.getZ(i);
+  c.multiplyScalar(1 / n);
+  const cov = [0, 0, 0, 0, 0, 0]; // xx xy xz yy yz zz
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i) - c.x, y = pos.getY(i) - c.y, z = pos.getZ(i) - c.z;
+    cov[0] += x * x; cov[1] += x * y; cov[2] += x * z;
+    cov[3] += y * y; cov[4] += y * z; cov[5] += z * z;
+  }
+  let ax = 1, ay = 0, az = 0;
+  if (cov[3] > cov[0] && cov[3] > cov[5]) { ax = 0; ay = 1; }
+  else if (cov[5] > cov[0]) { ax = 0; az = 1; }
+  for (let k = 0; k < 8; k++) {
+    const nx = cov[0] * ax + cov[1] * ay + cov[2] * az;
+    const ny = cov[1] * ax + cov[3] * ay + cov[4] * az;
+    const nz = cov[2] * ax + cov[4] * ay + cov[5] * az;
+    const inv = 1 / (Math.hypot(nx, ny, nz) || 1);
+    ax = nx * inv; ay = ny * inv; az = nz * inv;
+  }
+  // second axis: pick a stable perpendicular
+  const bx = Math.abs(ay) < 0.9 ? ay * 0 - 1 * az : 0;
+  const by = Math.abs(ay) < 0.9 ? az * 0 - 0 * ax : az * 0 - 1 * ax;
+  const bz = Math.abs(ay) < 0.9 ? 0 * ax - 0 * ay : 1 * ax - 0 * ay;
+  // redo perpendicular properly
+  const ref = Math.abs(ay) < 0.85 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  const a = new THREE.Vector3(ax, ay, az);
+  const b = new THREE.Vector3().crossVectors(a, ref).normalize();
+  const uv = new Float32Array(n * 2);
+  let umin = Infinity, umax = -Infinity, vmin = Infinity, vmax = -Infinity;
+  const uArr = new Float32Array(n), vArr = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const px = pos.getX(i) - c.x, py = pos.getY(i) - c.y, pz = pos.getZ(i) - c.z;
+    const u = px * a.x + py * a.y + pz * a.z;
+    const v = px * b.x + py * b.y + pz * b.z;
+    uArr[i] = u; vArr[i] = v;
+    if (u < umin) umin = u; if (u > umax) umax = u;
+    if (v < vmin) vmin = v; if (v > vmax) vmax = v;
+  }
+  const us = umax - umin > 1e-8 ? 1 / (umax - umin) : 1;
+  const vs = vmax - vmin > 1e-8 ? 1 / (vmax - vmin) : 1;
+  for (let i = 0; i < n; i++) {
+    uv[i * 2] = (uArr[i] - umin) * us;
+    uv[i * 2 + 1] = (vArr[i] - vmin) * vs;
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  try {
+    geo.computeTangents();
+  } catch {
+    // Degenerate sheets may not yield tangents; anisotropy then no-ops.
+  }
+  void bx; void by; void bz;
 }
 
 export type RealMuscleHandle = {
@@ -168,6 +266,7 @@ export function attachBodyPartsMuscles(
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setIndex(new THREE.BufferAttribute(idx.slice(), 1));
     geo.computeVertexNormals();
+    setFiberAttributes(geo);
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
     let mat = materials.get(muscle.id);
@@ -205,9 +304,6 @@ export function setHighlightedMuscle(meshes: THREE.Mesh[], id: string | null) {
   }
 }
 
-const restColor = new THREE.Color(REST);
-const activeColor = new THREE.Color(ACTIVE);
-
 /** Tint unselected muscles by Perry on-window activation. Selected stays on the highlight material. */
 export function tintMusclesByActivation(meshes: THREE.Mesh[], leftPhase: number | null, selectedId: string | null) {
   for (const mesh of meshes) {
@@ -218,11 +314,9 @@ export function tintMusclesByActivation(meshes: THREE.Mesh[], leftPhase: number 
     if (selected) continue;
     const mat = mesh.userData.baseMaterial as THREE.MeshPhysicalMaterial;
     const a = leftPhase === null ? 0 : perryActivation(muscle.catalogId, muscle.side, leftPhase);
-    if (isTendonOrAponeurosis(muscle.catalogId, muscle.id)) {
-      mat.color.setHex(TENDON).lerp(new THREE.Color(TENDON_ACTIVE), a);
-    } else {
-      mat.color.copy(restColor).lerp(activeColor, a);
-    }
+    const restHex = (mat.userData.restHex as number | undefined) ?? (isTendonOrAponeurosis(muscle.catalogId, muscle.id) ? TENDON : REST);
+    const activeHex = (mat.userData.activeHex as number | undefined) ?? (isTendonOrAponeurosis(muscle.catalogId, muscle.id) ? TENDON_ACTIVE : ACTIVE);
+    mat.color.setHex(restHex).lerp(new THREE.Color(activeHex), a);
     mat.emissive.setHex(a > 0.15 ? 0x3a2a08 : 0x000000);
     mat.emissiveIntensity = a * 0.35;
   }
