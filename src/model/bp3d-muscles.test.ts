@@ -40,6 +40,16 @@ const REQUIRED = [
   "external_oblique_l",
   "sternocleidomastoid_l",
   "diaphragm",
+  "latissimus_dorsi_l",
+  "rectus_abdominis_l",
+  "transversus_abdominis_l",
+  "internal_oblique_l",
+  "quadratus_lumborum_l",
+  "multifidus_l",
+  "masseter_l",
+  "temporalis_l",
+  "calcaneal_tendon_l",
+  "orbicularis_oris",
 ];
 
 describe("BodyParts3D muscles", () => {
@@ -60,8 +70,20 @@ describe("BodyParts3D muscles", () => {
     assert.ok(parsed.ymax <= stature + 0.01, `muscle crown ${parsed.ymax} vs ${stature}`);
     assert.ok(parsed.positions.length / 3 > 20000, `verts ${parsed.positions.length / 3}`);
     assert.equal(parsed.indices.length % 3, 0);
-    assert.ok(meta.missing_in_source?.includes("rectus_abdominis"));
-    assert.ok(meta.missing_in_source?.includes("latissimus_dorsi"));
+    const missing = new Set(meta.missing_in_source ?? []);
+    for (const id of [
+      "rectus_abdominis",
+      "latissimus_dorsi",
+      "transversus_abdominis",
+      "internal_oblique",
+      "quadratus_lumborum",
+      "multifidus",
+      "masseter",
+      "temporalis",
+      "calcaneal_tendon",
+    ]) {
+      assert.ok(!missing.has(id), `${id} should be packed, still listed as missing`);
+    }
   });
 
   it("gives every muscle a Ukrainian and Latin label and a valid MANN-K joint", () => {

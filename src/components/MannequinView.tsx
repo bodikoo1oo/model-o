@@ -929,8 +929,8 @@ export function MannequinView() {
       );
       line.userData.layer = "muscles";
       line.userData.schematic = true;
-      // Keep lines for trunk muscles that BodyParts3D 4.0 does not include.
-      if (/^(RA_|QL_|IO_|MF_)/.test(muscle.id)) line.userData.keepSchematic = true;
+      // Real BodyParts3D meshes now exist for RA / QL / IO / MF, so the
+      // schematic trunk lines hide with the other lines when that layer is on.
       muscleGroup.add(line);
       return { muscle, positions, line };
     });

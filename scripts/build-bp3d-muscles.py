@@ -28,10 +28,16 @@ Ward 2009 PCSA is mixed-sex and is not used as a morph (physiological
 PCSA is not the mesh cross-section). A final clamp keeps vertices that
 sit outside the MakeHuman skin inside that envelope.
 
-Known gaps in this 4.0 99% release (not invented here): latissimus
-dorsi, rectus abdominis, transversus abdominis, internal oblique,
-quadratus lumborum, multifidus, and the muscles of facial expression
-and mastication.
+The 4.0 99% IS-A set omits several trunk, back, facial and mastication
+muscles. Official BodyParts3D 3.0 99% meshes (same database, currently
+licensed CC BY 4.0 — LSDB notice 26 November 2026) are used only for
+those documented gaps. 3.0 vertices are rigidly aligned (Kabsch +
+uniform scale on shared bone centroids) into 4.0 TARO millimetre space,
+then a residual inverse-distance field, then the same 4.0 crown-to-toe
+scale and regional female/skin-seated displacement field as the 4.0
+muscles. Platysma and the calcaneal tendon already exist in 4.0 and are
+not taken from 3.0. Nothing is invented for a structure that has no
+source mesh.
 """
 from __future__ import annotations
 
@@ -174,6 +180,9 @@ HEAD_PREFIXES = (
     "sternocostal part of ", "abdominal part of ",
     "ascending part of ", "transverse part of ", "descending part of ",
     "oblique head of ", "transverse head of ",
+    "superficial part of ", "deep part of ",
+    "orbital part of ", "palpebral part of ",
+    "upper head of ", "lower head of ",
 )
 
 UK = {
@@ -245,6 +254,37 @@ UK = {
     "abductor pollicis longus": "довгий відвідний великого пальця",
     "abductor pollicis brevis": "короткий відвідний великого пальця",
     "flexor pollicis brevis": "короткий згинач великого пальця кисті",
+    "latissimus dorsi": "найширший м'яз спини",
+    "rectus abdominis": "прямий живота",
+    "transversus abdominis": "поперечний живота",
+    "internal oblique": "внутрішній косий живота",
+    "quadratus lumborum": "квадратний попереку",
+    "multifidus": "багатороздільний",
+    "masseter": "жувальний",
+    "temporalis": "скроневий",
+    "medial pterygoid": "присередній крилоподібний",
+    "lateral pterygoid": "бічний крилоподібний",
+    "orbicularis oculi": "коловий ока",
+    "orbicularis oris": "коловий рота",
+    "zygomaticus major": "великий виличний",
+    "zygomaticus minor": "малий виличний",
+    "buccinator": "щічний",
+    "frontalis": "лобовий",
+    "mentalis": "підборідний",
+    "risorius": "сміховий",
+    "procerus": "гордіїв",
+    "nasalis": "носовий",
+    "corrugator supercilii": "зморщувач брови",
+    "occipitofrontalis": "потилично-лобовий",
+    "epicranius": "надчерепний",
+    "occipitalis": "потиличний",
+    "levator labii superioris": "підіймач верхньої губи",
+    "levator labii superioris alaeque nasi": "підіймач верхньої губи й крила носа",
+    "depressor labii inferioris": "опускач нижньої губи",
+    "levator anguli oris": "підіймач кута рота",
+    "depressor anguli oris": "опускач кута рота",
+    "depressor septi nasi": "опускач носової перегородки",
+    "calcaneal tendon": "п'ятковий сухожилок",
     "opponens pollicis": "протиставний великого пальця",
     "trapezius": "трапецієподібний",
     "levator scapulae": "підіймач лопатки",
@@ -371,6 +411,13 @@ def latin_of(stem: str) -> str:
         "external anal sphincter": "musculus sphincter ani externus",
         "tensor fasciae latae": "musculus tensor fasciae latae",
         "flexor accessorius": "musculus quadratus plantae",
+        "calcaneal tendon": "tendo calcaneus",
+        "latissimus dorsi": "musculus latissimus dorsi",
+        "rectus abdominis": "musculus rectus abdominis",
+        "transversus abdominis": "musculus transversus abdominis",
+        "internal oblique": "musculus obliquus internus abdominis",
+        "quadratus lumborum": "musculus quadratus lumborum",
+        "multifidus": "musculus multifidus",
     }
     if s in special:
         return special[s]
@@ -384,6 +431,56 @@ def uk_of(stem: str, side: str | None) -> str:
     if side == "r":
         return "правий " + base
     return base
+
+
+
+def geometric_side(verts, deadband_m=0.020) -> str | None:
+    """Person's left is +X in MANN-K / Three.js.
+
+    Returns 'l' or 'r' when the centroid is clearly off the midline,
+    otherwise None (do not override a label on a near-midline mesh).
+    The 20 mm deadband is an engineering threshold, not a published margin.
+    """
+    if verts is None or len(verts) == 0:
+        return None
+    cen_x = float(verts[:, 0].mean())
+    if abs(cen_x) < deadband_m:
+        return None
+    return "l" if cen_x > 0 else "r"
+
+
+def reassign_sides_from_geometry(groups: dict) -> list[str]:
+    """Flip left/right labels when the mesh clearly sits on the other side.
+
+    BodyParts3D 4.0 names FJ1469 'left flexor pollicis brevis' and FJ1469M
+    'right …', which is the opposite of both the usual *M = left file
+    convention and of the packed geometry. We trust the mesh.
+    """
+    flips = []
+    remaps = []
+    for oid, g in list(groups.items()):
+        side = g.get("side")
+        if side not in ("l", "r") or not g["verts"]:
+            continue
+        v = g["verts"][0] if len(g["verts"]) == 1 else np.vstack(g["verts"])
+        geom = geometric_side(v)
+        if geom and geom != side:
+            new_oid = f"{slug(g['stem'])}_{geom}"
+            remaps.append((oid, new_oid, geom))
+            flips.append(f"{oid} -> {new_oid}")
+    if not remaps:
+        return flips
+    extracted = {}
+    for oid, new_oid, geom in remaps:
+        g = groups.pop(oid)
+        g["side"] = geom
+        g["id"] = new_oid
+        extracted[oid] = (new_oid, g)
+    for oid, (new_oid, g) in extracted.items():
+        if new_oid in groups:
+            raise SystemExit(f"laterality reassign collision: {oid} -> {new_oid}")
+        groups[new_oid] = g
+    return flips
 
 
 def assign_muscle_joint(stem: str, side: str | None) -> str:
@@ -436,6 +533,25 @@ def assign_muscle_joint(stem: str, side: str | None) -> str:
     )):
         return lr("hipL", "hipR", "pelvis")
 
+    if "calcaneal tendon" in n or "achilles" in n:
+        return lr("ankleL", "ankleR", "pelvis")
+    if "latissimus" in n:
+        return "thoracic"
+    if any(k in n for k in (
+        "rectus abdominis", "transversus abdominis", "internal oblique",
+        "quadratus lumborum",
+    )):
+        return "lumbar"
+    if "multifidus" in n:
+        return "thoracic"
+    if any(k in n for k in (
+        "masseter", "temporalis", "pterygoid", "orbicularis", "zygomaticus",
+        "buccinator", "frontalis", "occipitalis", "mentalis", "risorius",
+        "procerus", "nasalis", "corrugator", "occipitofrontalis", "epicranius",
+        "levator labii", "levator anguli", "depressor labii", "depressor anguli",
+        "depressor septi",
+    )):
+        return "head"
     if any(k in n for k in (
         "gluteus", "piriformis", "obturator", "gemellus", "quadratus femoris",
         "iliacus", "coccygeus", "anal sphincter", "puborectalis",
@@ -552,6 +668,11 @@ def collect_muscle_fjs(parts, children, elem):
             "biceps", "triceps", "deltoid", "gastrocnem", "vastus", "trapezius",
             "pectoralis", "rectus femoris", "pronator", "flexor carpi",
         )) and "artery" not in nl and "ligament" not in nl and "papillary" not in nl:
+            concepts.add(fma)
+    # Calcaneal (Achilles) tendon is a tendon, not a muscle-organ descendant,
+    # but the 4.0 99% IS-A zip still ships FJ1405 / FJ1405M (FMA 51061 / 258847 / 264844).
+    for fma in ("FMA51061", "FMA258847", "FMA264844"):
+        if fma in parts or fma in elem:
             concepts.add(fma)
     fj_cands = defaultdict(list)
     depth = {}
@@ -864,6 +985,206 @@ def clamp_muscle_to_skin(v, joint, all_q, queries, skin_verts, margin=0.002):
     return v, n_moved, max_p
 
 
+
+V3_ZIP_DEFAULT = Path("/tmp/bp3d/v3/BodyParts3D_3.0_obj_99.zip")
+V3_PARTS_DEFAULT = Path("/tmp/bp3d/v3_parts_list_e.txt")
+V3_SOURCE_URL = (
+    "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/20110915/BodyParts3D_3.0_obj_99.zip"
+)
+
+# Official 3.0 99% FMA meshes used only to fill documented gaps in the 4.0
+# 99% IS-A set. Platysma (FMA45739/45740) and the calcaneal tendon
+# (FMA258847/264844) already exist in 4.0 and are intentionally omitted.
+V3_FILL_FMAS = (
+    "FMA13358", "FMA13359",  # right / left latissimus dorsi
+    "FMA13377", "FMA13378",  # right / left rectus abdominis
+    "FMA13892", "FMA13893",  # right / left internal oblique
+    "FMA22344", "FMA22345",  # right / left transversus abdominis
+    "FMA22348", "FMA22349",  # right / left quadratus lumborum
+    "FMA22878", "FMA22879",  # right / left multifidus
+    "FMA49001", "FMA49002", "FMA49004", "FMA49005",  # masseter heads
+    "FMA49007", "FMA49008",  # temporalis
+    "FMA49012", "FMA49013",  # medial pterygoid
+    "FMA49022", "FMA49023", "FMA49024", "FMA49025",  # lateral pterygoid heads
+    "FMA46759", "FMA46760",  # frontalis
+    "FMA46761", "FMA46762",  # occipitalis
+    "FMA46782", "FMA46783", "FMA46785", "FMA46786",  # orbicularis oculi parts
+    "FMA46841",  # orbicularis oris (unsided midline mesh)
+    "FMA46796", "FMA46797",  # corrugator supercilii
+    "FMA46803", "FMA46804",  # levator labii superioris alaeque nasi
+    "FMA46806", "FMA46807",  # levator labii superioris
+    "FMA46812", "FMA46813", "FMA46814", "FMA46815",  # zygomaticus major / minor
+    "FMA46817", "FMA46818",  # depressor labii inferioris
+    "FMA46823", "FMA46824",  # levator anguli oris
+    "FMA46826", "FMA46827",  # mentalis
+    "FMA46829", "FMA46830",  # depressor anguli oris
+    "FMA46835", "FMA46836",  # buccinator
+    "FMA46839", "FMA46840",  # risorius
+    "FMA55606", "FMA55607",  # nasalis
+    "FMA55608", "FMA55609",  # depressor septi nasi
+    "FMA55610", "FMA55611",  # procerus
+)
+
+V3_WANTED_CATALOG = (
+    "latissimus_dorsi",
+    "rectus_abdominis",
+    "transversus_abdominis",
+    "internal_oblique",
+    "quadratus_lumborum",
+    "multifidus",
+    "masseter",
+    "temporalis",
+    "medial_pterygoid",
+    "lateral_pterygoid",
+    "frontalis",
+    "occipitalis",
+    "orbicularis_oculi",
+    "orbicularis_oris",
+    "corrugator_supercilii",
+    "levator_labii_superioris_alaeque_nasi",
+    "levator_labii_superioris",
+    "zygomaticus_major",
+    "zygomaticus_minor",
+    "depressor_labii_inferioris",
+    "levator_anguli_oris",
+    "mentalis",
+    "depressor_anguli_oris",
+    "buccinator",
+    "risorius",
+    "nasalis",
+    "depressor_septi_nasi",
+    "procerus",
+    "calcaneal_tendon",
+    "platysma",
+)
+
+
+def zip_leaf(zf: zipfile.ZipFile, leaf: str) -> bytes | None:
+    """Read a zip member by file name, accepting Windows backslashes."""
+    want = leaf.replace("\\", "/").split("/")[-1]
+    for name in zf.namelist():
+        if name.replace("\\", "/").rstrip("/").split("/")[-1] == want:
+            return zf.read(name)
+    return None
+
+
+def load_v3_parts(path: Path) -> dict[str, str]:
+    parts: dict[str, str] = {}
+    for line in path.read_text().splitlines()[1:]:
+        cols = line.split("\t")
+        if len(cols) >= 2 and cols[0].startswith("FMA"):
+            parts[cols[0]] = cols[1]
+    return parts
+
+
+def kabsch_similarity(P: np.ndarray, Q: np.ndarray):
+    """Uniform-scale Kabsch mapping P → Q (rows are points)."""
+    pc, qc = P.mean(0), Q.mean(0)
+    X, Y = P - pc, Q - qc
+    H = X.T @ Y
+    U, S, Vt = np.linalg.svd(H)
+    R = Vt.T @ U.T
+    if np.linalg.det(R) < 0:
+        Vt = Vt.copy()
+        Vt[-1] *= -1
+        R = Vt.T @ U.T
+    var = float(np.sum(X ** 2))
+    scale = float(np.sum(S) / var) if var > 0 else 1.0
+    t = qc - scale * (R @ pc)
+    return scale, R, t
+
+
+def idw_delta(src: np.ndarray, delta: np.ndarray, query: np.ndarray, k=8, power=2.0):
+    """Inverse-distance residual at query points, from source samples (mm)."""
+    out = np.zeros_like(query)
+    nsrc = len(src)
+    if nsrc == 0 or len(query) == 0:
+        return out
+    kk = min(k, nsrc)
+    for start in range(0, len(query), 4096):
+        q = query[start:start + 4096]
+        d2 = ((q[:, None, :] - src[None, :, :]) ** 2).sum(-1)
+        if nsrc > kk:
+            idx = np.argpartition(d2, kk - 1, axis=1)[:, :kk]
+            d2k = np.take_along_axis(d2, idx, axis=1)
+            delk = delta[idx]
+        else:
+            d2k = d2
+            delk = np.broadcast_to(delta, (len(q), nsrc, 3))
+        w = 1.0 / np.maximum(d2k, 1e-6) ** (power / 2.0)
+        w /= w.sum(axis=1, keepdims=True)
+        out[start:start + len(q)] = (w[..., None] * delk).sum(1)
+    return out
+
+
+def align_v3_to_v4_source(z3, z4, parts4, children4, elem4):
+    """Map 3.0 TARO millimetres into 4.0 TARO millimetres using shared bones."""
+    bone_set = descendants("FMA5018", children4) | {"FMA7486", "FMA7487", "FMA7488"}
+    P, Q = [], []
+    for fma in bone_set:
+        fjs = elem4.get(fma)
+        if not fjs:
+            continue
+        b3 = zip_leaf(z3, f"{fma}.obj")
+        b4 = zip_leaf(z4, f"{fjs[0]}.obj")
+        if not b3 or not b4:
+            continue
+        v3, _ = load_obj_bytes(b3)
+        v4, _ = load_obj_bytes(b4)
+        if len(v3) < 8 or len(v4) < 8:
+            continue
+        P.append(v3.mean(0))
+        Q.append(v4.mean(0))
+    if len(P) < 16:
+        raise SystemExit(f"too few shared 3.0/4.0 bones to align ({len(P)})")
+    P, Q = np.asarray(P, dtype=np.float64), np.asarray(Q, dtype=np.float64)
+    scale, R, t = kabsch_similarity(P, Q)
+    pal = (scale * (P @ R.T)) + t
+    resid = Q - pal
+    err = np.linalg.norm(resid, axis=1)
+    stats = {
+        "pairs": int(len(P)),
+        "scale": float(scale),
+        "mean_residual_mm": float(err.mean()),
+        "median_residual_mm": float(np.median(err)),
+        "max_residual_mm": float(err.max()),
+        "method": (
+            "Kabsch + uniform scale on shared bone centroids, then "
+            "inverse-distance residual, then the 4.0 regional female displacement field"
+        ),
+    }
+    return scale, R, t, pal, resid, stats
+
+
+def load_v3_fills(zip_v3, parts_v3, zip_v4, parts4, children4, elem4, xform):
+    v3_parts = load_v3_parts(parts_v3)
+    raw = {}
+    skipped = []
+    with zipfile.ZipFile(zip_v3) as z3, zipfile.ZipFile(zip_v4) as z4:
+        scale, R, t, pal, resid, stats = align_v3_to_v4_source(
+            z3, z4, parts4, children4, elem4
+        )
+        print(
+            f"3.0→4.0 bone align scale={stats['scale']:.6f}  "
+            f"pairs={stats['pairs']}  residual mean {stats['mean_residual_mm']:.1f} mm "
+            f"(med {stats['median_residual_mm']:.1f}, max {stats['max_residual_mm']:.1f})"
+        )
+        for fma in V3_FILL_FMAS:
+            name = v3_parts.get(fma, fma)
+            data = zip_leaf(z3, f"{fma}.obj")
+            if data is None:
+                skipped.append(f"{fma} {name} (no mesh in the 3.0 99% zip)")
+                continue
+            v, fcs = load_obj_bytes(data)
+            if len(v) == 0:
+                skipped.append(f"{fma} {name} (empty mesh)")
+                continue
+            val = (scale * (v @ R.T)) + t
+            val = val + idw_delta(pal, resid, val)
+            raw[fma] = (fma, name, xform(val), fcs)
+    return raw, stats, skipped
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--zip", type=Path, default=Path("/tmp/bp3d/isa_BP3D_4.0_obj_99.zip"))
@@ -873,6 +1194,8 @@ def main():
     ap.add_argument("--skin", type=Path, default=ROOT / "public/skin/female-ansur.bin")
     ap.add_argument("--out", type=Path, default=ROOT / "public/muscles/muscles.bin")
     ap.add_argument("--cell", type=float, default=0.007, help="decimation cell, metres")
+    ap.add_argument("--zip-v3", type=Path, default=V3_ZIP_DEFAULT)
+    ap.add_argument("--parts-v3", type=Path, default=V3_PARTS_DEFAULT)
     args = ap.parse_args()
 
     parts, children, elem = load_tables(args.parts, args.inclusion, args.elements)
@@ -909,6 +1232,39 @@ def main():
                 continue
             raw[fj] = (fma, name, xform(v), fcs)
 
+    v3_info = None
+    if args.zip_v3.exists() and args.parts_v3.exists():
+        v3_raw, v3_stats, v3_skipped = load_v3_fills(
+            args.zip_v3, args.parts_v3, args.zip, parts, children, elem, xform,
+        )
+        raw.update(v3_raw)
+        v3_info = {
+            "source": (
+                "BodyParts3D 3.0, 99% reduced official meshes, used only for "
+                "structures absent from the 4.0 99% IS-A set"
+            ),
+            "source_url": V3_SOURCE_URL,
+            "license": "CC-BY-4.0",
+            "license_note": (
+                "Official LSDB notice (26 November 2026): the currently effective "
+                "license is CC BY 4.0 even where older OBJ headers or the 3.0 README "
+                "still mention CC BY-SA 2.1 JP."
+            ),
+            "align": v3_stats,
+            "meshes": len(v3_raw),
+            "fmas": sorted(v3_raw.keys()),
+            "skipped": v3_skipped,
+            "not_taken_from_v3": [
+                "platysma (already in 4.0)",
+                "calcaneal tendon (4.0 FJ1405 / FJ1405M preferred)",
+            ],
+        }
+        print(f"3.0 fills loaded: {len(v3_raw)} meshes; skipped {len(v3_skipped)}")
+        for line in v3_skipped:
+            print("  skip", line)
+    else:
+        print(f"3.0 fill zip or parts list not found ({args.zip_v3}, {args.parts_v3}); packing 4.0 only")
+
     # Apply bone displacement, then group.
     groups = {}  # id -> dict
     for fj, (fma, name, v, fcs) in raw.items():
@@ -932,6 +1288,11 @@ def main():
         g["fmas"].append(fma)
         g["fjs"].append(fj)
 
+    flips = reassign_sides_from_geometry(groups)
+    if flips:
+        print("laterality flips (mesh vs source label):")
+        for line in flips:
+            print(" ", line)
     print(f"grouped selectable muscles: {len(groups)}")
 
     if not args.skin.exists():
@@ -1004,7 +1365,14 @@ def main():
                     }
 
         cell = args.cell
-        if any(k in g["stem"] for k in ("extraocular", "lumbrical", "interosse", "pollicis brevis", "digiti minimi", "vocalis", "arytenoid")):
+        if any(k in g["stem"] for k in (
+            "extraocular", "lumbrical", "interosse", "pollicis brevis",
+            "digiti minimi", "vocalis", "arytenoid",
+            "orbicularis", "zygomaticus", "mentalis", "risorius", "procerus",
+            "nasalis", "corrugator", "frontalis", "occipitalis", "buccinator",
+            "pterygoid", "masseter", "temporalis", "levator labii",
+            "levator anguli", "depressor",
+        )):
             cell = min(cell, 0.0035)
         if any(k in g["stem"] for k in ("gluteus maximus", "latissimus", "trapezius", "pectoralis major", "deltoid")):
             cell = max(cell, 0.008)
@@ -1080,11 +1448,15 @@ def main():
     b64.write_text(wrapped + "\n")
 
     meta = {
-        "source": "BodyParts3D 4.0, 99% reduced IS-A muscle meshes, then grid-decimated",
+        "source": (
+            "BodyParts3D 4.0, 99% reduced IS-A muscle meshes, then grid-decimated; "
+            "plus official 3.0 99% meshes for documented 4.0 gaps, aligned into the 4.0 frame"
+        ),
         "license": "CC-BY-4.0",
         "attribution": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International",
         "license_note": "LICENSES/BODYPARTS3D.md",
         "source_url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip",
+        "source_url_v3": V3_SOURCE_URL,
         "license_url": "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html",
         "reference": "male TARO MRI-based adult, stature-scaled and displaced with the regional female skeleton fit including cited soft-tissue skin seating",
         "source_stature_m": source_stature_mm / 1000.0,
@@ -1103,16 +1475,10 @@ def main():
         "length_fit": len_log,
         "clamp_verts": clamp_log,
         "missing_in_source": [
-            "latissimus_dorsi",
-            "rectus_abdominis",
-            "transversus_abdominis",
-            "internal_oblique",
-            "quadratus_lumborum",
-            "multifidus",
-            "masseter",
-            "temporalis",
-            "muscles_of_facial_expression",
+            cid for cid in V3_WANTED_CATALOG
+            if cid not in {c["catalogId"] for c in catalog}
         ],
+        "v3_fill": v3_info,
     }
     args.out.with_suffix(".meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
     print(f"packed {len(catalog)} muscles, {len(V)} verts, {len(I)//3} tris")

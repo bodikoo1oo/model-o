@@ -159,10 +159,21 @@ scaled to the published female osteology above.
 
 ## Muscles
 
-The anatomical muscle meshes in `public/muscles/` come from the same
-BodyParts3D 4.0 99% IS-A release and the same CC BY 4.0 license and
-attribution as the skeleton above. The official 136 MB archive is not
-vendored; a decimated, grouped, and fitted subset is stored as:
+The anatomical muscle meshes in `public/muscles/` come from BodyParts3D
+and the same CC BY 4.0 license and attribution as the skeleton above.
+The majority are from the 4.0 99% IS-A release. Structures that that
+release does not include — latissimus dorsi, rectus abdominis,
+transversus abdominis, internal oblique, quadratus lumborum, multifidus,
+and the muscles of facial expression and mastication — are taken from
+the official BodyParts3D 3.0 99% meshes (same database; official URL
+https://dbarchive.biosciencedbc.jp/data/bodyparts3d/20110915/BodyParts3D_3.0_obj_99.zip).
+The official LSDB notice of 26 November 2026 states that download data
+from this system are licensed CC BY 4.0 even where older OBJ headers or
+the 3.0 README still mention CC BY-SA 2.1 JP. Z-Anatomy / AnatomyScope
+(CC BY-SA 4.0) and third-party mirrors still labelled BY-SA were not
+mixed into this pack, so the combined derivative can stay CC BY 4.0.
+The official archives are not vendored; a decimated, grouped, and fitted
+subset is stored as:
 
 - `public/muscles/muscles.bin.b64` — committed (gzip+Base64)
 - `public/muscles/muscles.bin` — decoded on `npm` prepare / predev / prebuild / pretest
@@ -197,19 +208,25 @@ z, and same-side laterality. A y-sliced radial envelope is not used,
 because it would drag a glute toward a sparse torso slice or a hanging
 hand toward the thigh at the same height.
 
-The 4.0 99% set also omits thin tendons, including the calcaneal
-(Achilles) tendon, so the gastrocnemius and soleus bellies stop short of
-the calcaneus. Those tendons are not invented here. Origins and
+The 4.0 99% IS-A set does include the calcaneal (Achilles) tendon
+(FJ1405 / FJ1405M). It is packed with the muscles and checked at the
+calcaneus. The gastrocnemius and soleus bellies still stop short of the
+calcaneus because they do not include that tendon; those missing fibres
+are not invented here. 3.0 meshes are rigidly aligned into the 4.0 TARO
+frame (Kabsch + uniform scale on shared bone centroids, then an
+inverse-distance residual) and then follow the same regional female
+skin-seated displacement field as the 4.0 muscles. Residual after the
+bone alignment is on the order of a centimetre in the trunk and head
+(larger in the feet, which are not taken from 3.0). Origins and
 insertions that *are* present are checked against conventional textbook
 attachments (Gray's Anatomy; Moore, Clinically Oriented Anatomy) — not
 measured sites, and no millimetre offsets are invented.
 
-The 4.0 99% set does not include latissimus dorsi, rectus abdominis,
-transversus abdominis, internal oblique, quadratus lumborum, multifidus,
-or the muscles of facial expression and mastication. Those are not
-invented here. Schematic trunk lines for the missing fascicles (rectus
-abdominis, internal oblique, quadratus lumborum, multifidus) stay visible
-when the muscles layer is on.
+Other facial slips that BodyParts3D 3.0 also lacks a mesh for (for
+example a combined occipitofrontalis or the auricular muscles) are not
+invented here. Schematic trunk lines for rectus abdominis, internal
+oblique, quadratus lumborum and multifidus are no longer kept visible
+once the real meshes are packed.
 
 Gait tint uses the conventional on/off windows from Perry, *Gait
 Analysis* (1992), on the ipsilateral cycle (right side shifted by half a

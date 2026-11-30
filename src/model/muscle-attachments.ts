@@ -9,9 +9,9 @@
  * Each entry is a list of AND-groups; within a group any listed bone name
  * fragment is sufficient (OR). Side is added by the test from the mesh id.
  *
- * The BodyParts3D 4.0 99% IS-A set omits thin tendons, including the
- * calcaneal (Achilles) tendon, so gastrocnemius and soleus are checked at
- * their origins only.
+ * The gastrocnemius and soleus bellies still stop short of the calcaneus;
+ * the calcaneal (Achilles) tendon is a separate packed mesh and is checked
+ * at its insertion. The bellies are checked at their origins only.
  */
 export type AttachmentGroup = string[];
 
@@ -33,10 +33,24 @@ export const MUSCLE_ATTACHMENTS: MuscleAttachment[] = [
   { catalogId: "vastus_medialis", origins: [["femur"]], insertions: [["patella", "tibia"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
   { catalogId: "biceps_femoris_lh", origins: [["hip bone"]], insertions: [["fibula"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
   { catalogId: "biceps_femoris_sh", origins: [["femur"]], insertions: [["fibula"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
-  // Achilles tendon is missing from the 99% source; origins only.
+  // Achilles is packed separately; the bellies still do not include the tendon.
   { catalogId: "gastrocnemius_medial", origins: [["femur"]], insertions: [], source: TEXTBOOK_ATTACHMENT_SOURCE },
   { catalogId: "gastrocnemius_lateral", origins: [["femur"]], insertions: [], source: TEXTBOOK_ATTACHMENT_SOURCE },
   { catalogId: "soleus", origins: [["tibia", "fibula"]], insertions: [], source: TEXTBOOK_ATTACHMENT_SOURCE },
+  { catalogId: "calcaneal_tendon", origins: [], insertions: [["calcaneus"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
+  { catalogId: "latissimus_dorsi", origins: [["hip bone", "rib", "thoracic vertebra", "scapula"]], insertions: [["humerus"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
+  { catalogId: "rectus_abdominis", origins: [["hip bone"]], insertions: [["sternum", "rib"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
+  { catalogId: "transversus_abdominis", origins: [["hip bone", "rib"]], insertions: [["hip bone"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
+  { catalogId: "internal_oblique", origins: [["hip bone"]], insertions: [["rib", "hip bone"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
+  { catalogId: "quadratus_lumborum", origins: [["hip bone"]], insertions: [["rib", "lumbar"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
+  { catalogId: "multifidus", origins: [["sacrum", "lumbar", "thoracic vertebra"]], insertions: [["cervical", "thoracic vertebra", "lumbar"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
+  { catalogId: "masseter", origins: [["zygomatic"]], insertions: [["mandible"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
+  { catalogId: "temporalis", origins: [["temporal"]], insertions: [["mandible"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
+  { catalogId: "medial_pterygoid", origins: [["sphenoid", "maxilla", "palatine"]], insertions: [["mandible"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
+  { catalogId: "lateral_pterygoid", origins: [["sphenoid"]], insertions: [["mandible"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
+  { catalogId: "buccinator", origins: [["maxilla", "mandible"]], insertions: [], source: TEXTBOOK_ATTACHMENT_SOURCE },
+  { catalogId: "zygomaticus_major", origins: [["zygomatic"]], insertions: [], source: TEXTBOOK_ATTACHMENT_SOURCE },
+  { catalogId: "mentalis", origins: [["mandible"]], insertions: [], source: TEXTBOOK_ATTACHMENT_SOURCE },
   { catalogId: "tibialis_anterior", origins: [["tibia"]], insertions: [["medial cuneiform", "first metatarsal"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
   { catalogId: "deltoid", origins: [["clavicle", "scapula"]], insertions: [["humerus"]], source: TEXTBOOK_ATTACHMENT_SOURCE },
   { catalogId: "biceps_brachii", origins: [["scapula"]], insertions: [["radius"]], source: TEXTBOOK_ATTACHMENT_SOURCE },

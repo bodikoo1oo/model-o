@@ -1,23 +1,24 @@
 {
-  "source": "BodyParts3D 4.0, 99% reduced IS-A muscle meshes, then grid-decimated",
+  "source": "BodyParts3D 4.0, 99% reduced IS-A muscle meshes, then grid-decimated; plus official 3.0 99% meshes for documented 4.0 gaps, aligned into the 4.0 frame",
   "license": "CC-BY-4.0",
   "attribution": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International",
   "license_note": "LICENSES/BODYPARTS3D.md",
   "source_url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip",
+  "source_url_v3": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/20110915/BodyParts3D_3.0_obj_99.zip",
   "license_url": "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html",
   "reference": "male TARO MRI-based adult, stature-scaled and displaced with the regional female skeleton fit including cited soft-tissue skin seating",
   "source_stature_m": 1.7067499,
   "ansur_stature_m": 1.62843,
   "scale": 0.9541116715460186,
-  "verts": 96817,
-  "tris": 238376,
-  "muscles": 341,
+  "verts": 123133,
+  "tris": 311338,
+  "muscles": 398,
   "index_format": "uint16-local",
-  "bytes": 2592096,
-  "gzip_bytes": 1892927,
+  "bytes": 3345660,
+  "gzip_bytes": 2440348,
   "bbox": {
     "miny": 0.00268627420957007,
-    "maxy": 1.539608772137733
+    "maxy": 1.5904392108006276
   },
   "catalog": [
     {
@@ -409,10 +410,10 @@
       "uk": "лівий adductor pollicis",
       "latin": "musculus adductor pollicis",
       "english": "left adductor pollicis",
-      "fma": "FMA46124",
+      "fma": "FMA46122",
       "fjs": [
-        "FJ1515M",
-        "FJ1481M"
+        "FJ1481M",
+        "FJ1515M"
       ],
       "side": "l",
       "joint": "wristL",
@@ -525,10 +526,10 @@
       "uk": "лівий двоголовий плеча",
       "latin": "musculus biceps brachii",
       "english": "left biceps brachii",
-      "fma": "FMA37685",
+      "fma": "FMA37687",
       "fjs": [
-        "FJ1512M",
-        "FJ1478M"
+        "FJ1478M",
+        "FJ1512M"
       ],
       "side": "l",
       "joint": "shoulderL",
@@ -711,6 +712,82 @@
       "indices": 3957
     },
     {
+      "id": "buccinator_l",
+      "stem": "buccinator",
+      "catalogId": "buccinator",
+      "uk": "лівий щічний",
+      "latin": "musculus buccinator",
+      "english": "left buccinator",
+      "fma": "FMA46836",
+      "fjs": [
+        "FMA46836"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 9122,
+      "verts": 129,
+      "i0": 62250,
+      "indices": 1047
+    },
+    {
+      "id": "buccinator_r",
+      "stem": "buccinator",
+      "catalogId": "buccinator",
+      "uk": "правий щічний",
+      "latin": "musculus buccinator",
+      "english": "right buccinator",
+      "fma": "FMA46835",
+      "fjs": [
+        "FMA46835"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 9251,
+      "verts": 112,
+      "i0": 63297,
+      "indices": 849
+    },
+    {
+      "id": "calcaneal_tendon_l",
+      "stem": "calcaneal_tendon",
+      "catalogId": "calcaneal_tendon",
+      "uk": "лівий п'ятковий сухожилок",
+      "latin": "tendo calcaneus",
+      "english": "left calcaneal tendon",
+      "fma": "FMA264844",
+      "fjs": [
+        "FJ1405M"
+      ],
+      "side": "l",
+      "joint": "ankleL",
+      "jointIndex": 13,
+      "v0": 9363,
+      "verts": 228,
+      "i0": 64146,
+      "indices": 1812
+    },
+    {
+      "id": "calcaneal_tendon_r",
+      "stem": "calcaneal_tendon",
+      "catalogId": "calcaneal_tendon",
+      "uk": "правий п'ятковий сухожилок",
+      "latin": "tendo calcaneus",
+      "english": "right calcaneal tendon",
+      "fma": "FMA258847",
+      "fjs": [
+        "FJ1405"
+      ],
+      "side": "r",
+      "joint": "ankleR",
+      "jointIndex": 17,
+      "v0": 9591,
+      "verts": 207,
+      "i0": 65958,
+      "indices": 1626
+    },
+    {
       "id": "cervical_rotator_l",
       "stem": "cervical_rotator",
       "catalogId": "cervical_rotator",
@@ -724,9 +801,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 9122,
+      "v0": 9798,
       "verts": 77,
-      "i0": 62250,
+      "i0": 67584,
       "indices": 609
     },
     {
@@ -743,9 +820,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 9199,
+      "v0": 9875,
       "verts": 79,
-      "i0": 62859,
+      "i0": 68193,
       "indices": 567
     },
     {
@@ -763,9 +840,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 9278,
+      "v0": 9954,
       "verts": 83,
-      "i0": 63426,
+      "i0": 68760,
       "indices": 879
     },
     {
@@ -782,9 +859,9 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 9361,
+      "v0": 10037,
       "verts": 76,
-      "i0": 64305,
+      "i0": 69639,
       "indices": 549
     },
     {
@@ -801,9 +878,9 @@
       "side": "l",
       "joint": "shoulderL",
       "jointIndex": 5,
-      "v0": 9437,
+      "v0": 10113,
       "verts": 73,
-      "i0": 64854,
+      "i0": 70188,
       "indices": 432
     },
     {
@@ -820,10 +897,48 @@
       "side": "r",
       "joint": "shoulderR",
       "jointIndex": 8,
-      "v0": 9510,
+      "v0": 10186,
       "verts": 80,
-      "i0": 65286,
+      "i0": 70620,
       "indices": 504
+    },
+    {
+      "id": "corrugator_supercilii_l",
+      "stem": "corrugator_supercilii",
+      "catalogId": "corrugator_supercilii",
+      "uk": "лівий зморщувач брови",
+      "latin": "musculus corrugator supercilii",
+      "english": "left corrugator supercilii",
+      "fma": "FMA46797",
+      "fjs": [
+        "FMA46797"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 10266,
+      "verts": 26,
+      "i0": 71124,
+      "indices": 174
+    },
+    {
+      "id": "corrugator_supercilii_r",
+      "stem": "corrugator_supercilii",
+      "catalogId": "corrugator_supercilii",
+      "uk": "правий зморщувач брови",
+      "latin": "musculus corrugator supercilii",
+      "english": "right corrugator supercilii",
+      "fma": "FMA46796",
+      "fjs": [
+        "FMA46796"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 10292,
+      "verts": 31,
+      "i0": 71298,
+      "indices": 213
     },
     {
       "id": "deltoid_l",
@@ -832,18 +947,18 @@
       "uk": "лівий дельтоподібний",
       "latin": "musculus deltoid",
       "english": "left deltoid",
-      "fma": "FMA34683",
+      "fma": "FMA34685",
       "fjs": [
+        "FJ1513M",
         "FJ1467M",
-        "FJ1468M",
-        "FJ1513M"
+        "FJ1468M"
       ],
       "side": "l",
       "joint": "shoulderL",
       "jointIndex": 5,
-      "v0": 9590,
+      "v0": 10323,
       "verts": 568,
-      "i0": 65790,
+      "i0": 71511,
       "indices": 4128
     },
     {
@@ -856,16 +971,130 @@
       "fma": "FMA34680",
       "fjs": [
         "FJ1468",
-        "FJ1513",
-        "FJ1467"
+        "FJ1467",
+        "FJ1513"
       ],
       "side": "r",
       "joint": "shoulderR",
       "jointIndex": 8,
-      "v0": 10158,
+      "v0": 10891,
       "verts": 533,
-      "i0": 69918,
+      "i0": 75639,
       "indices": 4023
+    },
+    {
+      "id": "depressor_anguli_oris_l",
+      "stem": "depressor_anguli_oris",
+      "catalogId": "depressor_anguli_oris",
+      "uk": "лівий опускач кута рота",
+      "latin": "musculus depressor anguli oris",
+      "english": "left depressor anguli oris",
+      "fma": "FMA46830",
+      "fjs": [
+        "FMA46830"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 11424,
+      "verts": 85,
+      "i0": 79662,
+      "indices": 549
+    },
+    {
+      "id": "depressor_anguli_oris_r",
+      "stem": "depressor_anguli_oris",
+      "catalogId": "depressor_anguli_oris",
+      "uk": "правий опускач кута рота",
+      "latin": "musculus depressor anguli oris",
+      "english": "right depressor anguli oris",
+      "fma": "FMA46829",
+      "fjs": [
+        "FMA46829"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 11509,
+      "verts": 83,
+      "i0": 80211,
+      "indices": 573
+    },
+    {
+      "id": "depressor_labii_inferioris_l",
+      "stem": "depressor_labii_inferioris",
+      "catalogId": "depressor_labii_inferioris",
+      "uk": "лівий опускач нижньої губи",
+      "latin": "musculus depressor labii inferioris",
+      "english": "left depressor labii inferioris",
+      "fma": "FMA46818",
+      "fjs": [
+        "FMA46818"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 11592,
+      "verts": 117,
+      "i0": 80784,
+      "indices": 897
+    },
+    {
+      "id": "depressor_labii_inferioris_r",
+      "stem": "depressor_labii_inferioris",
+      "catalogId": "depressor_labii_inferioris",
+      "uk": "правий опускач нижньої губи",
+      "latin": "musculus depressor labii inferioris",
+      "english": "right depressor labii inferioris",
+      "fma": "FMA46817",
+      "fjs": [
+        "FMA46817"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 11709,
+      "verts": 102,
+      "i0": 81681,
+      "indices": 804
+    },
+    {
+      "id": "depressor_septi_nasi_l",
+      "stem": "depressor_septi_nasi",
+      "catalogId": "depressor_septi_nasi",
+      "uk": "лівий опускач носової перегородки",
+      "latin": "musculus depressor septi nasi",
+      "english": "left depressor septi nasi",
+      "fma": "FMA55609",
+      "fjs": [
+        "FMA55609"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 11811,
+      "verts": 35,
+      "i0": 82485,
+      "indices": 279
+    },
+    {
+      "id": "depressor_septi_nasi_r",
+      "stem": "depressor_septi_nasi",
+      "catalogId": "depressor_septi_nasi",
+      "uk": "правий опускач носової перегородки",
+      "latin": "musculus depressor septi nasi",
+      "english": "right depressor septi nasi",
+      "fma": "FMA55608",
+      "fjs": [
+        "FMA55608"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 11846,
+      "verts": 29,
+      "i0": 82764,
+      "indices": 237
     },
     {
       "id": "diaphragm",
@@ -881,9 +1110,9 @@
       "side": null,
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 10691,
+      "v0": 11875,
       "verts": 3313,
-      "i0": 73941,
+      "i0": 83001,
       "indices": 27579
     },
     {
@@ -902,9 +1131,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 14004,
+      "v0": 15188,
       "verts": 65,
-      "i0": 101520,
+      "i0": 110580,
       "indices": 471
     },
     {
@@ -922,9 +1151,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 14069,
+      "v0": 15253,
       "verts": 61,
-      "i0": 101991,
+      "i0": 111051,
       "indices": 435
     },
     {
@@ -941,9 +1170,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 14130,
+      "v0": 15314,
       "verts": 221,
-      "i0": 102426,
+      "i0": 111486,
       "indices": 1623
     },
     {
@@ -960,9 +1189,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 14351,
+      "v0": 15535,
       "verts": 225,
-      "i0": 104049,
+      "i0": 113109,
       "indices": 1644
     },
     {
@@ -979,9 +1208,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 14576,
+      "v0": 15760,
       "verts": 270,
-      "i0": 105693,
+      "i0": 114753,
       "indices": 1995
     },
     {
@@ -998,9 +1227,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 14846,
+      "v0": 16030,
       "verts": 262,
-      "i0": 107688,
+      "i0": 116748,
       "indices": 2001
     },
     {
@@ -1018,9 +1247,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 15108,
+      "v0": 16292,
       "verts": 203,
-      "i0": 109689,
+      "i0": 118749,
       "indices": 1935
     },
     {
@@ -1038,9 +1267,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 15311,
+      "v0": 16495,
       "verts": 200,
-      "i0": 111624,
+      "i0": 120684,
       "indices": 1845
     },
     {
@@ -1057,9 +1286,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 15511,
+      "v0": 16695,
       "verts": 324,
-      "i0": 113469,
+      "i0": 122529,
       "indices": 2061
     },
     {
@@ -1076,9 +1305,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 15835,
+      "v0": 17019,
       "verts": 307,
-      "i0": 115530,
+      "i0": 124590,
       "indices": 1995
     },
     {
@@ -1095,9 +1324,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 16142,
+      "v0": 17326,
       "verts": 419,
-      "i0": 117525,
+      "i0": 126585,
       "indices": 3033
     },
     {
@@ -1114,9 +1343,9 @@
       "side": "l",
       "joint": "kneeL",
       "jointIndex": 12,
-      "v0": 16561,
+      "v0": 17745,
       "verts": 370,
-      "i0": 120558,
+      "i0": 129618,
       "indices": 2334
     },
     {
@@ -1133,9 +1362,9 @@
       "side": "r",
       "joint": "kneeR",
       "jointIndex": 16,
-      "v0": 16931,
+      "v0": 18115,
       "verts": 388,
-      "i0": 122892,
+      "i0": 131952,
       "indices": 2523
     },
     {
@@ -1152,9 +1381,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 17319,
+      "v0": 18503,
       "verts": 396,
-      "i0": 125415,
+      "i0": 134475,
       "indices": 2715
     },
     {
@@ -1171,9 +1400,9 @@
       "side": "l",
       "joint": "ballL",
       "jointIndex": 14,
-      "v0": 17715,
+      "v0": 18899,
       "verts": 63,
-      "i0": 128130,
+      "i0": 137190,
       "indices": 405
     },
     {
@@ -1190,9 +1419,9 @@
       "side": "r",
       "joint": "ballR",
       "jointIndex": 18,
-      "v0": 17778,
+      "v0": 18962,
       "verts": 56,
-      "i0": 128535,
+      "i0": 137595,
       "indices": 348
     },
     {
@@ -1209,9 +1438,9 @@
       "side": "l",
       "joint": "kneeL",
       "jointIndex": 12,
-      "v0": 17834,
+      "v0": 19018,
       "verts": 148,
-      "i0": 128883,
+      "i0": 137943,
       "indices": 963
     },
     {
@@ -1228,9 +1457,9 @@
       "side": "r",
       "joint": "kneeR",
       "jointIndex": 16,
-      "v0": 17982,
+      "v0": 19166,
       "verts": 133,
-      "i0": 129846,
+      "i0": 138906,
       "indices": 867
     },
     {
@@ -1247,9 +1476,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 18115,
+      "v0": 19299,
       "verts": 85,
-      "i0": 130713,
+      "i0": 139773,
       "indices": 522
     },
     {
@@ -1266,9 +1495,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 18200,
+      "v0": 19384,
       "verts": 82,
-      "i0": 131235,
+      "i0": 140295,
       "indices": 519
     },
     {
@@ -1285,9 +1514,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 18282,
+      "v0": 19466,
       "verts": 183,
-      "i0": 131754,
+      "i0": 140814,
       "indices": 1167
     },
     {
@@ -1304,9 +1533,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 18465,
+      "v0": 19649,
       "verts": 194,
-      "i0": 132921,
+      "i0": 141981,
       "indices": 1257
     },
     {
@@ -1323,9 +1552,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 18659,
+      "v0": 19843,
       "verts": 124,
-      "i0": 134178,
+      "i0": 143238,
       "indices": 843
     },
     {
@@ -1342,9 +1571,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 18783,
+      "v0": 19967,
       "verts": 129,
-      "i0": 135021,
+      "i0": 144081,
       "indices": 888
     },
     {
@@ -1362,9 +1591,9 @@
       "side": null,
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 18912,
+      "v0": 20096,
       "verts": 35,
-      "i0": 135909,
+      "i0": 144969,
       "indices": 156
     },
     {
@@ -1381,9 +1610,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 18947,
+      "v0": 20131,
       "verts": 15,
-      "i0": 136065,
+      "i0": 145125,
       "indices": 75
     },
     {
@@ -1400,9 +1629,9 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 18962,
+      "v0": 20146,
       "verts": 17,
-      "i0": 136140,
+      "i0": 145200,
       "indices": 72
     },
     {
@@ -1419,9 +1648,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 18979,
+      "v0": 20163,
       "verts": 2034,
-      "i0": 136212,
+      "i0": 145272,
       "indices": 16614
     },
     {
@@ -1438,9 +1667,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 21013,
+      "v0": 22197,
       "verts": 1990,
-      "i0": 152826,
+      "i0": 161886,
       "indices": 16149
     },
     {
@@ -1457,9 +1686,9 @@
       "side": "l",
       "joint": "lumbar",
       "jointIndex": 1,
-      "v0": 23003,
+      "v0": 24187,
       "verts": 2866,
-      "i0": 168975,
+      "i0": 178035,
       "indices": 23556
     },
     {
@@ -1476,9 +1705,9 @@
       "side": "r",
       "joint": "lumbar",
       "jointIndex": 1,
-      "v0": 25869,
+      "v0": 27053,
       "verts": 2923,
-      "i0": 192531,
+      "i0": 201591,
       "indices": 24459
     },
     {
@@ -1488,24 +1717,24 @@
       "uk": "лівий зовнішні м'язи ока",
       "latin": "musculi extraoculares",
       "english": "left extraocular",
-      "fma": "FMA46284",
+      "fma": "FMA46288",
       "fjs": [
-        "FJ1600",
+        "FJ1557",
         "FJ1322",
-        "FJ1295",
         "FJ1294",
+        "FJ1295",
         "FJ1304",
         "FJ1306",
         "FJ1308",
         "FJ1323",
-        "FJ1557"
+        "FJ1600"
       ],
       "side": "l",
       "joint": "head",
       "jointIndex": 4,
-      "v0": 28792,
+      "v0": 29976,
       "verts": 696,
-      "i0": 216990,
+      "i0": 226050,
       "indices": 6033
     },
     {
@@ -1518,19 +1747,19 @@
       "fma": "FMA49050",
       "fjs": [
         "FJ1345",
-        "FJ1373",
-        "FJ1374",
         "FJ1346",
         "FJ1355",
         "FJ1357",
-        "FJ1359"
+        "FJ1359",
+        "FJ1373",
+        "FJ1374"
       ],
       "side": "r",
       "joint": "head",
       "jointIndex": 4,
-      "v0": 29488,
+      "v0": 30672,
       "verts": 436,
-      "i0": 223023,
+      "i0": 232083,
       "indices": 3876
     },
     {
@@ -1547,9 +1776,9 @@
       "side": "l",
       "joint": "kneeL",
       "jointIndex": 12,
-      "v0": 29924,
+      "v0": 31108,
       "verts": 175,
-      "i0": 226899,
+      "i0": 235959,
       "indices": 1083
     },
     {
@@ -1566,9 +1795,9 @@
       "side": "r",
       "joint": "kneeR",
       "jointIndex": 16,
-      "v0": 30099,
+      "v0": 31283,
       "verts": 170,
-      "i0": 227982,
+      "i0": 237042,
       "indices": 1098
     },
     {
@@ -1585,9 +1814,9 @@
       "side": "l",
       "joint": "kneeL",
       "jointIndex": 12,
-      "v0": 30269,
+      "v0": 31453,
       "verts": 416,
-      "i0": 229080,
+      "i0": 238140,
       "indices": 2730
     },
     {
@@ -1604,9 +1833,9 @@
       "side": "r",
       "joint": "kneeR",
       "jointIndex": 16,
-      "v0": 30685,
+      "v0": 31869,
       "verts": 415,
-      "i0": 231810,
+      "i0": 240870,
       "indices": 2694
     },
     {
@@ -1623,9 +1852,9 @@
       "side": "l",
       "joint": "kneeL",
       "jointIndex": 12,
-      "v0": 31100,
+      "v0": 32284,
       "verts": 78,
-      "i0": 234504,
+      "i0": 243564,
       "indices": 531
     },
     {
@@ -1642,9 +1871,9 @@
       "side": "r",
       "joint": "kneeR",
       "jointIndex": 16,
-      "v0": 31178,
+      "v0": 32362,
       "verts": 65,
-      "i0": 235035,
+      "i0": 244095,
       "indices": 450
     },
     {
@@ -1661,9 +1890,9 @@
       "side": "l",
       "joint": "ballL",
       "jointIndex": 14,
-      "v0": 31243,
+      "v0": 32427,
       "verts": 76,
-      "i0": 235485,
+      "i0": 244545,
       "indices": 528
     },
     {
@@ -1680,9 +1909,9 @@
       "side": "r",
       "joint": "ballR",
       "jointIndex": 18,
-      "v0": 31319,
+      "v0": 32503,
       "verts": 83,
-      "i0": 236013,
+      "i0": 245073,
       "indices": 558
     },
     {
@@ -1699,9 +1928,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 31402,
+      "v0": 32586,
       "verts": 206,
-      "i0": 236571,
+      "i0": 245631,
       "indices": 1455
     },
     {
@@ -1718,9 +1947,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 31608,
+      "v0": 32792,
       "verts": 203,
-      "i0": 238026,
+      "i0": 247086,
       "indices": 1494
     },
     {
@@ -1730,17 +1959,17 @@
       "uk": "лівий ліктьовий згинач зап'ястка",
       "latin": "musculus flexor carpi ulnaris",
       "english": "left flexor carpi ulnaris",
-      "fma": "FMA38620",
+      "fma": "FMA38618",
       "fjs": [
-        "FJ1518M",
-        "FJ1473M"
+        "FJ1473M",
+        "FJ1518M"
       ],
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 31811,
+      "v0": 32995,
       "verts": 377,
-      "i0": 239520,
+      "i0": 248580,
       "indices": 2979
     },
     {
@@ -1750,17 +1979,17 @@
       "uk": "правий ліктьовий згинач зап'ястка",
       "latin": "musculus flexor carpi ulnaris",
       "english": "right flexor carpi ulnaris",
-      "fma": "FMA38617",
+      "fma": "FMA38619",
       "fjs": [
-        "FJ1473",
-        "FJ1518"
+        "FJ1518",
+        "FJ1473"
       ],
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 32188,
+      "v0": 33372,
       "verts": 356,
-      "i0": 242499,
+      "i0": 251559,
       "indices": 2919
     },
     {
@@ -1777,9 +2006,9 @@
       "side": "l",
       "joint": "ballL",
       "jointIndex": 14,
-      "v0": 32544,
+      "v0": 33728,
       "verts": 94,
-      "i0": 245418,
+      "i0": 254478,
       "indices": 636
     },
     {
@@ -1796,9 +2025,9 @@
       "side": "r",
       "joint": "ballR",
       "jointIndex": 18,
-      "v0": 32638,
+      "v0": 33822,
       "verts": 105,
-      "i0": 246054,
+      "i0": 255114,
       "indices": 723
     },
     {
@@ -1815,9 +2044,9 @@
       "side": "l",
       "joint": "wristL",
       "jointIndex": 7,
-      "v0": 32743,
+      "v0": 33927,
       "verts": 51,
-      "i0": 246777,
+      "i0": 255837,
       "indices": 306
     },
     {
@@ -1834,9 +2063,9 @@
       "side": "r",
       "joint": "wristR",
       "jointIndex": 10,
-      "v0": 32794,
+      "v0": 33978,
       "verts": 52,
-      "i0": 247083,
+      "i0": 256143,
       "indices": 291
     },
     {
@@ -1853,9 +2082,9 @@
       "side": "l",
       "joint": "ballL",
       "jointIndex": 14,
-      "v0": 32846,
+      "v0": 34030,
       "verts": 196,
-      "i0": 247374,
+      "i0": 256434,
       "indices": 1302
     },
     {
@@ -1872,9 +2101,9 @@
       "side": "r",
       "joint": "ballR",
       "jointIndex": 18,
-      "v0": 33042,
+      "v0": 34226,
       "verts": 196,
-      "i0": 248676,
+      "i0": 257736,
       "indices": 1359
     },
     {
@@ -1891,9 +2120,9 @@
       "side": "l",
       "joint": "kneeL",
       "jointIndex": 12,
-      "v0": 33238,
+      "v0": 34422,
       "verts": 423,
-      "i0": 250035,
+      "i0": 259095,
       "indices": 2799
     },
     {
@@ -1910,9 +2139,9 @@
       "side": "r",
       "joint": "kneeR",
       "jointIndex": 16,
-      "v0": 33661,
+      "v0": 34845,
       "verts": 404,
-      "i0": 252834,
+      "i0": 261894,
       "indices": 2622
     },
     {
@@ -1929,9 +2158,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 34065,
+      "v0": 35249,
       "verts": 433,
-      "i0": 255456,
+      "i0": 264516,
       "indices": 3045
     },
     {
@@ -1948,9 +2177,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 34498,
+      "v0": 35682,
       "verts": 450,
-      "i0": 258501,
+      "i0": 267561,
       "indices": 3111
     },
     {
@@ -1968,9 +2197,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 34948,
+      "v0": 36132,
       "verts": 651,
-      "i0": 261612,
+      "i0": 270672,
       "indices": 5271
     },
     {
@@ -1988,9 +2217,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 35599,
+      "v0": 36783,
       "verts": 677,
-      "i0": 266883,
+      "i0": 275943,
       "indices": 5355
     },
     {
@@ -2000,17 +2229,17 @@
       "uk": "лівий flexor hallucis brevis",
       "latin": "musculus flexor hallucis brevis",
       "english": "left flexor hallucis brevis",
-      "fma": "FMA45974",
+      "fma": "FMA45972",
       "fjs": [
-        "FJ1393M",
-        "FJ1396M"
+        "FJ1396M",
+        "FJ1393M"
       ],
       "side": "l",
       "joint": "ballL",
       "jointIndex": 14,
-      "v0": 36276,
+      "v0": 37460,
       "verts": 91,
-      "i0": 272238,
+      "i0": 281298,
       "indices": 777
     },
     {
@@ -2020,17 +2249,17 @@
       "uk": "правий flexor hallucis brevis",
       "latin": "musculus flexor hallucis brevis",
       "english": "right flexor hallucis brevis",
-      "fma": "FMA45973",
+      "fma": "FMA45971",
       "fjs": [
-        "FJ1393",
-        "FJ1396"
+        "FJ1396",
+        "FJ1393"
       ],
       "side": "r",
       "joint": "ballR",
       "jointIndex": 18,
-      "v0": 36367,
+      "v0": 37551,
       "verts": 89,
-      "i0": 273015,
+      "i0": 282075,
       "indices": 714
     },
     {
@@ -2047,9 +2276,9 @@
       "side": "l",
       "joint": "kneeL",
       "jointIndex": 12,
-      "v0": 36456,
+      "v0": 37640,
       "verts": 376,
-      "i0": 273729,
+      "i0": 282789,
       "indices": 2400
     },
     {
@@ -2066,9 +2295,9 @@
       "side": "r",
       "joint": "kneeR",
       "jointIndex": 16,
-      "v0": 36832,
+      "v0": 38016,
       "verts": 350,
-      "i0": 276129,
+      "i0": 285189,
       "indices": 2310
     },
     {
@@ -2078,17 +2307,17 @@
       "uk": "лівий короткий згинач великого пальця кисті",
       "latin": "musculus flexor pollicis brevis",
       "english": "left flexor pollicis brevis",
-      "fma": "FMA37389",
+      "fma": "FMA37388",
       "fjs": [
-        "FJ1469"
+        "FJ1469M"
       ],
       "side": "l",
       "joint": "wristL",
       "jointIndex": 7,
-      "v0": 37182,
-      "verts": 71,
-      "i0": 278439,
-      "indices": 522
+      "v0": 38366,
+      "verts": 76,
+      "i0": 287499,
+      "indices": 504
     },
     {
       "id": "flexor_pollicis_brevis_r",
@@ -2097,17 +2326,17 @@
       "uk": "правий короткий згинач великого пальця кисті",
       "latin": "musculus flexor pollicis brevis",
       "english": "right flexor pollicis brevis",
-      "fma": "FMA37388",
+      "fma": "FMA37389",
       "fjs": [
-        "FJ1469M"
+        "FJ1469"
       ],
       "side": "r",
       "joint": "wristR",
       "jointIndex": 10,
-      "v0": 37253,
-      "verts": 76,
-      "i0": 278961,
-      "indices": 504
+      "v0": 38442,
+      "verts": 71,
+      "i0": 288003,
+      "indices": 522
     },
     {
       "id": "flexor_pollicis_longus_l",
@@ -2123,9 +2352,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 37329,
+      "v0": 38513,
       "verts": 121,
-      "i0": 279465,
+      "i0": 288525,
       "indices": 738
     },
     {
@@ -2142,10 +2371,48 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 37450,
+      "v0": 38634,
       "verts": 127,
-      "i0": 280203,
+      "i0": 289263,
       "indices": 753
+    },
+    {
+      "id": "frontalis_l",
+      "stem": "frontalis",
+      "catalogId": "frontalis",
+      "uk": "лівий лобовий",
+      "latin": "musculus frontalis",
+      "english": "left frontalis",
+      "fma": "FMA46760",
+      "fjs": [
+        "FMA46760"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 38761,
+      "verts": 560,
+      "i0": 290016,
+      "indices": 5991
+    },
+    {
+      "id": "frontalis_r",
+      "stem": "frontalis",
+      "catalogId": "frontalis",
+      "uk": "правий лобовий",
+      "latin": "musculus frontalis",
+      "english": "right frontalis",
+      "fma": "FMA46759",
+      "fjs": [
+        "FMA46759"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 39321,
+      "verts": 585,
+      "i0": 296007,
+      "indices": 6060
     },
     {
       "id": "gastrocnemius_lateral_l",
@@ -2161,9 +2428,9 @@
       "side": "l",
       "joint": "kneeL",
       "jointIndex": 12,
-      "v0": 37577,
+      "v0": 39906,
       "verts": 519,
-      "i0": 280956,
+      "i0": 302067,
       "indices": 3429
     },
     {
@@ -2180,9 +2447,9 @@
       "side": "r",
       "joint": "kneeR",
       "jointIndex": 16,
-      "v0": 38096,
+      "v0": 40425,
       "verts": 498,
-      "i0": 284385,
+      "i0": 305496,
       "indices": 3273
     },
     {
@@ -2199,9 +2466,9 @@
       "side": "l",
       "joint": "kneeL",
       "jointIndex": 12,
-      "v0": 38594,
+      "v0": 40923,
       "verts": 572,
-      "i0": 287658,
+      "i0": 308769,
       "indices": 3843
     },
     {
@@ -2218,9 +2485,9 @@
       "side": "r",
       "joint": "kneeR",
       "jointIndex": 16,
-      "v0": 39166,
+      "v0": 41495,
       "verts": 564,
-      "i0": 291501,
+      "i0": 312612,
       "indices": 3906
     },
     {
@@ -2237,9 +2504,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 39730,
+      "v0": 42059,
       "verts": 67,
-      "i0": 295407,
+      "i0": 316518,
       "indices": 435
     },
     {
@@ -2256,9 +2523,9 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 39797,
+      "v0": 42126,
       "verts": 61,
-      "i0": 295842,
+      "i0": 316953,
       "indices": 381
     },
     {
@@ -2275,9 +2542,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 39858,
+      "v0": 42187,
       "verts": 47,
-      "i0": 296223,
+      "i0": 317334,
       "indices": 306
     },
     {
@@ -2294,9 +2561,9 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 39905,
+      "v0": 42234,
       "verts": 47,
-      "i0": 296529,
+      "i0": 317640,
       "indices": 276
     },
     {
@@ -2313,9 +2580,9 @@
       "side": "l",
       "joint": "head",
       "jointIndex": 4,
-      "v0": 39952,
+      "v0": 42281,
       "verts": 43,
-      "i0": 296805,
+      "i0": 317916,
       "indices": 372
     },
     {
@@ -2332,9 +2599,9 @@
       "side": "r",
       "joint": "head",
       "jointIndex": 4,
-      "v0": 39995,
+      "v0": 42324,
       "verts": 37,
-      "i0": 297177,
+      "i0": 318288,
       "indices": 315
     },
     {
@@ -2351,9 +2618,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 40032,
+      "v0": 42361,
       "verts": 17,
-      "i0": 297492,
+      "i0": 318603,
       "indices": 99
     },
     {
@@ -2370,9 +2637,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 40049,
+      "v0": 42378,
       "verts": 15,
-      "i0": 297591,
+      "i0": 318702,
       "indices": 87
     },
     {
@@ -2389,9 +2656,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 40064,
+      "v0": 42393,
       "verts": 383,
-      "i0": 297678,
+      "i0": 318789,
       "indices": 2439
     },
     {
@@ -2408,9 +2675,9 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 40447,
+      "v0": 42776,
       "verts": 399,
-      "i0": 300117,
+      "i0": 321228,
       "indices": 2463
     },
     {
@@ -2427,9 +2694,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 40846,
+      "v0": 43175,
       "verts": 500,
-      "i0": 302580,
+      "i0": 323691,
       "indices": 3297
     },
     {
@@ -2446,9 +2713,9 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 41346,
+      "v0": 43675,
       "verts": 472,
-      "i0": 305877,
+      "i0": 326988,
       "indices": 3006
     },
     {
@@ -2465,9 +2732,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 41818,
+      "v0": 44147,
       "verts": 327,
-      "i0": 308883,
+      "i0": 329994,
       "indices": 2199
     },
     {
@@ -2484,9 +2751,9 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 42145,
+      "v0": 44474,
       "verts": 316,
-      "i0": 311082,
+      "i0": 332193,
       "indices": 2082
     },
     {
@@ -2503,9 +2770,9 @@
       "side": "l",
       "joint": "hipL",
       "jointIndex": 11,
-      "v0": 42461,
+      "v0": 44790,
       "verts": 457,
-      "i0": 313164,
+      "i0": 334275,
       "indices": 3108
     },
     {
@@ -2522,9 +2789,9 @@
       "side": "r",
       "joint": "hipR",
       "jointIndex": 15,
-      "v0": 42918,
+      "v0": 45247,
       "verts": 460,
-      "i0": 316272,
+      "i0": 337383,
       "indices": 3207
     },
     {
@@ -2541,9 +2808,9 @@
       "side": "l",
       "joint": "head",
       "jointIndex": 4,
-      "v0": 43378,
+      "v0": 45707,
       "verts": 28,
-      "i0": 319479,
+      "i0": 340590,
       "indices": 177
     },
     {
@@ -2560,9 +2827,9 @@
       "side": "r",
       "joint": "head",
       "jointIndex": 4,
-      "v0": 43406,
+      "v0": 45735,
       "verts": 25,
-      "i0": 319656,
+      "i0": 340767,
       "indices": 234
     },
     {
@@ -2579,9 +2846,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 43431,
+      "v0": 45760,
       "verts": 419,
-      "i0": 319890,
+      "i0": 341001,
       "indices": 2634
     },
     {
@@ -2598,9 +2865,9 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 43850,
+      "v0": 46179,
       "verts": 435,
-      "i0": 322524,
+      "i0": 343635,
       "indices": 2757
     },
     {
@@ -2618,9 +2885,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 44285,
+      "v0": 46614,
       "verts": 144,
-      "i0": 325281,
+      "i0": 346392,
       "indices": 1647
     },
     {
@@ -2637,9 +2904,9 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 44429,
+      "v0": 46758,
       "verts": 142,
-      "i0": 326928,
+      "i0": 348039,
       "indices": 1026
     },
     {
@@ -2656,9 +2923,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 44571,
+      "v0": 46900,
       "verts": 149,
-      "i0": 327954,
+      "i0": 349065,
       "indices": 1128
     },
     {
@@ -2675,9 +2942,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 44720,
+      "v0": 47049,
       "verts": 151,
-      "i0": 329082,
+      "i0": 350193,
       "indices": 1110
     },
     {
@@ -2694,9 +2961,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 44871,
+      "v0": 47200,
       "verts": 597,
-      "i0": 330192,
+      "i0": 351303,
       "indices": 4959
     },
     {
@@ -2713,9 +2980,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 45468,
+      "v0": 47797,
       "verts": 587,
-      "i0": 335151,
+      "i0": 356262,
       "indices": 4812
     },
     {
@@ -2732,9 +2999,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 46055,
+      "v0": 48384,
       "verts": 343,
-      "i0": 339963,
+      "i0": 361074,
       "indices": 2802
     },
     {
@@ -2751,9 +3018,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 46398,
+      "v0": 48727,
       "verts": 371,
-      "i0": 342765,
+      "i0": 363876,
       "indices": 2895
     },
     {
@@ -2770,9 +3037,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 46769,
+      "v0": 49098,
       "verts": 60,
-      "i0": 345660,
+      "i0": 366771,
       "indices": 429
     },
     {
@@ -2789,9 +3056,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 46829,
+      "v0": 49158,
       "verts": 50,
-      "i0": 346089,
+      "i0": 367200,
       "indices": 336
     },
     {
@@ -2808,9 +3075,9 @@
       "side": "l",
       "joint": "shoulderL",
       "jointIndex": 5,
-      "v0": 46879,
+      "v0": 49208,
       "verts": 153,
-      "i0": 346425,
+      "i0": 367536,
       "indices": 945
     },
     {
@@ -2827,9 +3094,9 @@
       "side": "r",
       "joint": "shoulderR",
       "jointIndex": 8,
-      "v0": 47032,
+      "v0": 49361,
       "verts": 163,
-      "i0": 347370,
+      "i0": 368481,
       "indices": 1035
     },
     {
@@ -2846,9 +3113,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 47195,
+      "v0": 49524,
       "verts": 1464,
-      "i0": 348405,
+      "i0": 369516,
       "indices": 12360
     },
     {
@@ -2865,9 +3132,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 48659,
+      "v0": 50988,
       "verts": 1477,
-      "i0": 360765,
+      "i0": 381876,
       "indices": 12510
     },
     {
@@ -2884,9 +3151,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 50136,
+      "v0": 52465,
       "verts": 1768,
-      "i0": 373275,
+      "i0": 394386,
       "indices": 13323
     },
     {
@@ -2903,10 +3170,48 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 51904,
+      "v0": 54233,
       "verts": 1729,
-      "i0": 386598,
+      "i0": 407709,
       "indices": 13227
+    },
+    {
+      "id": "internal_oblique_l",
+      "stem": "internal_oblique",
+      "catalogId": "internal_oblique",
+      "uk": "лівий внутрішній косий живота",
+      "latin": "musculus obliquus internus abdominis",
+      "english": "left internal oblique",
+      "fma": "FMA13893",
+      "fjs": [
+        "FMA13893"
+      ],
+      "side": "l",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 55962,
+      "verts": 2057,
+      "i0": 420936,
+      "indices": 17655
+    },
+    {
+      "id": "internal_oblique_r",
+      "stem": "internal_oblique",
+      "catalogId": "internal_oblique",
+      "uk": "правий внутрішній косий живота",
+      "latin": "musculus obliquus internus abdominis",
+      "english": "right internal oblique",
+      "fma": "FMA13892",
+      "fjs": [
+        "FMA13892"
+      ],
+      "side": "r",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 58019,
+      "verts": 2036,
+      "i0": 438591,
+      "indices": 17646
     },
     {
       "id": "interspinalis_thoracis_l",
@@ -2922,9 +3227,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 53633,
+      "v0": 60055,
       "verts": 14,
-      "i0": 399825,
+      "i0": 456237,
       "indices": 39
     },
     {
@@ -2941,9 +3246,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 53647,
+      "v0": 60069,
       "verts": 14,
-      "i0": 399864,
+      "i0": 456276,
       "indices": 39
     },
     {
@@ -2960,9 +3265,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 53661,
+      "v0": 60083,
       "verts": 19,
-      "i0": 399903,
+      "i0": 456315,
       "indices": 75
     },
     {
@@ -2979,9 +3284,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 53680,
+      "v0": 60102,
       "verts": 19,
-      "i0": 399978,
+      "i0": 456390,
       "indices": 96
     },
     {
@@ -2998,9 +3303,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 53699,
+      "v0": 60121,
       "verts": 76,
-      "i0": 400074,
+      "i0": 456486,
       "indices": 474
     },
     {
@@ -3017,10 +3322,202 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 53775,
+      "v0": 60197,
       "verts": 76,
-      "i0": 400548,
+      "i0": 456960,
       "indices": 462
+    },
+    {
+      "id": "lateral_pterygoid_l",
+      "stem": "lateral_pterygoid",
+      "catalogId": "lateral_pterygoid",
+      "uk": "лівий бічний крилоподібний",
+      "latin": "musculus lateral pterygoid",
+      "english": "left lateral pterygoid",
+      "fma": "FMA49023",
+      "fjs": [
+        "FMA49023",
+        "FMA49025"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 60273,
+      "verts": 94,
+      "i0": 457422,
+      "indices": 723
+    },
+    {
+      "id": "lateral_pterygoid_r",
+      "stem": "lateral_pterygoid",
+      "catalogId": "lateral_pterygoid",
+      "uk": "правий бічний крилоподібний",
+      "latin": "musculus lateral pterygoid",
+      "english": "right lateral pterygoid",
+      "fma": "FMA49022",
+      "fjs": [
+        "FMA49022",
+        "FMA49024"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 60367,
+      "verts": 88,
+      "i0": 458145,
+      "indices": 639
+    },
+    {
+      "id": "latissimus_dorsi_l",
+      "stem": "latissimus_dorsi",
+      "catalogId": "latissimus_dorsi",
+      "uk": "лівий найширший м'яз спини",
+      "latin": "musculus latissimus dorsi",
+      "english": "left latissimus dorsi",
+      "fma": "FMA13359",
+      "fjs": [
+        "FMA13359"
+      ],
+      "side": "l",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 60455,
+      "verts": 1726,
+      "i0": 458784,
+      "indices": 17268
+    },
+    {
+      "id": "latissimus_dorsi_r",
+      "stem": "latissimus_dorsi",
+      "catalogId": "latissimus_dorsi",
+      "uk": "правий найширший м'яз спини",
+      "latin": "musculus latissimus dorsi",
+      "english": "right latissimus dorsi",
+      "fma": "FMA13358",
+      "fjs": [
+        "FMA13358"
+      ],
+      "side": "r",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 62181,
+      "verts": 1755,
+      "i0": 476052,
+      "indices": 17430
+    },
+    {
+      "id": "levator_anguli_oris_l",
+      "stem": "levator_anguli_oris",
+      "catalogId": "levator_anguli_oris",
+      "uk": "лівий підіймач кута рота",
+      "latin": "musculus levator anguli oris",
+      "english": "left levator anguli oris",
+      "fma": "FMA46824",
+      "fjs": [
+        "FMA46824"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 63936,
+      "verts": 54,
+      "i0": 493482,
+      "indices": 330
+    },
+    {
+      "id": "levator_anguli_oris_r",
+      "stem": "levator_anguli_oris",
+      "catalogId": "levator_anguli_oris",
+      "uk": "правий підіймач кута рота",
+      "latin": "musculus levator anguli oris",
+      "english": "right levator anguli oris",
+      "fma": "FMA46823",
+      "fjs": [
+        "FMA46823"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 63990,
+      "verts": 41,
+      "i0": 493812,
+      "indices": 276
+    },
+    {
+      "id": "levator_labii_superioris_alaeque_nasi_l",
+      "stem": "levator_labii_superioris_alaeque_nasi",
+      "catalogId": "levator_labii_superioris_alaeque_nasi",
+      "uk": "лівий підіймач верхньої губи й крила носа",
+      "latin": "musculus levator labii superioris alaeque nasi",
+      "english": "left levator labii superioris alaeque nasi",
+      "fma": "FMA46804",
+      "fjs": [
+        "FMA46804"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 64031,
+      "verts": 25,
+      "i0": 494088,
+      "indices": 141
+    },
+    {
+      "id": "levator_labii_superioris_alaeque_nasi_r",
+      "stem": "levator_labii_superioris_alaeque_nasi",
+      "catalogId": "levator_labii_superioris_alaeque_nasi",
+      "uk": "правий підіймач верхньої губи й крила носа",
+      "latin": "musculus levator labii superioris alaeque nasi",
+      "english": "right levator labii superioris alaeque nasi",
+      "fma": "FMA46803",
+      "fjs": [
+        "FMA46803"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 64056,
+      "verts": 29,
+      "i0": 494229,
+      "indices": 183
+    },
+    {
+      "id": "levator_labii_superioris_l",
+      "stem": "levator_labii_superioris",
+      "catalogId": "levator_labii_superioris",
+      "uk": "лівий підіймач верхньої губи",
+      "latin": "musculus levator labii superioris",
+      "english": "left levator labii superioris",
+      "fma": "FMA46807",
+      "fjs": [
+        "FMA46807"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 64085,
+      "verts": 64,
+      "i0": 494412,
+      "indices": 519
+    },
+    {
+      "id": "levator_labii_superioris_r",
+      "stem": "levator_labii_superioris",
+      "catalogId": "levator_labii_superioris",
+      "uk": "правий підіймач верхньої губи",
+      "latin": "musculus levator labii superioris",
+      "english": "right levator labii superioris",
+      "fma": "FMA46806",
+      "fjs": [
+        "FMA46806"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 64149,
+      "verts": 66,
+      "i0": 494931,
+      "indices": 495
     },
     {
       "id": "levator_scapulae_l",
@@ -3036,9 +3533,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 53851,
+      "v0": 64215,
       "verts": 180,
-      "i0": 401010,
+      "i0": 495426,
       "indices": 1455
     },
     {
@@ -3055,9 +3552,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 54031,
+      "v0": 64395,
       "verts": 182,
-      "i0": 402465,
+      "i0": 496881,
       "indices": 1413
     },
     {
@@ -3074,9 +3571,9 @@
       "side": "l",
       "joint": "head",
       "jointIndex": 4,
-      "v0": 54213,
+      "v0": 64577,
       "verts": 23,
-      "i0": 403878,
+      "i0": 498294,
       "indices": 114
     },
     {
@@ -3093,9 +3590,9 @@
       "side": "r",
       "joint": "head",
       "jointIndex": 4,
-      "v0": 54236,
+      "v0": 64600,
       "verts": 24,
-      "i0": 403992,
+      "i0": 498408,
       "indices": 120
     },
     {
@@ -3112,9 +3609,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 54260,
+      "v0": 64624,
       "verts": 102,
-      "i0": 404112,
+      "i0": 498528,
       "indices": 699
     },
     {
@@ -3131,9 +3628,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 54362,
+      "v0": 64726,
       "verts": 93,
-      "i0": 404811,
+      "i0": 499227,
       "indices": 564
     },
     {
@@ -3150,9 +3647,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 54455,
+      "v0": 64819,
       "verts": 123,
-      "i0": 405375,
+      "i0": 499791,
       "indices": 831
     },
     {
@@ -3169,9 +3666,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 54578,
+      "v0": 64942,
       "verts": 123,
-      "i0": 406206,
+      "i0": 500622,
       "indices": 882
     },
     {
@@ -3188,9 +3685,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 54701,
+      "v0": 65065,
       "verts": 800,
-      "i0": 407088,
+      "i0": 501504,
       "indices": 5796
     },
     {
@@ -3207,9 +3704,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 55501,
+      "v0": 65865,
       "verts": 781,
-      "i0": 412884,
+      "i0": 507300,
       "indices": 5595
     },
     {
@@ -3226,9 +3723,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 56282,
+      "v0": 66646,
       "verts": 68,
-      "i0": 418479,
+      "i0": 512895,
       "indices": 450
     },
     {
@@ -3245,9 +3742,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 56350,
+      "v0": 66714,
       "verts": 63,
-      "i0": 418929,
+      "i0": 513345,
       "indices": 447
     },
     {
@@ -3264,9 +3761,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 56413,
+      "v0": 66777,
       "verts": 129,
-      "i0": 419376,
+      "i0": 513792,
       "indices": 783
     },
     {
@@ -3283,9 +3780,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 56542,
+      "v0": 66906,
       "verts": 130,
-      "i0": 420159,
+      "i0": 514575,
       "indices": 789
     },
     {
@@ -3295,19 +3792,19 @@
       "uk": "лівий червоподібні стопи",
       "latin": "musculi lumbricales pedis",
       "english": "left lumbricals of foot",
-      "fma": "FMA37718",
+      "fma": "FMA37486",
       "fjs": [
-        "FJ1383M",
-        "FJ1385M",
         "FJ1387M",
+        "FJ1385M",
+        "FJ1383M",
         "FJ1389M"
       ],
       "side": "l",
       "joint": "ballL",
       "jointIndex": 14,
-      "v0": 56672,
+      "v0": 67036,
       "verts": 236,
-      "i0": 420948,
+      "i0": 515364,
       "indices": 1455
     },
     {
@@ -3327,10 +3824,50 @@
       "side": "r",
       "joint": "ballR",
       "jointIndex": 18,
-      "v0": 56908,
+      "v0": 67272,
       "verts": 240,
-      "i0": 422403,
+      "i0": 516819,
       "indices": 1446
+    },
+    {
+      "id": "masseter_l",
+      "stem": "masseter",
+      "catalogId": "masseter",
+      "uk": "лівий жувальний",
+      "latin": "musculus masseter",
+      "english": "left masseter",
+      "fma": "FMA49002",
+      "fjs": [
+        "FMA49002",
+        "FMA49005"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 67512,
+      "verts": 430,
+      "i0": 518265,
+      "indices": 3411
+    },
+    {
+      "id": "masseter_r",
+      "stem": "masseter",
+      "catalogId": "masseter",
+      "uk": "правий жувальний",
+      "latin": "musculus masseter",
+      "english": "right masseter",
+      "fma": "FMA49001",
+      "fjs": [
+        "FMA49001",
+        "FMA49004"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 67942,
+      "verts": 413,
+      "i0": 521676,
+      "indices": 3321
     },
     {
       "id": "medial_lumbar_intertransversarius_l",
@@ -3346,9 +3883,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 57148,
+      "v0": 68355,
       "verts": 68,
-      "i0": 423849,
+      "i0": 524997,
       "indices": 387
     },
     {
@@ -3365,10 +3902,86 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 57216,
+      "v0": 68423,
       "verts": 68,
-      "i0": 424236,
+      "i0": 525384,
       "indices": 387
+    },
+    {
+      "id": "medial_pterygoid_l",
+      "stem": "medial_pterygoid",
+      "catalogId": "medial_pterygoid",
+      "uk": "лівий присередній крилоподібний",
+      "latin": "musculus medial pterygoid",
+      "english": "left medial pterygoid",
+      "fma": "FMA49013",
+      "fjs": [
+        "FMA49013"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 68491,
+      "verts": 132,
+      "i0": 525771,
+      "indices": 891
+    },
+    {
+      "id": "medial_pterygoid_r",
+      "stem": "medial_pterygoid",
+      "catalogId": "medial_pterygoid",
+      "uk": "правий присередній крилоподібний",
+      "latin": "musculus medial pterygoid",
+      "english": "right medial pterygoid",
+      "fma": "FMA49012",
+      "fjs": [
+        "FMA49012"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 68623,
+      "verts": 133,
+      "i0": 526662,
+      "indices": 858
+    },
+    {
+      "id": "mentalis_l",
+      "stem": "mentalis",
+      "catalogId": "mentalis",
+      "uk": "лівий підборідний",
+      "latin": "musculus mentalis",
+      "english": "left mentalis",
+      "fma": "FMA46827",
+      "fjs": [
+        "FMA46827"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 68756,
+      "verts": 23,
+      "i0": 527520,
+      "indices": 156
+    },
+    {
+      "id": "mentalis_r",
+      "stem": "mentalis",
+      "catalogId": "mentalis",
+      "uk": "правий підборідний",
+      "latin": "musculus mentalis",
+      "english": "right mentalis",
+      "fma": "FMA46826",
+      "fjs": [
+        "FMA46826"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 68779,
+      "verts": 19,
+      "i0": 527676,
+      "indices": 144
     },
     {
       "id": "middle_pharyngeal_constrictor_l",
@@ -3384,9 +3997,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 57284,
+      "v0": 68798,
       "verts": 43,
-      "i0": 424623,
+      "i0": 527820,
       "indices": 258
     },
     {
@@ -3403,10 +4016,48 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 57327,
+      "v0": 68841,
       "verts": 53,
-      "i0": 424881,
+      "i0": 528078,
       "indices": 345
+    },
+    {
+      "id": "multifidus_l",
+      "stem": "multifidus",
+      "catalogId": "multifidus",
+      "uk": "лівий багатороздільний",
+      "latin": "musculus multifidus",
+      "english": "left multifidus",
+      "fma": "FMA22879",
+      "fjs": [
+        "FMA22879"
+      ],
+      "side": "l",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 68894,
+      "verts": 558,
+      "i0": 528423,
+      "indices": 4434
+    },
+    {
+      "id": "multifidus_r",
+      "stem": "multifidus",
+      "catalogId": "multifidus",
+      "uk": "правий багатороздільний",
+      "latin": "musculus multifidus",
+      "english": "right multifidus",
+      "fma": "FMA22878",
+      "fjs": [
+        "FMA22878"
+      ],
+      "side": "r",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 69452,
+      "verts": 577,
+      "i0": 532857,
+      "indices": 4764
     },
     {
       "id": "mylohyoid_l",
@@ -3422,9 +4073,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 57380,
+      "v0": 70029,
       "verts": 34,
-      "i0": 425226,
+      "i0": 537621,
       "indices": 255
     },
     {
@@ -3441,10 +4092,48 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 57414,
+      "v0": 70063,
       "verts": 29,
-      "i0": 425481,
+      "i0": 537876,
       "indices": 240
+    },
+    {
+      "id": "nasalis_l",
+      "stem": "nasalis",
+      "catalogId": "nasalis",
+      "uk": "лівий носовий",
+      "latin": "musculus nasalis",
+      "english": "left nasalis",
+      "fma": "FMA55607",
+      "fjs": [
+        "FMA55607"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 70092,
+      "verts": 85,
+      "i0": 538116,
+      "indices": 711
+    },
+    {
+      "id": "nasalis_r",
+      "stem": "nasalis",
+      "catalogId": "nasalis",
+      "uk": "правий носовий",
+      "latin": "musculus nasalis",
+      "english": "right nasalis",
+      "fma": "FMA55606",
+      "fjs": [
+        "FMA55606"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 70177,
+      "verts": 75,
+      "i0": 538827,
+      "indices": 579
     },
     {
       "id": "oblique_arytenoid_l",
@@ -3460,9 +4149,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 57443,
+      "v0": 70252,
       "verts": 15,
-      "i0": 425721,
+      "i0": 539406,
       "indices": 63
     },
     {
@@ -3479,9 +4168,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 57458,
+      "v0": 70267,
       "verts": 16,
-      "i0": 425784,
+      "i0": 539469,
       "indices": 48
     },
     {
@@ -3498,9 +4187,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 57474,
+      "v0": 70283,
       "verts": 12,
-      "i0": 425832,
+      "i0": 539517,
       "indices": 39
     },
     {
@@ -3517,9 +4206,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 57486,
+      "v0": 70295,
       "verts": 12,
-      "i0": 425871,
+      "i0": 539556,
       "indices": 30
     },
     {
@@ -3536,9 +4225,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 57498,
+      "v0": 70307,
       "verts": 37,
-      "i0": 425901,
+      "i0": 539586,
       "indices": 273
     },
     {
@@ -3555,9 +4244,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 57535,
+      "v0": 70344,
       "verts": 37,
-      "i0": 426174,
+      "i0": 539859,
       "indices": 270
     },
     {
@@ -3574,9 +4263,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 57572,
+      "v0": 70381,
       "verts": 28,
-      "i0": 426444,
+      "i0": 540129,
       "indices": 150
     },
     {
@@ -3593,9 +4282,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 57600,
+      "v0": 70409,
       "verts": 30,
-      "i0": 426594,
+      "i0": 540279,
       "indices": 165
     },
     {
@@ -3612,9 +4301,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 57630,
+      "v0": 70439,
       "verts": 119,
-      "i0": 426759,
+      "i0": 540444,
       "indices": 747
     },
     {
@@ -3631,9 +4320,9 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 57749,
+      "v0": 70558,
       "verts": 114,
-      "i0": 427506,
+      "i0": 541191,
       "indices": 708
     },
     {
@@ -3650,9 +4339,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 57863,
+      "v0": 70672,
       "verts": 198,
-      "i0": 428214,
+      "i0": 541899,
       "indices": 1383
     },
     {
@@ -3669,10 +4358,48 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 58061,
+      "v0": 70870,
       "verts": 212,
-      "i0": 429597,
+      "i0": 543282,
       "indices": 1404
+    },
+    {
+      "id": "occipitalis_l",
+      "stem": "occipitalis",
+      "catalogId": "occipitalis",
+      "uk": "лівий потиличний",
+      "latin": "musculus occipitalis",
+      "english": "left occipitalis",
+      "fma": "FMA46762",
+      "fjs": [
+        "FMA46762"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 71082,
+      "verts": 274,
+      "i0": 544686,
+      "indices": 2091
+    },
+    {
+      "id": "occipitalis_r",
+      "stem": "occipitalis",
+      "catalogId": "occipitalis",
+      "uk": "правий потиличний",
+      "latin": "musculus occipitalis",
+      "english": "right occipitalis",
+      "fma": "FMA46761",
+      "fjs": [
+        "FMA46761"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 71356,
+      "verts": 273,
+      "i0": 546777,
+      "indices": 2097
     },
     {
       "id": "omohyoid_l",
@@ -3688,9 +4415,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 58273,
+      "v0": 71629,
       "verts": 129,
-      "i0": 431001,
+      "i0": 548874,
       "indices": 873
     },
     {
@@ -3707,9 +4434,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 58402,
+      "v0": 71758,
       "verts": 136,
-      "i0": 431874,
+      "i0": 549747,
       "indices": 1011
     },
     {
@@ -3726,9 +4453,9 @@
       "side": "l",
       "joint": "ballL",
       "jointIndex": 14,
-      "v0": 58538,
+      "v0": 71894,
       "verts": 36,
-      "i0": 432885,
+      "i0": 550758,
       "indices": 213
     },
     {
@@ -3745,9 +4472,9 @@
       "side": "r",
       "joint": "ballR",
       "jointIndex": 18,
-      "v0": 58574,
+      "v0": 71930,
       "verts": 41,
-      "i0": 433098,
+      "i0": 550971,
       "indices": 234
     },
     {
@@ -3764,9 +4491,9 @@
       "side": "l",
       "joint": "wristL",
       "jointIndex": 7,
-      "v0": 58615,
+      "v0": 71971,
       "verts": 59,
-      "i0": 433332,
+      "i0": 551205,
       "indices": 357
     },
     {
@@ -3783,9 +4510,9 @@
       "side": "r",
       "joint": "wristR",
       "jointIndex": 10,
-      "v0": 58674,
+      "v0": 72030,
       "verts": 64,
-      "i0": 433689,
+      "i0": 551562,
       "indices": 417
     },
     {
@@ -3802,9 +4529,9 @@
       "side": "l",
       "joint": "wristL",
       "jointIndex": 7,
-      "v0": 58738,
+      "v0": 72094,
       "verts": 41,
-      "i0": 434106,
+      "i0": 551979,
       "indices": 270
     },
     {
@@ -3821,10 +4548,69 @@
       "side": "r",
       "joint": "wristR",
       "jointIndex": 10,
-      "v0": 58779,
+      "v0": 72135,
       "verts": 43,
-      "i0": 434376,
+      "i0": 552249,
       "indices": 315
+    },
+    {
+      "id": "orbicularis_oculi_l",
+      "stem": "orbicularis_oculi",
+      "catalogId": "orbicularis_oculi",
+      "uk": "лівий коловий ока",
+      "latin": "musculus orbicularis oculi",
+      "english": "left orbicularis oculi",
+      "fma": "FMA46783",
+      "fjs": [
+        "FMA46783",
+        "FMA46786"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 72178,
+      "verts": 407,
+      "i0": 552564,
+      "indices": 3492
+    },
+    {
+      "id": "orbicularis_oculi_r",
+      "stem": "orbicularis_oculi",
+      "catalogId": "orbicularis_oculi",
+      "uk": "правий коловий ока",
+      "latin": "musculus orbicularis oculi",
+      "english": "right orbicularis oculi",
+      "fma": "FMA46782",
+      "fjs": [
+        "FMA46782",
+        "FMA46785"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 72585,
+      "verts": 449,
+      "i0": 556056,
+      "indices": 3585
+    },
+    {
+      "id": "orbicularis_oris",
+      "stem": "orbicularis_oris",
+      "catalogId": "orbicularis_oris",
+      "uk": "коловий рота",
+      "latin": "musculus orbicularis oris",
+      "english": "orbicularis oris",
+      "fma": "FMA46841",
+      "fjs": [
+        "FMA46841"
+      ],
+      "side": null,
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 73034,
+      "verts": 425,
+      "i0": 559641,
+      "indices": 3666
     },
     {
       "id": "palatopharyngeus_l",
@@ -3840,9 +4626,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 58822,
+      "v0": 73459,
       "verts": 60,
-      "i0": 434691,
+      "i0": 563307,
       "indices": 348
     },
     {
@@ -3859,9 +4645,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 58882,
+      "v0": 73519,
       "verts": 55,
-      "i0": 435039,
+      "i0": 563655,
       "indices": 360
     },
     {
@@ -3878,9 +4664,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 58937,
+      "v0": 73574,
       "verts": 259,
-      "i0": 435399,
+      "i0": 564015,
       "indices": 2160
     },
     {
@@ -3897,9 +4683,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 59196,
+      "v0": 73833,
       "verts": 267,
-      "i0": 437559,
+      "i0": 566175,
       "indices": 2256
     },
     {
@@ -3916,9 +4702,9 @@
       "side": "l",
       "joint": "hipL",
       "jointIndex": 11,
-      "v0": 59463,
+      "v0": 74100,
       "verts": 200,
-      "i0": 439815,
+      "i0": 568431,
       "indices": 1311
     },
     {
@@ -3935,9 +4721,9 @@
       "side": "r",
       "joint": "hipR",
       "jointIndex": 15,
-      "v0": 59663,
+      "v0": 74300,
       "verts": 204,
-      "i0": 441126,
+      "i0": 569742,
       "indices": 1275
     },
     {
@@ -3947,18 +4733,18 @@
       "uk": "лівий великий грудний",
       "latin": "musculus pectoralis major",
       "english": "left pectoralis major",
-      "fma": "FMA45875",
+      "fma": "FMA79980",
       "fjs": [
-        "FJ1446M",
         "FJ1464M",
-        "FJ1447M"
+        "FJ1447M",
+        "FJ1446M"
       ],
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 59867,
+      "v0": 74504,
       "verts": 1113,
-      "i0": 442401,
+      "i0": 571017,
       "indices": 8292
     },
     {
@@ -3968,18 +4754,18 @@
       "uk": "правий великий грудний",
       "latin": "musculus pectoralis major",
       "english": "right pectoralis major",
-      "fma": "FMA45874",
+      "fma": "FMA34690",
       "fjs": [
-        "FJ1446",
+        "FJ1447",
         "FJ1464",
-        "FJ1447"
+        "FJ1446"
       ],
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 60980,
+      "v0": 75617,
       "verts": 1167,
-      "i0": 450693,
+      "i0": 579309,
       "indices": 8763
     },
     {
@@ -3996,9 +4782,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 62147,
+      "v0": 76784,
       "verts": 303,
-      "i0": 459456,
+      "i0": 588072,
       "indices": 2331
     },
     {
@@ -4015,9 +4801,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 62450,
+      "v0": 77087,
       "verts": 311,
-      "i0": 461787,
+      "i0": 590403,
       "indices": 2370
     },
     {
@@ -4034,9 +4820,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 62761,
+      "v0": 77398,
       "verts": 167,
-      "i0": 464157,
+      "i0": 592773,
       "indices": 1071
     },
     {
@@ -4053,9 +4839,9 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 62928,
+      "v0": 77565,
       "verts": 165,
-      "i0": 465228,
+      "i0": 593844,
       "indices": 1056
     },
     {
@@ -4068,15 +4854,15 @@
       "fma": "FMA37746",
       "fjs": [
         "FJ1384M",
-        "FJ1386M",
-        "FJ1388M"
+        "FJ1388M",
+        "FJ1386M"
       ],
       "side": "l",
       "joint": "ballL",
       "jointIndex": 14,
-      "v0": 63093,
+      "v0": 77730,
       "verts": 172,
-      "i0": 466284,
+      "i0": 594900,
       "indices": 1101
     },
     {
@@ -4095,9 +4881,9 @@
       "side": "r",
       "joint": "ballR",
       "jointIndex": 18,
-      "v0": 63265,
+      "v0": 77902,
       "verts": 175,
-      "i0": 467385,
+      "i0": 596001,
       "indices": 1086
     },
     {
@@ -4114,9 +4900,9 @@
       "side": "l",
       "joint": "kneeL",
       "jointIndex": 12,
-      "v0": 63440,
+      "v0": 78077,
       "verts": 328,
-      "i0": 468471,
+      "i0": 597087,
       "indices": 2169
     },
     {
@@ -4133,9 +4919,9 @@
       "side": "r",
       "joint": "kneeR",
       "jointIndex": 16,
-      "v0": 63768,
+      "v0": 78405,
       "verts": 291,
-      "i0": 470640,
+      "i0": 599256,
       "indices": 1953
     },
     {
@@ -4152,9 +4938,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 64059,
+      "v0": 78696,
       "verts": 587,
-      "i0": 472593,
+      "i0": 601209,
       "indices": 5136
     },
     {
@@ -4171,9 +4957,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 64646,
+      "v0": 79283,
       "verts": 567,
-      "i0": 477729,
+      "i0": 606345,
       "indices": 5076
     },
     {
@@ -4190,9 +4976,9 @@
       "side": "l",
       "joint": "kneeL",
       "jointIndex": 12,
-      "v0": 65213,
+      "v0": 79850,
       "verts": 123,
-      "i0": 482805,
+      "i0": 611421,
       "indices": 762
     },
     {
@@ -4209,9 +4995,9 @@
       "side": "r",
       "joint": "kneeR",
       "jointIndex": 16,
-      "v0": 65336,
+      "v0": 79973,
       "verts": 117,
-      "i0": 483567,
+      "i0": 612183,
       "indices": 750
     },
     {
@@ -4228,9 +5014,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 65453,
+      "v0": 80090,
       "verts": 24,
-      "i0": 484317,
+      "i0": 612933,
       "indices": 129
     },
     {
@@ -4247,10 +5033,48 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 65477,
+      "v0": 80114,
       "verts": 25,
-      "i0": 484446,
+      "i0": 613062,
       "indices": 171
+    },
+    {
+      "id": "procerus_l",
+      "stem": "procerus",
+      "catalogId": "procerus",
+      "uk": "лівий гордіїв",
+      "latin": "musculus procerus",
+      "english": "left procerus",
+      "fma": "FMA55611",
+      "fjs": [
+        "FMA55611"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 80139,
+      "verts": 70,
+      "i0": 613233,
+      "indices": 480
+    },
+    {
+      "id": "procerus_r",
+      "stem": "procerus",
+      "catalogId": "procerus",
+      "uk": "правий гордіїв",
+      "latin": "musculus procerus",
+      "english": "right procerus",
+      "fma": "FMA55610",
+      "fjs": [
+        "FMA55610"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 80209,
+      "verts": 61,
+      "i0": 613713,
+      "indices": 459
     },
     {
       "id": "pronator_quadratus_l",
@@ -4266,9 +5090,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 65502,
+      "v0": 80270,
       "verts": 76,
-      "i0": 484617,
+      "i0": 614172,
       "indices": 552
     },
     {
@@ -4285,9 +5109,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 65578,
+      "v0": 80346,
       "verts": 70,
-      "i0": 485169,
+      "i0": 614724,
       "indices": 585
     },
     {
@@ -4305,9 +5129,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 65648,
+      "v0": 80416,
       "verts": 159,
-      "i0": 485754,
+      "i0": 615309,
       "indices": 1362
     },
     {
@@ -4325,9 +5149,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 65807,
+      "v0": 80575,
       "verts": 176,
-      "i0": 487116,
+      "i0": 616671,
       "indices": 1626
     },
     {
@@ -4344,9 +5168,9 @@
       "side": "l",
       "joint": "lumbar",
       "jointIndex": 1,
-      "v0": 65983,
+      "v0": 80751,
       "verts": 517,
-      "i0": 488742,
+      "i0": 618297,
       "indices": 3243
     },
     {
@@ -4363,9 +5187,9 @@
       "side": "r",
       "joint": "lumbar",
       "jointIndex": 1,
-      "v0": 66500,
+      "v0": 81268,
       "verts": 529,
-      "i0": 491985,
+      "i0": 621540,
       "indices": 3351
     },
     {
@@ -4383,9 +5207,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 67029,
+      "v0": 81797,
       "verts": 147,
-      "i0": 495336,
+      "i0": 624891,
       "indices": 1794
     },
     {
@@ -4402,9 +5226,9 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 67176,
+      "v0": 81944,
       "verts": 164,
-      "i0": 497130,
+      "i0": 626685,
       "indices": 1296
     },
     {
@@ -4422,9 +5246,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 67340,
+      "v0": 82108,
       "verts": 120,
-      "i0": 498426,
+      "i0": 627981,
       "indices": 1434
     },
     {
@@ -4441,9 +5265,9 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 67460,
+      "v0": 82228,
       "verts": 124,
-      "i0": 499860,
+      "i0": 629415,
       "indices": 876
     },
     {
@@ -4460,9 +5284,9 @@
       "side": "l",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 67584,
+      "v0": 82352,
       "verts": 110,
-      "i0": 500736,
+      "i0": 630291,
       "indices": 690
     },
     {
@@ -4479,10 +5303,86 @@
       "side": "r",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 67694,
+      "v0": 82462,
       "verts": 116,
-      "i0": 501426,
+      "i0": 630981,
       "indices": 723
+    },
+    {
+      "id": "quadratus_lumborum_l",
+      "stem": "quadratus_lumborum",
+      "catalogId": "quadratus_lumborum",
+      "uk": "лівий квадратний попереку",
+      "latin": "musculus quadratus lumborum",
+      "english": "left quadratus lumborum",
+      "fma": "FMA22349",
+      "fjs": [
+        "FMA22349"
+      ],
+      "side": "l",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 82578,
+      "verts": 394,
+      "i0": 631704,
+      "indices": 2613
+    },
+    {
+      "id": "quadratus_lumborum_r",
+      "stem": "quadratus_lumborum",
+      "catalogId": "quadratus_lumborum",
+      "uk": "правий квадратний попереку",
+      "latin": "musculus quadratus lumborum",
+      "english": "right quadratus lumborum",
+      "fma": "FMA22348",
+      "fjs": [
+        "FMA22348"
+      ],
+      "side": "r",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 82972,
+      "verts": 383,
+      "i0": 634317,
+      "indices": 2550
+    },
+    {
+      "id": "rectus_abdominis_l",
+      "stem": "rectus_abdominis",
+      "catalogId": "rectus_abdominis",
+      "uk": "лівий прямий живота",
+      "latin": "musculus rectus abdominis",
+      "english": "left rectus abdominis",
+      "fma": "FMA13378",
+      "fjs": [
+        "FMA13378"
+      ],
+      "side": "l",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 83355,
+      "verts": 1250,
+      "i0": 636867,
+      "indices": 8613
+    },
+    {
+      "id": "rectus_abdominis_r",
+      "stem": "rectus_abdominis",
+      "catalogId": "rectus_abdominis",
+      "uk": "правий прямий живота",
+      "latin": "musculus rectus abdominis",
+      "english": "right rectus abdominis",
+      "fma": "FMA13377",
+      "fjs": [
+        "FMA13377"
+      ],
+      "side": "r",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 84605,
+      "verts": 1284,
+      "i0": 645480,
+      "indices": 9273
     },
     {
       "id": "rectus_capitis_anterior_l",
@@ -4498,9 +5398,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 67810,
+      "v0": 85889,
       "verts": 16,
-      "i0": 502149,
+      "i0": 654753,
       "indices": 75
     },
     {
@@ -4517,9 +5417,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 67826,
+      "v0": 85905,
       "verts": 17,
-      "i0": 502224,
+      "i0": 654828,
       "indices": 72
     },
     {
@@ -4536,9 +5436,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 67843,
+      "v0": 85922,
       "verts": 20,
-      "i0": 502296,
+      "i0": 654900,
       "indices": 111
     },
     {
@@ -4555,9 +5455,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 67863,
+      "v0": 85942,
       "verts": 20,
-      "i0": 502407,
+      "i0": 655011,
       "indices": 117
     },
     {
@@ -4574,9 +5474,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 67883,
+      "v0": 85962,
       "verts": 53,
-      "i0": 502524,
+      "i0": 655128,
       "indices": 381
     },
     {
@@ -4593,9 +5493,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 67936,
+      "v0": 86015,
       "verts": 53,
-      "i0": 502905,
+      "i0": 655509,
       "indices": 345
     },
     {
@@ -4612,9 +5512,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 67989,
+      "v0": 86068,
       "verts": 28,
-      "i0": 503250,
+      "i0": 655854,
       "indices": 189
     },
     {
@@ -4631,9 +5531,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 68017,
+      "v0": 86096,
       "verts": 28,
-      "i0": 503439,
+      "i0": 656043,
       "indices": 201
     },
     {
@@ -4650,9 +5550,9 @@
       "side": "l",
       "joint": "hipL",
       "jointIndex": 11,
-      "v0": 68045,
+      "v0": 86124,
       "verts": 794,
-      "i0": 503640,
+      "i0": 656244,
       "indices": 5334
     },
     {
@@ -4669,9 +5569,9 @@
       "side": "r",
       "joint": "hipR",
       "jointIndex": 15,
-      "v0": 68839,
+      "v0": 86918,
       "verts": 803,
-      "i0": 508974,
+      "i0": 661578,
       "indices": 5286
     },
     {
@@ -4688,9 +5588,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 69642,
+      "v0": 87721,
       "verts": 265,
-      "i0": 514260,
+      "i0": 666864,
       "indices": 2022
     },
     {
@@ -4707,9 +5607,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 69907,
+      "v0": 87986,
       "verts": 264,
-      "i0": 516282,
+      "i0": 668886,
       "indices": 2010
     },
     {
@@ -4726,9 +5626,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 70171,
+      "v0": 88250,
       "verts": 87,
-      "i0": 518292,
+      "i0": 670896,
       "indices": 624
     },
     {
@@ -4745,10 +5645,48 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 70258,
+      "v0": 88337,
       "verts": 91,
-      "i0": 518916,
+      "i0": 671520,
       "indices": 660
+    },
+    {
+      "id": "risorius_l",
+      "stem": "risorius",
+      "catalogId": "risorius",
+      "uk": "лівий сміховий",
+      "latin": "musculus risorius",
+      "english": "left risorius",
+      "fma": "FMA46840",
+      "fjs": [
+        "FMA46840"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 88428,
+      "verts": 71,
+      "i0": 672180,
+      "indices": 507
+    },
+    {
+      "id": "risorius_r",
+      "stem": "risorius",
+      "catalogId": "risorius",
+      "uk": "правий сміховий",
+      "latin": "musculus risorius",
+      "english": "right risorius",
+      "fma": "FMA46839",
+      "fjs": [
+        "FMA46839"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 88499,
+      "verts": 71,
+      "i0": 672687,
+      "indices": 468
     },
     {
       "id": "salpingopharyngeus_l",
@@ -4764,9 +5702,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 70349,
+      "v0": 88570,
       "verts": 14,
-      "i0": 519576,
+      "i0": 673155,
       "indices": 18
     },
     {
@@ -4783,9 +5721,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 70363,
+      "v0": 88584,
       "verts": 16,
-      "i0": 519594,
+      "i0": 673173,
       "indices": 30
     },
     {
@@ -4802,9 +5740,9 @@
       "side": "l",
       "joint": "hipL",
       "jointIndex": 11,
-      "v0": 70379,
+      "v0": 88600,
       "verts": 431,
-      "i0": 519624,
+      "i0": 673203,
       "indices": 2874
     },
     {
@@ -4821,9 +5759,9 @@
       "side": "r",
       "joint": "hipR",
       "jointIndex": 15,
-      "v0": 70810,
+      "v0": 89031,
       "verts": 436,
-      "i0": 522498,
+      "i0": 676077,
       "indices": 2907
     },
     {
@@ -4840,9 +5778,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 71246,
+      "v0": 89467,
       "verts": 75,
-      "i0": 525405,
+      "i0": 678984,
       "indices": 585
     },
     {
@@ -4859,9 +5797,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 71321,
+      "v0": 89542,
       "verts": 67,
-      "i0": 525990,
+      "i0": 679569,
       "indices": 480
     },
     {
@@ -4878,9 +5816,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 71388,
+      "v0": 89609,
       "verts": 101,
-      "i0": 526470,
+      "i0": 680049,
       "indices": 789
     },
     {
@@ -4897,9 +5835,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 71489,
+      "v0": 89710,
       "verts": 88,
-      "i0": 527259,
+      "i0": 680838,
       "indices": 642
     },
     {
@@ -4916,9 +5854,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 71577,
+      "v0": 89798,
       "verts": 60,
-      "i0": 527901,
+      "i0": 681480,
       "indices": 450
     },
     {
@@ -4935,9 +5873,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 71637,
+      "v0": 89858,
       "verts": 67,
-      "i0": 528351,
+      "i0": 681930,
       "indices": 567
     },
     {
@@ -4954,9 +5892,9 @@
       "side": "l",
       "joint": "hipL",
       "jointIndex": 11,
-      "v0": 71704,
+      "v0": 89925,
       "verts": 720,
-      "i0": 528918,
+      "i0": 682497,
       "indices": 4917
     },
     {
@@ -4973,9 +5911,9 @@
       "side": "r",
       "joint": "hipR",
       "jointIndex": 15,
-      "v0": 72424,
+      "v0": 90645,
       "verts": 724,
-      "i0": 533835,
+      "i0": 687414,
       "indices": 5055
     },
     {
@@ -4992,9 +5930,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 73148,
+      "v0": 91369,
       "verts": 90,
-      "i0": 538890,
+      "i0": 692469,
       "indices": 567
     },
     {
@@ -5011,9 +5949,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 73238,
+      "v0": 91459,
       "verts": 92,
-      "i0": 539457,
+      "i0": 693036,
       "indices": 594
     },
     {
@@ -5030,9 +5968,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 73330,
+      "v0": 91551,
       "verts": 124,
-      "i0": 540051,
+      "i0": 693630,
       "indices": 993
     },
     {
@@ -5049,9 +5987,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 73454,
+      "v0": 91675,
       "verts": 127,
-      "i0": 541044,
+      "i0": 694623,
       "indices": 1056
     },
     {
@@ -5068,9 +6006,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 73581,
+      "v0": 91802,
       "verts": 226,
-      "i0": 542100,
+      "i0": 695679,
       "indices": 1887
     },
     {
@@ -5087,9 +6025,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 73807,
+      "v0": 92028,
       "verts": 226,
-      "i0": 543987,
+      "i0": 697566,
       "indices": 1887
     },
     {
@@ -5106,9 +6044,9 @@
       "side": "l",
       "joint": "hipL",
       "jointIndex": 11,
-      "v0": 74033,
+      "v0": 92254,
       "verts": 411,
-      "i0": 545874,
+      "i0": 699453,
       "indices": 2832
     },
     {
@@ -5125,9 +6063,9 @@
       "side": "r",
       "joint": "hipR",
       "jointIndex": 15,
-      "v0": 74444,
+      "v0": 92665,
       "verts": 409,
-      "i0": 548706,
+      "i0": 702285,
       "indices": 2886
     },
     {
@@ -5144,9 +6082,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 74853,
+      "v0": 93074,
       "verts": 1455,
-      "i0": 551592,
+      "i0": 705171,
       "indices": 12894
     },
     {
@@ -5163,9 +6101,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 76308,
+      "v0": 94529,
       "verts": 1369,
-      "i0": 564486,
+      "i0": 718065,
       "indices": 12189
     },
     {
@@ -5182,9 +6120,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 77677,
+      "v0": 95898,
       "verts": 459,
-      "i0": 576675,
+      "i0": 730254,
       "indices": 3681
     },
     {
@@ -5201,9 +6139,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 78136,
+      "v0": 96357,
       "verts": 461,
-      "i0": 580356,
+      "i0": 733935,
       "indices": 3663
     },
     {
@@ -5220,9 +6158,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 78597,
+      "v0": 96818,
       "verts": 363,
-      "i0": 584019,
+      "i0": 737598,
       "indices": 2847
     },
     {
@@ -5239,9 +6177,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 78960,
+      "v0": 97181,
       "verts": 370,
-      "i0": 586866,
+      "i0": 740445,
       "indices": 3069
     },
     {
@@ -5258,9 +6196,9 @@
       "side": "l",
       "joint": "kneeL",
       "jointIndex": 12,
-      "v0": 79330,
+      "v0": 97551,
       "verts": 745,
-      "i0": 589935,
+      "i0": 743514,
       "indices": 5346
     },
     {
@@ -5277,9 +6215,9 @@
       "side": "r",
       "joint": "kneeR",
       "jointIndex": 16,
-      "v0": 80075,
+      "v0": 98296,
       "verts": 691,
-      "i0": 595281,
+      "i0": 748860,
       "indices": 5097
     },
     {
@@ -5296,9 +6234,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 80766,
+      "v0": 98987,
       "verts": 33,
-      "i0": 600378,
+      "i0": 753957,
       "indices": 180
     },
     {
@@ -5315,9 +6253,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 80799,
+      "v0": 99020,
       "verts": 33,
-      "i0": 600558,
+      "i0": 754137,
       "indices": 186
     },
     {
@@ -5334,9 +6272,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 80832,
+      "v0": 99053,
       "verts": 169,
-      "i0": 600744,
+      "i0": 754323,
       "indices": 1209
     },
     {
@@ -5353,9 +6291,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 81001,
+      "v0": 99222,
       "verts": 169,
-      "i0": 601953,
+      "i0": 755532,
       "indices": 1221
     },
     {
@@ -5372,9 +6310,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 81170,
+      "v0": 99391,
       "verts": 283,
-      "i0": 603174,
+      "i0": 756753,
       "indices": 2310
     },
     {
@@ -5391,9 +6329,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 81453,
+      "v0": 99674,
       "verts": 284,
-      "i0": 605484,
+      "i0": 759063,
       "indices": 2448
     },
     {
@@ -5410,9 +6348,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 81737,
+      "v0": 99958,
       "verts": 222,
-      "i0": 607932,
+      "i0": 761511,
       "indices": 1668
     },
     {
@@ -5429,9 +6367,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 81959,
+      "v0": 100180,
       "verts": 225,
-      "i0": 609600,
+      "i0": 763179,
       "indices": 1767
     },
     {
@@ -5448,9 +6386,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 82184,
+      "v0": 100405,
       "verts": 380,
-      "i0": 611367,
+      "i0": 764946,
       "indices": 3045
     },
     {
@@ -5467,9 +6405,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 82564,
+      "v0": 100785,
       "verts": 378,
-      "i0": 614412,
+      "i0": 767991,
       "indices": 3015
     },
     {
@@ -5486,9 +6424,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 82942,
+      "v0": 101163,
       "verts": 105,
-      "i0": 617427,
+      "i0": 771006,
       "indices": 816
     },
     {
@@ -5505,9 +6443,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 83047,
+      "v0": 101268,
       "verts": 122,
-      "i0": 618243,
+      "i0": 771822,
       "indices": 1083
     },
     {
@@ -5524,9 +6462,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 83169,
+      "v0": 101390,
       "verts": 104,
-      "i0": 619326,
+      "i0": 772905,
       "indices": 837
     },
     {
@@ -5543,9 +6481,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 83273,
+      "v0": 101494,
       "verts": 98,
-      "i0": 620163,
+      "i0": 773742,
       "indices": 891
     },
     {
@@ -5562,9 +6500,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 83371,
+      "v0": 101592,
       "verts": 8,
-      "i0": 621054,
+      "i0": 774633,
       "indices": 24
     },
     {
@@ -5581,9 +6519,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 83379,
+      "v0": 101600,
       "verts": 12,
-      "i0": 621078,
+      "i0": 774657,
       "indices": 45
     },
     {
@@ -5600,9 +6538,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 83391,
+      "v0": 101612,
       "verts": 26,
-      "i0": 621123,
+      "i0": 774702,
       "indices": 123
     },
     {
@@ -5619,9 +6557,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 83417,
+      "v0": 101638,
       "verts": 30,
-      "i0": 621246,
+      "i0": 774825,
       "indices": 174
     },
     {
@@ -5638,9 +6576,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 83447,
+      "v0": 101668,
       "verts": 30,
-      "i0": 621420,
+      "i0": 774999,
       "indices": 174
     },
     {
@@ -5657,9 +6595,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 83477,
+      "v0": 101698,
       "verts": 43,
-      "i0": 621594,
+      "i0": 775173,
       "indices": 237
     },
     {
@@ -5676,9 +6614,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 83520,
+      "v0": 101741,
       "verts": 82,
-      "i0": 621831,
+      "i0": 775410,
       "indices": 570
     },
     {
@@ -5695,9 +6633,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 83602,
+      "v0": 101823,
       "verts": 77,
-      "i0": 622401,
+      "i0": 775980,
       "indices": 558
     },
     {
@@ -5714,9 +6652,9 @@
       "side": "l",
       "joint": "shoulderL",
       "jointIndex": 5,
-      "v0": 83679,
+      "v0": 101900,
       "verts": 217,
-      "i0": 622959,
+      "i0": 776538,
       "indices": 1404
     },
     {
@@ -5733,9 +6671,9 @@
       "side": "r",
       "joint": "shoulderR",
       "jointIndex": 8,
-      "v0": 83896,
+      "v0": 102117,
       "verts": 222,
-      "i0": 624363,
+      "i0": 777942,
       "indices": 1428
     },
     {
@@ -5752,9 +6690,9 @@
       "side": "l",
       "joint": "wristL",
       "jointIndex": 7,
-      "v0": 84118,
+      "v0": 102339,
       "verts": 78,
-      "i0": 625791,
+      "i0": 779370,
       "indices": 492
     },
     {
@@ -5771,9 +6709,9 @@
       "side": "r",
       "joint": "wristR",
       "jointIndex": 10,
-      "v0": 84196,
+      "v0": 102417,
       "verts": 73,
-      "i0": 626283,
+      "i0": 779862,
       "indices": 468
     },
     {
@@ -5790,9 +6728,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 84269,
+      "v0": 102490,
       "verts": 65,
-      "i0": 626751,
+      "i0": 780330,
       "indices": 450
     },
     {
@@ -5809,9 +6747,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 84334,
+      "v0": 102555,
       "verts": 57,
-      "i0": 627201,
+      "i0": 780780,
       "indices": 366
     },
     {
@@ -5828,9 +6766,9 @@
       "side": "l",
       "joint": "elbowL",
       "jointIndex": 6,
-      "v0": 84391,
+      "v0": 102612,
       "verts": 198,
-      "i0": 627567,
+      "i0": 781146,
       "indices": 1482
     },
     {
@@ -5847,9 +6785,9 @@
       "side": "r",
       "joint": "elbowR",
       "jointIndex": 9,
-      "v0": 84589,
+      "v0": 102810,
       "verts": 150,
-      "i0": 629049,
+      "i0": 782628,
       "indices": 1164
     },
     {
@@ -5866,9 +6804,9 @@
       "side": "l",
       "joint": "shoulderL",
       "jointIndex": 5,
-      "v0": 84739,
+      "v0": 102960,
       "verts": 113,
-      "i0": 630213,
+      "i0": 783792,
       "indices": 747
     },
     {
@@ -5885,10 +6823,48 @@
       "side": "r",
       "joint": "shoulderR",
       "jointIndex": 8,
-      "v0": 84852,
+      "v0": 103073,
       "verts": 114,
-      "i0": 630960,
+      "i0": 784539,
       "indices": 720
+    },
+    {
+      "id": "temporalis_l",
+      "stem": "temporalis",
+      "catalogId": "temporalis",
+      "uk": "лівий скроневий",
+      "latin": "musculus temporalis",
+      "english": "left temporalis",
+      "fma": "FMA49008",
+      "fjs": [
+        "FMA49008"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 103187,
+      "verts": 1186,
+      "i0": 785259,
+      "indices": 9195
+    },
+    {
+      "id": "temporalis_r",
+      "stem": "temporalis",
+      "catalogId": "temporalis",
+      "uk": "правий скроневий",
+      "latin": "musculus temporalis",
+      "english": "right temporalis",
+      "fma": "FMA49007",
+      "fjs": [
+        "FMA49007"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 104373,
+      "verts": 1179,
+      "i0": 794454,
+      "indices": 9024
     },
     {
       "id": "tensor_fasciae_latae_l",
@@ -5904,9 +6880,9 @@
       "side": "l",
       "joint": "hipL",
       "jointIndex": 11,
-      "v0": 84966,
+      "v0": 105552,
       "verts": 155,
-      "i0": 631680,
+      "i0": 803478,
       "indices": 1056
     },
     {
@@ -5923,9 +6899,9 @@
       "side": "r",
       "joint": "hipR",
       "jointIndex": 15,
-      "v0": 85121,
+      "v0": 105707,
       "verts": 154,
-      "i0": 632736,
+      "i0": 804534,
       "indices": 999
     },
     {
@@ -5942,9 +6918,9 @@
       "side": "l",
       "joint": "head",
       "jointIndex": 4,
-      "v0": 85275,
+      "v0": 105861,
       "verts": 29,
-      "i0": 633735,
+      "i0": 805533,
       "indices": 141
     },
     {
@@ -5961,9 +6937,9 @@
       "side": "r",
       "joint": "head",
       "jointIndex": 4,
-      "v0": 85304,
+      "v0": 105890,
       "verts": 33,
-      "i0": 633876,
+      "i0": 805674,
       "indices": 192
     },
     {
@@ -5980,9 +6956,9 @@
       "side": "l",
       "joint": "shoulderL",
       "jointIndex": 5,
-      "v0": 85337,
+      "v0": 105923,
       "verts": 160,
-      "i0": 634068,
+      "i0": 805866,
       "indices": 1002
     },
     {
@@ -5999,9 +6975,9 @@
       "side": "r",
       "joint": "shoulderR",
       "jointIndex": 8,
-      "v0": 85497,
+      "v0": 106083,
       "verts": 158,
-      "i0": 635070,
+      "i0": 806868,
       "indices": 1005
     },
     {
@@ -6018,9 +6994,9 @@
       "side": "l",
       "joint": "shoulderL",
       "jointIndex": 5,
-      "v0": 85655,
+      "v0": 106241,
       "verts": 99,
-      "i0": 636075,
+      "i0": 807873,
       "indices": 609
     },
     {
@@ -6037,9 +7013,9 @@
       "side": "r",
       "joint": "shoulderR",
       "jointIndex": 8,
-      "v0": 85754,
+      "v0": 106340,
       "verts": 119,
-      "i0": 636684,
+      "i0": 808482,
       "indices": 732
     },
     {
@@ -6056,9 +7032,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 85873,
+      "v0": 106459,
       "verts": 258,
-      "i0": 637416,
+      "i0": 809214,
       "indices": 1725
     },
     {
@@ -6075,9 +7051,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 86131,
+      "v0": 106717,
       "verts": 251,
-      "i0": 639141,
+      "i0": 810939,
       "indices": 1683
     },
     {
@@ -6095,9 +7071,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 86382,
+      "v0": 106968,
       "verts": 66,
-      "i0": 640824,
+      "i0": 812622,
       "indices": 459
     },
     {
@@ -6115,9 +7091,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 86448,
+      "v0": 107034,
       "verts": 68,
-      "i0": 641283,
+      "i0": 813081,
       "indices": 468
     },
     {
@@ -6134,9 +7110,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 86516,
+      "v0": 107102,
       "verts": 30,
-      "i0": 641751,
+      "i0": 813549,
       "indices": 165
     },
     {
@@ -6153,9 +7129,9 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 86546,
+      "v0": 107132,
       "verts": 29,
-      "i0": 641916,
+      "i0": 813714,
       "indices": 162
     },
     {
@@ -6172,9 +7148,9 @@
       "side": "l",
       "joint": "kneeL",
       "jointIndex": 12,
-      "v0": 86575,
+      "v0": 107161,
       "verts": 334,
-      "i0": 642078,
+      "i0": 813876,
       "indices": 2145
     },
     {
@@ -6191,9 +7167,9 @@
       "side": "r",
       "joint": "kneeR",
       "jointIndex": 16,
-      "v0": 86909,
+      "v0": 107495,
       "verts": 345,
-      "i0": 644223,
+      "i0": 816021,
       "indices": 2202
     },
     {
@@ -6210,9 +7186,9 @@
       "side": "l",
       "joint": "kneeL",
       "jointIndex": 12,
-      "v0": 87254,
+      "v0": 107840,
       "verts": 371,
-      "i0": 646425,
+      "i0": 818223,
       "indices": 2475
     },
     {
@@ -6229,9 +7205,9 @@
       "side": "r",
       "joint": "kneeR",
       "jointIndex": 16,
-      "v0": 87625,
+      "v0": 108211,
       "verts": 355,
-      "i0": 648900,
+      "i0": 820698,
       "indices": 2409
     },
     {
@@ -6248,10 +7224,48 @@
       "side": null,
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 87980,
+      "v0": 108566,
       "verts": 28,
-      "i0": 651309,
+      "i0": 823107,
       "indices": 159
+    },
+    {
+      "id": "transversus_abdominis_l",
+      "stem": "transversus_abdominis",
+      "catalogId": "transversus_abdominis",
+      "uk": "лівий поперечний живота",
+      "latin": "musculus transversus abdominis",
+      "english": "left transversus abdominis",
+      "fma": "FMA22345",
+      "fjs": [
+        "FMA22345"
+      ],
+      "side": "l",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 108594,
+      "verts": 2669,
+      "i0": 823266,
+      "indices": 22035
+    },
+    {
+      "id": "transversus_abdominis_r",
+      "stem": "transversus_abdominis",
+      "catalogId": "transversus_abdominis",
+      "uk": "правий поперечний живота",
+      "latin": "musculus transversus abdominis",
+      "english": "right transversus abdominis",
+      "fma": "FMA22344",
+      "fjs": [
+        "FMA22344"
+      ],
+      "side": "r",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 111263,
+      "verts": 2717,
+      "i0": 845301,
+      "indices": 22464
     },
     {
       "id": "transversus_thoracis_l",
@@ -6267,9 +7281,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 88008,
+      "v0": 113980,
       "verts": 213,
-      "i0": 651468,
+      "i0": 867765,
       "indices": 1437
     },
     {
@@ -6286,9 +7300,9 @@
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 88221,
+      "v0": 114193,
       "verts": 210,
-      "i0": 652905,
+      "i0": 869202,
       "indices": 1479
     },
     {
@@ -6307,9 +7321,9 @@
       "side": "l",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 88431,
+      "v0": 114403,
       "verts": 1223,
-      "i0": 654384,
+      "i0": 870681,
       "indices": 9936
     },
     {
@@ -6322,15 +7336,15 @@
       "fma": "FMA33584",
       "fjs": [
         "FJ1554",
-        "FJ1521",
-        "FJ1520"
+        "FJ1520",
+        "FJ1521"
       ],
       "side": "r",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 89654,
+      "v0": 115626,
       "verts": 1227,
-      "i0": 664320,
+      "i0": 880617,
       "indices": 9888
     },
     {
@@ -6340,18 +7354,18 @@
       "uk": "лівий триголовий плеча",
       "latin": "musculus triceps brachii",
       "english": "left triceps brachii",
-      "fma": "FMA37698",
+      "fma": "FMA37700",
       "fjs": [
+        "FJ1479M",
         "FJ1477M",
-        "FJ1480M",
-        "FJ1479M"
+        "FJ1480M"
       ],
       "side": "l",
       "joint": "shoulderL",
       "jointIndex": 5,
-      "v0": 90881,
+      "v0": 116853,
       "verts": 736,
-      "i0": 674208,
+      "i0": 890505,
       "indices": 5685
     },
     {
@@ -6364,15 +7378,15 @@
       "fma": "FMA37695",
       "fjs": [
         "FJ1480",
-        "FJ1477",
-        "FJ1479"
+        "FJ1479",
+        "FJ1477"
       ],
       "side": "r",
       "joint": "shoulderR",
       "jointIndex": 8,
-      "v0": 91617,
+      "v0": 117589,
       "verts": 725,
-      "i0": 679893,
+      "i0": 896190,
       "indices": 5712
     },
     {
@@ -6389,9 +7403,9 @@
       "side": null,
       "joint": "head",
       "jointIndex": 4,
-      "v0": 92342,
+      "v0": 118314,
       "verts": 6,
-      "i0": 685605,
+      "i0": 901902,
       "indices": 24
     },
     {
@@ -6408,9 +7422,9 @@
       "side": "l",
       "joint": "hipL",
       "jointIndex": 11,
-      "v0": 92348,
+      "v0": 118320,
       "verts": 580,
-      "i0": 685629,
+      "i0": 901926,
       "indices": 3789
     },
     {
@@ -6427,9 +7441,9 @@
       "side": "r",
       "joint": "hipR",
       "jointIndex": 15,
-      "v0": 92928,
+      "v0": 118900,
       "verts": 625,
-      "i0": 689418,
+      "i0": 905715,
       "indices": 4101
     },
     {
@@ -6446,9 +7460,9 @@
       "side": "l",
       "joint": "hipL",
       "jointIndex": 11,
-      "v0": 93553,
+      "v0": 119525,
       "verts": 938,
-      "i0": 693519,
+      "i0": 909816,
       "indices": 6369
     },
     {
@@ -6465,9 +7479,9 @@
       "side": "r",
       "joint": "hipR",
       "jointIndex": 15,
-      "v0": 94491,
+      "v0": 120463,
       "verts": 951,
-      "i0": 699888,
+      "i0": 916185,
       "indices": 6336
     },
     {
@@ -6484,9 +7498,9 @@
       "side": "l",
       "joint": "hipL",
       "jointIndex": 11,
-      "v0": 95442,
+      "v0": 121414,
       "verts": 594,
-      "i0": 706224,
+      "i0": 922521,
       "indices": 3783
     },
     {
@@ -6503,9 +7517,9 @@
       "side": "r",
       "joint": "hipR",
       "jointIndex": 15,
-      "v0": 96036,
+      "v0": 122008,
       "verts": 678,
-      "i0": 710007,
+      "i0": 926304,
       "indices": 4458
     },
     {
@@ -6522,9 +7536,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 96714,
+      "v0": 122686,
       "verts": 79,
-      "i0": 714465,
+      "i0": 930762,
       "indices": 561
     },
     {
@@ -6541,9 +7555,9 @@
       "side": "l",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 96793,
+      "v0": 122765,
       "verts": 10,
-      "i0": 715026,
+      "i0": 931323,
       "indices": 36
     },
     {
@@ -6560,10 +7574,86 @@
       "side": "r",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 96803,
+      "v0": 122775,
       "verts": 14,
-      "i0": 715062,
+      "i0": 931359,
       "indices": 66
+    },
+    {
+      "id": "zygomaticus_major_l",
+      "stem": "zygomaticus_major",
+      "catalogId": "zygomaticus_major",
+      "uk": "лівий великий виличний",
+      "latin": "musculus zygomaticus major",
+      "english": "left zygomaticus major",
+      "fma": "FMA46813",
+      "fjs": [
+        "FMA46813"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 122789,
+      "verts": 113,
+      "i0": 931425,
+      "indices": 879
+    },
+    {
+      "id": "zygomaticus_major_r",
+      "stem": "zygomaticus_major",
+      "catalogId": "zygomaticus_major",
+      "uk": "правий великий виличний",
+      "latin": "musculus zygomaticus major",
+      "english": "right zygomaticus major",
+      "fma": "FMA46812",
+      "fjs": [
+        "FMA46812"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 122902,
+      "verts": 106,
+      "i0": 932304,
+      "indices": 771
+    },
+    {
+      "id": "zygomaticus_minor_l",
+      "stem": "zygomaticus_minor",
+      "catalogId": "zygomaticus_minor",
+      "uk": "лівий малий виличний",
+      "latin": "musculus zygomaticus minor",
+      "english": "left zygomaticus minor",
+      "fma": "FMA46815",
+      "fjs": [
+        "FMA46815"
+      ],
+      "side": "l",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 123008,
+      "verts": 58,
+      "i0": 933075,
+      "indices": 453
+    },
+    {
+      "id": "zygomaticus_minor_r",
+      "stem": "zygomaticus_minor",
+      "catalogId": "zygomaticus_minor",
+      "uk": "правий малий виличний",
+      "latin": "musculus zygomaticus minor",
+      "english": "right zygomaticus minor",
+      "fma": "FMA46814",
+      "fjs": [
+        "FMA46814"
+      ],
+      "side": "r",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 123066,
+      "verts": 67,
+      "i0": 933528,
+      "indices": 486
     }
   ],
   "joints": [
@@ -6604,14 +7694,14 @@
       "source": "Vidt 2012, MRI, women n=8, mean age 74.4 y, stature 161.9 cm"
     },
     "biceps_brachii_l": {
-      "source_ml": 282.5200377127524,
+      "source_ml": 282.5200377127527,
       "target_ml": 97.9,
       "scale": 1.0,
       "applied": false,
       "reason": "open-mesh or implausible volume; left at the fitted size"
     },
     "biceps_brachii_r": {
-      "source_ml": 309.86117282754003,
+      "source_ml": 309.8611728275399,
       "target_ml": 97.9,
       "scale": 1.0,
       "applied": false,
@@ -6633,14 +7723,14 @@
       "source": "Vidt 2012, MRI, women n=8, mean age 74.4 y, stature 161.9 cm"
     },
     "brachioradialis_l": {
-      "source_ml": 281.3788786482921,
+      "source_ml": 281.37887864828986,
       "target_ml": 26.1,
       "scale": 1.0,
       "applied": false,
       "reason": "open-mesh or implausible volume; left at the fitted size"
     },
     "brachioradialis_r": {
-      "source_ml": 201.68371370200302,
+      "source_ml": 201.68371370200313,
       "target_ml": 26.1,
       "scale": 1.0,
       "applied": false,
@@ -6665,15 +7755,15 @@
       "source_ml": 288.4640800811225,
       "target_ml": 243.2,
       "scale": 0.9446928090658043,
-      "result_ml": 243.19999999998763,
+      "result_ml": 243.19999999997543,
       "applied": true,
       "source": "Vidt 2012, MRI, women n=8, mean age 74.4 y, stature 161.9 cm"
     },
     "deltoid_r": {
-      "source_ml": 320.69810003254037,
+      "source_ml": 320.6981000325434,
       "target_ml": 243.2,
-      "scale": 0.9119178734080476,
-      "result_ml": 243.19999999999146,
+      "scale": 0.9119178734080448,
+      "result_ml": 243.2000000000098,
       "applied": true,
       "source": "Vidt 2012, MRI, women n=8, mean age 74.4 y, stature 161.9 cm"
     },
@@ -6685,21 +7775,21 @@
       "reason": "open-mesh or implausible volume; left at the fitted size"
     },
     "infraspinatus_r": {
-      "source_ml": 27.33376493323733,
+      "source_ml": 27.33376493323854,
       "target_ml": 80.7,
       "scale": 1.0,
       "applied": false,
       "reason": "open-mesh or implausible volume; left at the fitted size"
     },
     "pectoralis_major_l": {
-      "source_ml": 755.7837899171152,
+      "source_ml": 755.7837899171155,
       "target_ml": 129.5,
       "scale": 1.0,
       "applied": false,
       "reason": "open-mesh or implausible volume; left at the fitted size"
     },
     "pectoralis_major_r": {
-      "source_ml": 755.5385342716338,
+      "source_ml": 755.5385342716328,
       "target_ml": 129.5,
       "scale": 1.0,
       "applied": false,
@@ -6736,10 +7826,10 @@
       "source": "Vidt 2012, MRI, women n=8, mean age 74.4 y, stature 161.9 cm"
     },
     "subscapularis_l": {
-      "source_ml": 73.56570767145631,
+      "source_ml": 73.56570767145573,
       "target_ml": 77.8,
-      "scale": 1.018829223011102,
-      "result_ml": 77.80000000000247,
+      "scale": 1.0188292230111045,
+      "result_ml": 77.80000000000688,
       "applied": true,
       "source": "Vidt 2012, MRI, women n=8, mean age 74.4 y, stature 161.9 cm"
     },
@@ -6747,7 +7837,7 @@
       "source_ml": 64.44335453929538,
       "target_ml": 77.8,
       "scale": 1.0647978182796005,
-      "result_ml": 77.80000000000395,
+      "result_ml": 77.80000000000207,
       "applied": true,
       "source": "Vidt 2012, MRI, women n=8, mean age 74.4 y, stature 161.9 cm"
     },
@@ -6775,10 +7865,10 @@
       "reason": "open-mesh or implausible volume; left at the fitted size"
     },
     "supraspinatus_r": {
-      "source_ml": 44.58447468192283,
+      "source_ml": 44.58447468192323,
       "target_ml": 29.5,
-      "scale": 0.8713904326962068,
-      "result_ml": 29.499999999999122,
+      "scale": 0.8713904326962042,
+      "result_ml": 29.499999999995826,
       "applied": true,
       "source": "Vidt 2012, MRI, women n=8, mean age 74.4 y, stature 161.9 cm"
     },
@@ -6790,10 +7880,10 @@
       "reason": "open-mesh or implausible volume; left at the fitted size"
     },
     "teres_major_r": {
-      "source_ml": 32.74396671789137,
+      "source_ml": 32.74396671789151,
       "target_ml": 26.8,
-      "scale": 0.9354081897222967,
-      "result_ml": 26.800000000004122,
+      "scale": 0.9354081897222953,
+      "result_ml": 26.799999999986195,
       "applied": true,
       "source": "Vidt 2012, MRI, women n=8, mean age 74.4 y, stature 161.9 cm"
     },
@@ -6806,21 +7896,21 @@
       "source": "Vidt 2012, MRI, women n=8, mean age 74.4 y, stature 161.9 cm"
     },
     "teres_minor_r": {
-      "source_ml": 4.474861700874743,
+      "source_ml": 4.47486170087402,
       "target_ml": 18.1,
       "scale": 1.0,
       "applied": false,
       "reason": "open-mesh or implausible volume; left at the fitted size"
     },
     "triceps_brachii_l": {
-      "source_ml": 13.3641066666613,
+      "source_ml": 13.364106666661144,
       "target_ml": 222.4,
       "scale": 1.0,
       "applied": false,
       "reason": "open-mesh or implausible volume; left at the fitted size"
     },
     "triceps_brachii_r": {
-      "source_ml": 9.63508208870791,
+      "source_ml": 9.635082088706753,
       "target_ml": 222.4,
       "scale": 1.0,
       "applied": false,
@@ -6913,14 +8003,14 @@
       "source": "Charles 2019, MRI+DTI, women n=5, 23–35 y, right limb"
     },
     "extensor_hallucis_longus_l": {
-      "source_mm": 353.39517068484923,
+      "source_mm": 353.3951706848493,
       "target_mm": 230.0,
       "scale": 0.75,
       "applied": true,
       "source": "Charles 2019, MRI+DTI, women n=5, 23–35 y, right limb"
     },
     "extensor_hallucis_longus_r": {
-      "source_mm": 353.5900148147719,
+      "source_mm": 353.59001481477196,
       "target_mm": 230.0,
       "scale": 0.75,
       "applied": true,
@@ -6983,7 +8073,7 @@
       "source": "Charles 2019, MRI+DTI, women n=5, 23–35 y, right limb"
     },
     "rectus_femoris_l": {
-      "source_mm": 489.68758272242354,
+      "source_mm": 489.6875827224237,
       "target_mm": 298.0,
       "scale": 0.75,
       "applied": true,
@@ -7053,14 +8143,14 @@
       "source": "Charles 2019, MRI+DTI, women n=5, 23–35 y, right limb"
     },
     "tibialis_anterior_l": {
-      "source_mm": 425.88595155589127,
+      "source_mm": 425.8859515558911,
       "target_mm": 268.0,
       "scale": 0.75,
       "applied": true,
       "source": "Charles 2019, MRI+DTI, women n=5, 23–35 y, right limb"
     },
     "tibialis_anterior_r": {
-      "source_mm": 433.744479875714,
+      "source_mm": 433.74447987571403,
       "target_mm": 268.0,
       "scale": 0.75,
       "applied": true,
@@ -7254,6 +8344,22 @@
       "clamped": 580,
       "max_pull_mm": 50.66
     },
+    "buccinator_l": {
+      "clamped": 130,
+      "max_pull_mm": 18.2
+    },
+    "buccinator_r": {
+      "clamped": 100,
+      "max_pull_mm": 9.68
+    },
+    "calcaneal_tendon_l": {
+      "clamped": 265,
+      "max_pull_mm": 158.79
+    },
+    "calcaneal_tendon_r": {
+      "clamped": 271,
+      "max_pull_mm": 159.28
+    },
     "cervical_rotator_l": {
       "clamped": 124,
       "max_pull_mm": 30.0
@@ -7278,6 +8384,14 @@
       "clamped": 70,
       "max_pull_mm": 23.62
     },
+    "corrugator_supercilii_l": {
+      "clamped": 11,
+      "max_pull_mm": 3.35
+    },
+    "corrugator_supercilii_r": {
+      "clamped": 17,
+      "max_pull_mm": 25.15
+    },
     "deltoid_l": {
       "clamped": 462,
       "max_pull_mm": 52.92
@@ -7285,6 +8399,30 @@
     "deltoid_r": {
       "clamped": 392,
       "max_pull_mm": 51.97
+    },
+    "depressor_anguli_oris_l": {
+      "clamped": 46,
+      "max_pull_mm": 19.16
+    },
+    "depressor_anguli_oris_r": {
+      "clamped": 51,
+      "max_pull_mm": 7.82
+    },
+    "depressor_labii_inferioris_l": {
+      "clamped": 93,
+      "max_pull_mm": 19.73
+    },
+    "depressor_labii_inferioris_r": {
+      "clamped": 69,
+      "max_pull_mm": 22.4
+    },
+    "depressor_septi_nasi_l": {
+      "clamped": 16,
+      "max_pull_mm": 8.16
+    },
+    "depressor_septi_nasi_r": {
+      "clamped": 10,
+      "max_pull_mm": 4.16
     },
     "diaphragm": {
       "clamped": 1687,
@@ -7535,12 +8673,12 @@
       "max_pull_mm": 55.0
     },
     "flexor_pollicis_brevis_l": {
-      "clamped": 53,
-      "max_pull_mm": 37.28
+      "clamped": 116,
+      "max_pull_mm": 55.0
     },
     "flexor_pollicis_brevis_r": {
-      "clamped": 54,
-      "max_pull_mm": 58.06
+      "clamped": 115,
+      "max_pull_mm": 42.55
     },
     "flexor_pollicis_longus_l": {
       "clamped": 200,
@@ -7549,6 +8687,14 @@
     "flexor_pollicis_longus_r": {
       "clamped": 223,
       "max_pull_mm": 55.0
+    },
+    "frontalis_l": {
+      "clamped": 260,
+      "max_pull_mm": 29.66
+    },
+    "frontalis_r": {
+      "clamped": 308,
+      "max_pull_mm": 29.77
     },
     "gastrocnemius_lateral_l": {
       "clamped": 358,
@@ -7710,6 +8856,14 @@
       "clamped": 1310,
       "max_pull_mm": 55.23
     },
+    "internal_oblique_l": {
+      "clamped": 1825,
+      "max_pull_mm": 53.86
+    },
+    "internal_oblique_r": {
+      "clamped": 1802,
+      "max_pull_mm": 50.04
+    },
     "interspinalis_thoracis_l": {
       "clamped": 0,
       "max_pull_mm": 0.0
@@ -7733,6 +8887,46 @@
     "lateral_lumbar_intertransversarius_r": {
       "clamped": 0,
       "max_pull_mm": 0.0
+    },
+    "lateral_pterygoid_l": {
+      "clamped": 106,
+      "max_pull_mm": 15.8
+    },
+    "lateral_pterygoid_r": {
+      "clamped": 91,
+      "max_pull_mm": 15.81
+    },
+    "latissimus_dorsi_l": {
+      "clamped": 775,
+      "max_pull_mm": 30.0
+    },
+    "latissimus_dorsi_r": {
+      "clamped": 797,
+      "max_pull_mm": 30.0
+    },
+    "levator_anguli_oris_l": {
+      "clamped": 63,
+      "max_pull_mm": 10.18
+    },
+    "levator_anguli_oris_r": {
+      "clamped": 26,
+      "max_pull_mm": 21.5
+    },
+    "levator_labii_superioris_alaeque_nasi_l": {
+      "clamped": 21,
+      "max_pull_mm": 10.05
+    },
+    "levator_labii_superioris_alaeque_nasi_r": {
+      "clamped": 2,
+      "max_pull_mm": 5.23
+    },
+    "levator_labii_superioris_l": {
+      "clamped": 57,
+      "max_pull_mm": 11.44
+    },
+    "levator_labii_superioris_r": {
+      "clamped": 31,
+      "max_pull_mm": 18.28
     },
     "levator_scapulae_l": {
       "clamped": 269,
@@ -7798,6 +8992,14 @@
       "clamped": 188,
       "max_pull_mm": 49.25
     },
+    "masseter_l": {
+      "clamped": 312,
+      "max_pull_mm": 15.28
+    },
+    "masseter_r": {
+      "clamped": 279,
+      "max_pull_mm": 13.86
+    },
     "medial_lumbar_intertransversarius_l": {
       "clamped": 0,
       "max_pull_mm": 0.0
@@ -7805,6 +9007,22 @@
     "medial_lumbar_intertransversarius_r": {
       "clamped": 0,
       "max_pull_mm": 0.0
+    },
+    "medial_pterygoid_l": {
+      "clamped": 148,
+      "max_pull_mm": 16.84
+    },
+    "medial_pterygoid_r": {
+      "clamped": 144,
+      "max_pull_mm": 17.02
+    },
+    "mentalis_l": {
+      "clamped": 16,
+      "max_pull_mm": 6.79
+    },
+    "mentalis_r": {
+      "clamped": 13,
+      "max_pull_mm": 6.34
     },
     "middle_pharyngeal_constrictor_l": {
       "clamped": 60,
@@ -7814,6 +9032,14 @@
       "clamped": 68,
       "max_pull_mm": 30.0
     },
+    "multifidus_l": {
+      "clamped": 189,
+      "max_pull_mm": 30.0
+    },
+    "multifidus_r": {
+      "clamped": 183,
+      "max_pull_mm": 30.0
+    },
     "mylohyoid_l": {
       "clamped": 47,
       "max_pull_mm": 7.47
@@ -7821,6 +9047,14 @@
     "mylohyoid_r": {
       "clamped": 37,
       "max_pull_mm": 6.99
+    },
+    "nasalis_l": {
+      "clamped": 61,
+      "max_pull_mm": 11.9
+    },
+    "nasalis_r": {
+      "clamped": 16,
+      "max_pull_mm": 12.04
     },
     "oblique_arytenoid_l": {
       "clamped": 38,
@@ -7870,6 +9104,14 @@
       "clamped": 19,
       "max_pull_mm": 30.0
     },
+    "occipitalis_l": {
+      "clamped": 0,
+      "max_pull_mm": 0.0
+    },
+    "occipitalis_r": {
+      "clamped": 0,
+      "max_pull_mm": 0.0
+    },
     "omohyoid_l": {
       "clamped": 157,
       "max_pull_mm": 30.0
@@ -7901,6 +9143,18 @@
     "opponens_pollicis_r": {
       "clamped": 68,
       "max_pull_mm": 45.65
+    },
+    "orbicularis_oculi_l": {
+      "clamped": 374,
+      "max_pull_mm": 30.0
+    },
+    "orbicularis_oculi_r": {
+      "clamped": 433,
+      "max_pull_mm": 30.0
+    },
+    "orbicularis_oris": {
+      "clamped": 365,
+      "max_pull_mm": 30.0
     },
     "palatopharyngeus_l": {
       "clamped": 96,
@@ -7990,6 +9244,14 @@
       "clamped": 75,
       "max_pull_mm": 10.26
     },
+    "procerus_l": {
+      "clamped": 75,
+      "max_pull_mm": 10.82
+    },
+    "procerus_r": {
+      "clamped": 63,
+      "max_pull_mm": 11.64
+    },
     "pronator_quadratus_l": {
       "clamped": 148,
       "max_pull_mm": 55.0
@@ -8037,6 +9299,22 @@
     "quadratus_femoris_r": {
       "clamped": 0,
       "max_pull_mm": 0.0
+    },
+    "quadratus_lumborum_l": {
+      "clamped": 7,
+      "max_pull_mm": 30.0
+    },
+    "quadratus_lumborum_r": {
+      "clamped": 5,
+      "max_pull_mm": 30.0
+    },
+    "rectus_abdominis_l": {
+      "clamped": 1667,
+      "max_pull_mm": 53.52
+    },
+    "rectus_abdominis_r": {
+      "clamped": 1783,
+      "max_pull_mm": 51.02
     },
     "rectus_capitis_anterior_l": {
       "clamped": 16,
@@ -8093,6 +9371,14 @@
     "rhomboid_minor_r": {
       "clamped": 16,
       "max_pull_mm": 30.0
+    },
+    "risorius_l": {
+      "clamped": 55,
+      "max_pull_mm": 13.04
+    },
+    "risorius_r": {
+      "clamped": 36,
+      "max_pull_mm": 15.29
     },
     "salpingopharyngeus_l": {
       "clamped": 14,
@@ -8334,6 +9620,14 @@
       "clamped": 153,
       "max_pull_mm": 55.0
     },
+    "temporalis_l": {
+      "clamped": 951,
+      "max_pull_mm": 19.71
+    },
+    "temporalis_r": {
+      "clamped": 956,
+      "max_pull_mm": 20.62
+    },
     "tensor_fasciae_latae_l": {
       "clamped": 181,
       "max_pull_mm": 32.03
@@ -8410,6 +9704,14 @@
       "clamped": 60,
       "max_pull_mm": 10.91
     },
+    "transversus_abdominis_l": {
+      "clamped": 1132,
+      "max_pull_mm": 44.42
+    },
+    "transversus_abdominis_r": {
+      "clamped": 1213,
+      "max_pull_mm": 30.0
+    },
     "transversus_thoracis_l": {
       "clamped": 463,
       "max_pull_mm": 46.03
@@ -8473,17 +9775,106 @@
     "vocalis_r": {
       "clamped": 14,
       "max_pull_mm": 14.5
+    },
+    "zygomaticus_major_l": {
+      "clamped": 95,
+      "max_pull_mm": 18.06
+    },
+    "zygomaticus_major_r": {
+      "clamped": 86,
+      "max_pull_mm": 16.44
+    },
+    "zygomaticus_minor_l": {
+      "clamped": 49,
+      "max_pull_mm": 11.31
+    },
+    "zygomaticus_minor_r": {
+      "clamped": 45,
+      "max_pull_mm": 18.76
     }
   },
-  "missing_in_source": [
-    "latissimus_dorsi",
-    "rectus_abdominis",
-    "transversus_abdominis",
-    "internal_oblique",
-    "quadratus_lumborum",
-    "multifidus",
-    "masseter",
-    "temporalis",
-    "muscles_of_facial_expression"
-  ]
+  "missing_in_source": [],
+  "v3_fill": {
+    "source": "BodyParts3D 3.0, 99% reduced official meshes, used only for structures absent from the 4.0 99% IS-A set",
+    "source_url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/20110915/BodyParts3D_3.0_obj_99.zip",
+    "license": "CC-BY-4.0",
+    "license_note": "Official LSDB notice (26 November 2026): the currently effective license is CC BY 4.0 even where older OBJ headers or the 3.0 README still mention CC BY-SA 2.1 JP.",
+    "align": {
+      "pairs": 203,
+      "scale": 1.0366629481888725,
+      "mean_residual_mm": 16.40371495483111,
+      "median_residual_mm": 15.675729698525723,
+      "max_residual_mm": 32.2875750028161,
+      "method": "Kabsch + uniform scale on shared bone centroids, then inverse-distance residual, then the 4.0 regional female displacement field"
+    },
+    "meshes": 61,
+    "fmas": [
+      "FMA13358",
+      "FMA13359",
+      "FMA13377",
+      "FMA13378",
+      "FMA13892",
+      "FMA13893",
+      "FMA22344",
+      "FMA22345",
+      "FMA22348",
+      "FMA22349",
+      "FMA22878",
+      "FMA22879",
+      "FMA46759",
+      "FMA46760",
+      "FMA46761",
+      "FMA46762",
+      "FMA46782",
+      "FMA46783",
+      "FMA46785",
+      "FMA46786",
+      "FMA46796",
+      "FMA46797",
+      "FMA46803",
+      "FMA46804",
+      "FMA46806",
+      "FMA46807",
+      "FMA46812",
+      "FMA46813",
+      "FMA46814",
+      "FMA46815",
+      "FMA46817",
+      "FMA46818",
+      "FMA46823",
+      "FMA46824",
+      "FMA46826",
+      "FMA46827",
+      "FMA46829",
+      "FMA46830",
+      "FMA46835",
+      "FMA46836",
+      "FMA46839",
+      "FMA46840",
+      "FMA46841",
+      "FMA49001",
+      "FMA49002",
+      "FMA49004",
+      "FMA49005",
+      "FMA49007",
+      "FMA49008",
+      "FMA49012",
+      "FMA49013",
+      "FMA49022",
+      "FMA49023",
+      "FMA49024",
+      "FMA49025",
+      "FMA55606",
+      "FMA55607",
+      "FMA55608",
+      "FMA55609",
+      "FMA55610",
+      "FMA55611"
+    ],
+    "skipped": [],
+    "not_taken_from_v3": [
+      "platysma (already in 4.0)",
+      "calcaneal tendon (4.0 FJ1405 / FJ1405M preferred)"
+    ]
+  }
 }
