@@ -69,9 +69,11 @@ import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
 import type { MakeHumanSkinData } from "@/model/mh-skin";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
-import { createHeadBackdropMaterial, createHeadCoat, headBackdropActive, headCoatActive, headCoatClipUniform, headCraniumHiddenByCoat, prepareHeadCoatClip, headProxiesVisible, type HeadCoatHandle } from "@/model/head-neck-display";
+import { createHeadBackdropMaterial, createHeadCoat, headBackdropActive, headCoatActive, headCoatClipUniform, headCraniumHiddenByCoat, prepareHeadCoatClip, headProxiesVisible, headSkinOverlayVisible, shadeCoatHairline, type HeadCoatHandle } from "@/model/head-neck-display";
 import { attachHeadProxies, loadHeadProxies, type HeadProxyHandle } from "@/model/mh-head-proxies";
+import { loadSkinTexture } from "@/model/mh-skin-texture";
 import { attachNeckAirway, loadNeckAirway, neckAirwayVisible, type NeckAirwayHandle } from "@/model/neck-airway";
+import { applySpineSeatToMuscles, applySpineSeatToOrgans, applySpineSeatToSkeleton, capLarynxInsideSkin, computeSpineSeat, seatTracheaOnSpine, type SpineSeat } from "@/model/spine-seat";
 
 const BONE = 0xd7d2c4;
 const JOINT = 0xc6f25c;
@@ -1089,7 +1091,7 @@ export function MannequinView() {
       nacMat.depthWrite = !ghost;
       if (bodySkin) bodySkin.mesh.renderOrder = ghost ? 2 : 0;
       const headL = { ...state.layers, internals: Boolean(internals) };
-      if (headCoat) headCoat.mesh.visible = headCoatActive(headL);
+      if (headCoat) headCoat.mesh.visible = headSkinOverlayVisible(headL);
       headProxies?.setVisible(headProxiesVisible(headL));
       if (neckAirway) neckAirway.mesh.visible = neckAirwayVisible(headL, headCoatActive(headL));
 
@@ -1277,9 +1279,19 @@ export function MannequinView() {
           bodySkin = createMakeHumanSkin(scene, skinJoints, data, skinMat);
           headCoat = createHeadCoat(bodySkin.mesh, skinMat);
           const skinned = bodySkin.mesh;
+          loadSkinTexture()
+            .then((tex) => {
+              if (skinCancelled) return;
+              headCoat?.dispose();
+              headCoat = createHeadCoat(skinned, skinMat, tex);
+              shadeCoatHairline(headCoat, skinned, headProxies?.meshes.find((m) => m.name === "mh-hair"));
+            })
+            .catch((err) => console.warn("MakeHuman skin texture failed", err));
           loadHeadProxies()
             .then((proxies) => {
-              if (!skinCancelled) headProxies = attachHeadProxies(skinned, proxies);
+              if (skinCancelled) return;
+              headProxies = attachHeadProxies(skinned, proxies);
+              shadeCoatHairline(headCoat, skinned, headProxies.meshes.find((m) => m.name === "mh-hair"));
             })
             .catch((err) => console.warn("MakeHuman head proxies failed", err));
         }
@@ -1289,12 +1301,17 @@ export function MannequinView() {
         bodySkin = createSkinnedBody(scene, skinJoints, skinMeasures, skinMat, 0.012);
       }
       let skeletonData: Awaited<ReturnType<typeof loadBodyPartsSkeleton>> | null = null;
+      let spineSeat: SpineSeat | null = null;
+      const capLarynx = <T extends Parameters<typeof capLarynxInsideSkin>[0]>(c: T): T =>
+        mhSkinData && spineSeat ? (capLarynxInsideSkin(c, mhSkinData, spineSeat).data as T) : c;
       let handSeat: HandPoseSeat | null = null;
       try {
         const skel = await skeletonPromise;
         if (mhSkinData) {
           handSeat = computeHandPoseSeat(mhSkinData, skel);
           skeletonData = applyHandPoseSeatToSkeleton(skel, handSeat);
+          spineSeat = computeSpineSeat(mhSkinData, skeletonData);
+          skeletonData = applySpineSeatToSkeleton(skeletonData, spineSeat);
         } else {
           skeletonData = skel;
         }
@@ -1321,19 +1338,21 @@ export function MannequinView() {
       } catch (err) {
         console.warn("HuBMAP HRA fat/mammary failed", err);
       }
+      let seatedCartilageRest: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;
       let seatedCartilageEarly: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;
       let followedMuscles: Awaited<ReturnType<typeof loadBodyPartsMuscles>> | null = null;
       try {
         const muscleData = await loadBodyPartsMuscles();
         if (!skinCancelled) {
-          const followed = headFollow ? followHeadMuscles(muscleData, headFollow) : muscleData;
+          const headFollowed = headFollow ? followHeadMuscles(muscleData, headFollow) : muscleData;
+          const followed = spineSeat ? applySpineSeatToMuscles(headFollowed, spineSeat) : headFollowed;
           let wrapped = followed;
           let earlyCartilage: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;
           let earlySeatedCartilage: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;
           try {
             earlyCartilage = await loadBp3dCartilage();
             earlySeatedCartilage = skeletonData
-              ? followLaryngealCartilage(earlyCartilage, skeletonData, headFollow, mhSkinData ?? undefined)
+              ? capLarynx(followLaryngealCartilage(earlyCartilage, skeletonData, headFollow, mhSkinData ?? undefined))
               : earlyCartilage;
             wrapped = wrapLarynxWithInfrahyoids(
               followed,
@@ -1397,7 +1416,8 @@ export function MannequinView() {
       try {
         const visceraData = await loadBp3dViscera();
         if (!skinCancelled) {
-          const seatedViscera = headFollow ? followCervicalEsophagus(visceraData, headFollow) : visceraData;
+          const headViscera = headFollow ? followCervicalEsophagus(visceraData, headFollow) : visceraData;
+          const seatedViscera = spineSeat ? applySpineSeatToOrgans(headViscera, spineSeat, (id) => id === "esophagus") : headViscera;
           const extra = attachHraOrgans(skinJoints, seatedViscera, realOrganHi, {
             groupName: "bp3d-viscera",
           });
@@ -1438,14 +1458,15 @@ export function MannequinView() {
         const cartilageData = await loadBp3dCartilage();
         if (!skinCancelled) {
           const seatedCartilage = skeletonData
-            ? followLaryngealCartilage(
+            ? capLarynx(followLaryngealCartilage(
                 cartilageData,
                 skeletonData,
                 headFollow,
                 mhSkinData ?? undefined,
                 followedMuscles ?? undefined,
-              )
+              ))
             : cartilageData;
+          seatedCartilageRest = seatedCartilage;
           realCartilage = attachBp3dCartilage(skinJoints, seatedCartilage, realMuscleHi);
         }
       } catch (err) {
@@ -1454,8 +1475,13 @@ export function MannequinView() {
       try {
         const airway = await loadNeckAirway();
         if (!skinCancelled) {
-          const cricoid = realCartilage?.meshes.find((m) => m.name === "cricoid_cartilage") ?? null;
-          neckAirway = attachNeckAirway(skinJoints.neck, airway, { cricoid });
+          if (mhSkinData && spineSeat && seatedCartilageRest) {
+            const t = seatTracheaOnSpine(airway, seatedCartilageRest, mhSkinData, spineSeat);
+            neckAirway = attachNeckAirway(skinJoints.neck, t.data);
+          } else {
+            const cricoid = realCartilage?.meshes.find((m) => m.name === "cricoid_cartilage") ?? null;
+            neckAirway = attachNeckAirway(skinJoints.neck, airway, { cricoid });
+          }
         }
       } catch (err) {
         console.warn("BodyParts3D neck airway failed", err);

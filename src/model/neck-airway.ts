@@ -53,13 +53,12 @@ export async function loadNeckAirway(url = NECK_AIRWAY_URL): Promise<NeckAirwayD
   return parseNeckAirway((await res.json()) as NeckAirwayFile);
 }
 
-/** Muscle-only views: no organs layer (that has the HRA trachea) and no
- *  skin. The displayed BP3D larynx and lower cervical column sit in front
- *  of the MakeHuman throat surface (C7 body front z 0.086 m vs skin 0.068 m,
- *  probe b1), so a trachea seated on the cricoid would show through a
- *  ghost skin; it is not drawn there until the spine AP seat is fixed. */
+/** Muscle views, with or without the see-through skin (the spine seat,
+ *  spine-seat.ts, puts the column, larynx and trachea behind the throat
+ *  skin). Not with the organs layer (that has the HRA trachea) and not
+ *  under the opaque head coat. */
 export function neckAirwayVisible(l: HeadLayers, coat: boolean): boolean {
-  return l.muscles && !l.organs && !l.skin && !coat;
+  return l.muscles && !l.organs && !coat;
 }
 
 export type NeckAirwaySeat = {
@@ -209,4 +208,64 @@ export function attachNeckAirway(
       mat.dispose();
     },
   };
+}
+
+/**
+ * Pitch the seated trachea about its top-ring centre (the cricoid joint)
+ * so its lower rings run down and back with the re-seated column and
+ * stay inside the throat skin. Rigid rotation, official mesh unchanged.
+ * Picks the smallest angle (0–25°, 0.25° steps) whose front clears
+ * `frontAt − slack`; if none does, the angle with the best worst-case
+ * margin that still keeps the back `gap` in front of `bodyFrontAt`.
+ */
+export function pitchNeckAirway(
+  positions: Float32Array,
+  frontAt: (x: number, y: number) => number | null,
+  bodyFrontAt: (y: number) => number | null,
+  opts: { slack?: number; gap?: number } = {},
+): { positions: Float32Array; pitchDeg: number; worstFrontM: number; worstBackGapM: number } {
+  const slack = opts.slack ?? AIRWAY_SKIN_SLACK_M;
+  const gap = opts.gap ?? 0.0005;
+  let hi = -Infinity;
+  for (let i = 1; i < positions.length; i += 3) hi = Math.max(hi, positions[i]);
+  let py = 0, pz = 0, n = 0;
+  for (let i = 0; i < positions.length; i += 3) if (positions[i + 1] >= hi - 0.003) { py += positions[i + 1]; pz += positions[i + 2]; n++; }
+  py /= Math.max(n, 1); pz /= Math.max(n, 1);
+  const front = new Float32Array(positions.length / 3);
+  for (let i = 0; i < front.length; i++) front[i] = NaN;
+  const rot = (deg: number, out?: Float32Array) => {
+    const t = (deg * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
+    const o = out ?? positions.slice();
+    for (let i = 0; i < positions.length; i += 3) {
+      const dy = positions[i + 1] - py, dz = positions[i + 2] - pz;
+      o[i] = positions[i];
+      o[i + 1] = py + dy * c - dz * s;
+      o[i + 2] = pz + dz * c + dy * s;
+    }
+    return o;
+  };
+  const score = (p: Float32Array) => {
+    let wf = -Infinity, wb = Infinity;
+    for (let i = 0; i < p.length; i += 3) {
+      const f = frontAt(p[i], p[i + 1]);
+      if (f !== null) wf = Math.max(wf, p[i + 2] - f);
+      if (Math.abs(p[i]) < 0.01) {
+        const b = bodyFrontAt(p[i + 1]);
+        if (b !== null) wb = Math.min(wb, p[i + 2] - b);
+      }
+    }
+    return { wf, wb };
+  };
+  let best = { deg: 0, wf: Infinity, wb: -Infinity, margin: -Infinity };
+  const buf = positions.slice();
+  for (let deg = 0; deg <= 25; deg += 0.25) {
+    const { wf, wb } = score(rot(deg, buf));
+    if (wb < gap) break;
+    if (wf <= -slack) { best = { deg, wf, wb, margin: Infinity }; break; }
+    const margin = Math.min(-wf - slack, wb - gap);
+    if (margin > best.margin) best = { deg, wf, wb, margin };
+  }
+  const out = rot(best.deg);
+  const fin = score(out);
+  return { positions: out, pitchDeg: best.deg, worstFrontM: fin.wf, worstBackGapM: fin.wb };
 }

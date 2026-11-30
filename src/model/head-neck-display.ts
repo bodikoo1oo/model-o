@@ -16,6 +16,7 @@
  *    behind the muscles is the classic écorché presentation.
  */
 import * as THREE from "three";
+import { createSkinTextureOverlay, type SkinTextureData } from "./mh-skin-texture.ts";
 
 export type HeadLayers = {
   skin: boolean;
@@ -38,6 +39,16 @@ export function headProxiesVisible(l: HeadLayers): boolean {
   return l.skin && (!l.internals || headCoatActive(l));
 }
 
+/** The textured head/neck skin overlay (MakeHuman CC0 diffuse) shows on
+ *  every opaque head: the plain skin view and the coat view. */
+export function headSkinOverlayVisible(l: HeadLayers): boolean {
+  return headProxiesVisible(l);
+}
+
+/** Fade band of the overlay edge (m): soft instead of the stair-stepped
+ *  face outline at the neck / shoulders (shot int-def-h34). */
+export const COAT_FADE_M = 0.035;
+
 /** BP3D joints whose bones form the muscle-view backdrop. */
 const BACKDROP_JOINTS = new Set(["head", "neck"]);
 
@@ -52,10 +63,13 @@ export function headBackdropActive(
   return l.muscles && !l.bones && !l.fat;
 }
 
-/** Hide the bone-coloured cranium behind an opaque coat (it is fully
- *  inside the skin there and only showed through the ghost). */
+/** Hide the bone-coloured cranium behind any opaque head skin (the coat
+ *  view and the plain skin view) unless the bone layer is on. The head-
+ *  follow seated vault sits up to a few mm proud of the forehead skin and
+ *  printed through it (shot r3-body-face); the trunk's view look hides
+ *  every bone there too (hideBonesUnderOpaqueSkin). */
 export function headCraniumHiddenByCoat(l: HeadLayers, joint: string | undefined | null): boolean {
-  return headCoatActive(l) && joint === "head" && !l.bones;
+  return headProxiesVisible(l) && joint === "head" && !l.bones;
 }
 
 export const HEAD_BACKDROP_COLOR = 0x6f655c;
@@ -133,23 +147,91 @@ export function headCoatIndex(indices: ArrayLike<number>, mask: Uint8Array): Uin
   return Uint32Array.from(out);
 }
 
+/**
+ * Hairline shade (display only, documented in LICENSES/MAKEHUMAN-ASSETS.md):
+ * MakeHuman ships no separate CC0 scalp texture, and the stubble painted in
+ * the skin texture sits under the ponytail cap. Skin vertices within
+ * HAIR_COVER_M of a hair vertex (above HAIR_SHADE_MIN_Y) count as covered;
+ * uncovered skin is tinted toward the hair-root colour by
+ * HAIR_SHADE_MAX × (1 − smoothstep(0, HAIR_SHADE_BAND_M, distance to the
+ * nearest covered vertex)), so the forehead, temples and nape grade into
+ * the hair instead of meeting it at a cut edge.
+ */
+export const HAIR_COVER_M = 0.01;
+export const HAIR_SHADE_BAND_M = 0.014;
+export const HAIR_SHADE_MAX = 0.42;
+export const HAIR_SHADE_MIN_Y = 1.46;
+
+export function hairlineShade(skinPositions: ArrayLike<number>, hairPositions: ArrayLike<number>): Float32Array {
+  const n = skinPositions.length / 3;
+  const shade = new Float32Array(n);
+  const hair: number[] = [];
+  for (let i = 0; i < hairPositions.length; i += 3) {
+    if (hairPositions[i + 1] >= HAIR_SHADE_MIN_Y - 0.02) hair.push(hairPositions[i], hairPositions[i + 1], hairPositions[i + 2]);
+  }
+  const covered: number[] = [];
+  const head: number[] = [];
+  for (let v = 0; v < n; v++) {
+    const x = skinPositions[v * 3], y = skinPositions[v * 3 + 1], z = skinPositions[v * 3 + 2];
+    if (y < HAIR_SHADE_MIN_Y) continue;
+    head.push(v);
+    let d = Infinity;
+    for (let k = 0; k < hair.length && d > HAIR_COVER_M; k += 3) d = Math.min(d, Math.hypot(x - hair[k], y - hair[k + 1], z - hair[k + 2]));
+    if (d <= HAIR_COVER_M) covered.push(v);
+  }
+  const cov = new Set(covered);
+  for (const v of covered) shade[v] = HAIR_SHADE_MAX;
+  for (const v of head) {
+    if (cov.has(v)) continue;
+    const x = skinPositions[v * 3], y = skinPositions[v * 3 + 1], z = skinPositions[v * 3 + 2];
+    let d = Infinity;
+    for (const c of covered) d = Math.min(d, Math.hypot(x - skinPositions[c * 3], y - skinPositions[c * 3 + 1], z - skinPositions[c * 3 + 2]));
+    const u = Math.min(1, d / HAIR_SHADE_BAND_M);
+    shade[v] = HAIR_SHADE_MAX * (1 - u * u * (3 - 2 * u));
+  }
+  return shade;
+}
+
+/** Hair-root tint: the official ponytail01 diffuse's darkest third, as linear RGB. */
+export const HAIR_ROOT_SRGB = 0x3b2a20;
+
 export type HeadCoatHandle = {
   mesh: THREE.SkinnedMesh;
   material: THREE.MeshPhysicalMaterial;
   triangles: number;
   axis: { x: number; z: number };
+  /** Tint skin under / along the hair (textured coat only). */
+  setShade?: (perSkinVertex: Float32Array, color?: THREE.Color) => void;
   /** True for a mesh (rest-frame bbox centre) that lies under the coat. */
   covers: (mesh: THREE.Mesh) => boolean;
   dispose: () => void;
 };
 
-/** Second, opaque draw of the head/neck faces of the body skin. Shares
- *  the body's vertex attributes, skeleton and bind matrix. */
-export function createHeadCoat(body: THREE.SkinnedMesh, skinMat: THREE.MeshPhysicalMaterial): HeadCoatHandle {
+/** Second draw of the head/neck faces of the body skin (same skinned
+ *  vertices, skeleton and bind). With the MakeHuman skin texture it is the
+ *  textured overlay (mh-skin-texture.ts) whose edge fades out over
+ *  COAT_FADE_M; without it, an opaque clone sharing the skin attributes. */
+export function createHeadCoat(
+  body: THREE.SkinnedMesh,
+  skinMat: THREE.MeshPhysicalMaterial,
+  texture?: SkinTextureData | null,
+): HeadCoatHandle {
   const src = body.geometry;
   const pos = src.getAttribute("position") as THREE.BufferAttribute;
   const axis = neckAxis(pos.array as ArrayLike<number>);
   const mask = headCoatMask(pos.array as ArrayLike<number>);
+  if (texture) {
+    const ov = createSkinTextureOverlay(body, texture, skinMat, { mask, fadeM: COAT_FADE_M, name: "head-coat" });
+    return {
+      mesh: ov.mesh,
+      material: ov.material,
+      triangles: ov.triangles,
+      setShade: ov.setShade,
+      axis,
+      covers: (m) => meshUnderCoat(m, axis, body.skeleton),
+      dispose: ov.dispose,
+    };
+  }
   const index = headCoatIndex(src.getIndex()!.array as ArrayLike<number>, mask);
   const geo = new THREE.BufferGeometry();
   for (const name of Object.keys(src.attributes)) geo.setAttribute(name, src.getAttribute(name));
@@ -289,4 +371,13 @@ function patchCoatClip(mat: THREE.Material) {
   const prevKey = mat.customProgramCacheKey.bind(mat);
   mat.customProgramCacheKey = () => prevKey() + "|headCoatClip";
   mat.needsUpdate = true;
+}
+
+/** Apply the hairline shade once both the textured coat and the hair exist. */
+export function shadeCoatHairline(coat: HeadCoatHandle | null, body: THREE.SkinnedMesh | null, hair: THREE.Mesh | null | undefined): boolean {
+  if (!coat?.setShade || !body || !hair) return false;
+  const skin = (body.geometry.getAttribute("position") as THREE.BufferAttribute).array as ArrayLike<number>;
+  const hp = (hair.geometry.getAttribute("position") as THREE.BufferAttribute).array as ArrayLike<number>;
+  coat.setShade(hairlineShade(skin, hp), new THREE.Color(HAIR_ROOT_SRGB));
+  return true;
 }

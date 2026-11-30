@@ -114,6 +114,26 @@ def parse_obj(path: Path):
     return np.asarray(v), np.asarray(vt), faces
 
 
+# Display grading of the official brownlight iris (documented in
+# LICENSES/MAKEHUMAN-ASSETS.md): under the ACES studio light its hazel
+# read amber / yellow (shot int-body-face). Saturated iris texels keep
+# their hue but get saturation x0.78 and value x0.66, which is a darker
+# neutral brown; sclera and pupil texels (saturation < 0.22) are untouched.
+IRIS_SAT, IRIS_VAL, IRIS_MIN_SAT = 0.78, 0.66, 0.22
+
+
+def grade_iris(img):
+    rgba = np.asarray(img).astype(np.float64)
+    hsv = np.asarray(img.convert("RGB").convert("HSV")).astype(np.float64)
+    sat = hsv[..., 1] / 255.0
+    w = np.clip((sat - IRIS_MIN_SAT) / 0.12, 0, 1)
+    hsv[..., 1] *= 1 - w * (1 - IRIS_SAT)
+    hsv[..., 2] *= 1 - w * (1 - IRIS_VAL)
+    rgb = np.asarray(Image.fromarray(hsv.clip(0, 255).astype(np.uint8), "HSV").convert("RGB")).astype(np.float64)
+    rgba[..., :3] = rgb
+    return Image.fromarray(rgba.clip(0, 255).astype(np.uint8), "RGBA")
+
+
 def affine_fit(src, dst):
     A = np.hstack([src, np.ones((len(src), 1))])
     M, *_ = np.linalg.lstsq(A, dst, rcond=None)
@@ -199,6 +219,8 @@ def main():
                 tris.append([ids[0], ids[j], ids[j + 1]])
         pos = np.asarray(pos, "<f4")
         img = Image.open(SRC / tex).convert("RGBA").resize((px, px), Image.LANCZOS)
+        if pid == "eyes":
+            img = grade_iris(img)
         tex_name = f"{pid}.webp"
         # Embedded as a data URI so the sidecar stays one text file.
         bio = io.BytesIO()

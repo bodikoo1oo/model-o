@@ -75,6 +75,20 @@ export async function loadHeadProxies(url = HEAD_PROXIES_URL): Promise<HeadProxy
   return parseHeadProxies((await res.json()) as HeadProxiesFile);
 }
 
+/** Hair alpha: MakeHuman draws ponytail01 with alphaToCoverage. The
+ *  post-processed render target here has no MSAA, so coverage is done in
+ *  two passes on the same geometry: an opaque core (alpha ≥ HAIR_CORE_ALPHA,
+ *  depth-written) and a blended fringe (HAIR_FRINGE_ALPHA ≤ alpha, no depth
+ *  write, drawn after the skin overlay). The official alpha map's soft
+ *  strand ends at the hairline then fade instead of a cut helmet edge. */
+export const HAIR_CORE_ALPHA = 0.55;
+export const HAIR_FRINGE_ALPHA = 0.03;
+
+/** Eyes: the official sclera is near-white; under the ACES studio light it
+ *  glowed (shot int-body-face). A diffuse multiplier and a rougher, dimmer
+ *  specular keep the whites below the face skin's brightness. */
+export const EYE_TINT = 0xd8d2cc;
+
 /** Display materials per proxy. Hair colour is the official MakeHuman
  *  diffuse texture; only alpha handling and roughness are set here. */
 function materialFor(id: HeadProxyId, map: THREE.Texture): THREE.MeshStandardMaterial {
@@ -83,7 +97,7 @@ function materialFor(id: HeadProxyId, map: THREE.Texture): THREE.MeshStandardMat
   const common = { map, metalness: 0 };
   switch (id) {
     case "hair":
-      return new THREE.MeshStandardMaterial({ ...common, roughness: 0.62, alphaTest: 0.42, side: THREE.DoubleSide });
+      return new THREE.MeshStandardMaterial({ ...common, roughness: 0.62, alphaTest: HAIR_CORE_ALPHA, side: THREE.DoubleSide });
     case "eyebrows":
     case "eyelashes":
       return new THREE.MeshStandardMaterial({
@@ -98,8 +112,17 @@ function materialFor(id: HeadProxyId, map: THREE.Texture): THREE.MeshStandardMat
         polygonOffsetUnits: -2,
       });
     case "eyes":
-      return new THREE.MeshStandardMaterial({ ...common, roughness: 0.18 });
+      return new THREE.MeshStandardMaterial({ ...common, color: EYE_TINT, roughness: 0.34, envMapIntensity: 0.45 });
   }
+}
+
+/** Blended second pass of the hair (see HAIR_CORE_ALPHA). */
+export function hairFringeMaterial(core: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const m = core.clone();
+  m.alphaTest = HAIR_FRINGE_ALPHA;
+  m.transparent = true;
+  m.depthWrite = false;
+  return m;
 }
 
 export type HeadProxyHandle = {
@@ -142,6 +165,21 @@ export function attachHeadProxies(
     mesh.visible = false;
     meshes.push(mesh);
     disposables.push(geo, mat, map);
+    if (p.id === "hair") {
+      const fm = hairFringeMaterial(mat);
+      const fringe = new THREE.SkinnedMesh(geo, fm);
+      fringe.name = "mh-hair-fringe";
+      fringe.userData.headProxy = "hair-fringe";
+      fringe.frustumCulled = false;
+      fringe.castShadow = false;
+      fringe.receiveShadow = true;
+      fringe.renderOrder = 4;
+      fringe.bind(body.skeleton, body.bindMatrix);
+      body.parent?.add(fringe);
+      fringe.visible = false;
+      meshes.push(fringe);
+      disposables.push(fm);
+    }
   }
   return {
     meshes,

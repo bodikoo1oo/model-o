@@ -1,0 +1,232 @@
+/**
+ * MakeHuman CC0 skin texture on the shipped MANN-K skin, as a display
+ * overlay (no new surface: same vertices, skeleton and bind as the skin).
+ *
+ * The shipped skin keeps one vertex per hm08 body vertex, without UV
+ * seams, so it cannot carry the hm08 UV layout. public/skin/mh-skin-texture.json
+ * (scripts/build-mh-skin-texture.py) lists the hm08 body faces split by
+ * (vertex, uv): `vmap` → skin vertex, `uv`, `index`. The overlay copies
+ * position / normal / colour / skin weights through vmap, draws the
+ * official young_lightskinned_female diffuse (with MakeHuman's painted
+ * lip and cheek tint and the scalp stubble shadow under the hair line),
+ * scaled by `tone_ref_linear` so its neck matches the plain skin colour,
+ * and fades to transparent toward the edge of the chosen region.
+ *
+ * Reusable by the trunk: pass `mask = null` for the whole body (no fade).
+ * Source and license: LICENSES/MAKEHUMAN-ASSETS.md (CC0 1.0).
+ */
+import * as THREE from "three";
+
+export const MH_SKIN_TEXTURE_URL = "/skin/mh-skin-texture.json";
+
+export type SkinTextureFile = {
+  license: string;
+  source: string;
+  texture_px: number;
+  tone_ref_linear: [number, number, number];
+  verts: number;
+  tris: number;
+  textureData: string;
+  vmap: string;
+  uv: string;
+  index: string;
+};
+
+export type SkinTextureData = {
+  vmap: Uint16Array;
+  uv: Float32Array;
+  index: Uint16Array;
+  textureUrl: string;
+  toneRef: [number, number, number];
+};
+
+function b64(s: string): ArrayBuffer {
+  if (typeof atob === "function") {
+    const bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out.buffer;
+  }
+  const buf = (globalThis as unknown as { Buffer: { from(s: string, e: string): Uint8Array } }).Buffer.from(s, "base64");
+  return new Uint8Array(buf).buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+}
+
+export function parseSkinTexture(file: SkinTextureFile): SkinTextureData {
+  if (file.license !== "CC0-1.0") throw new Error(`skin texture: unexpected license ${file.license}`);
+  return {
+    vmap: new Uint16Array(b64(file.vmap)),
+    uv: new Float32Array(b64(file.uv)),
+    index: new Uint16Array(b64(file.index)),
+    textureUrl: file.textureData,
+    toneRef: file.tone_ref_linear,
+  };
+}
+
+export async function loadSkinTexture(url = MH_SKIN_TEXTURE_URL): Promise<SkinTextureData> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`skin texture fetch ${res.status}`);
+  return parseSkinTexture((await res.json()) as SkinTextureFile);
+}
+
+/** Map colour that makes `texture × color` equal `base` where the texture
+ *  equals its neck reference (all linear). */
+export function toneMatchedColor(base: THREE.Color, toneRef: [number, number, number]): THREE.Color {
+  return new THREE.Color(base.r / toneRef[0], base.g / toneRef[1], base.b / toneRef[2]);
+}
+
+/**
+ * Per overlay-vertex fade (0…1): smoothstep of the rest-frame distance to
+ * the region's outer ring (mask vertices that share a triangle with a
+ * vertex outside it). The outer ring is fully transparent, so the drawn
+ * faces' stair-stepped outline never shows; the overlay grows opaque
+ * over `fadeM` inward.
+ */
+export function overlayFade(
+  data: SkinTextureData,
+  skinPositions: ArrayLike<number>,
+  skinIndex: ArrayLike<number>,
+  mask: Uint8Array | null,
+  fadeM: number,
+): Float32Array {
+  const fade = new Float32Array(data.vmap.length).fill(1);
+  if (!mask) return fade;
+  const border = new Set<number>();
+  for (let t = 0; t < skinIndex.length; t += 3) {
+    const a = skinIndex[t], b = skinIndex[t + 1], c = skinIndex[t + 2];
+    const inside = mask[a] + mask[b] + mask[c];
+    if (inside === 0 || inside === 3) continue;
+    for (const v of [a, b, c]) if (mask[v]) border.add(v);
+  }
+  const bp = [...border].map((v) => [skinPositions[v * 3], skinPositions[v * 3 + 1], skinPositions[v * 3 + 2]]);
+  const dist = new Map<number, number>();
+  for (let i = 0; i < data.vmap.length; i++) {
+    const v = data.vmap[i];
+    if (!mask[v]) { fade[i] = 0; continue; }
+    let d = dist.get(v);
+    if (d === undefined) {
+      d = Infinity;
+      const x = skinPositions[v * 3], y = skinPositions[v * 3 + 1], z = skinPositions[v * 3 + 2];
+      for (const p of bp) d = Math.min(d, Math.hypot(x - p[0], y - p[1], z - p[2]));
+      dist.set(v, d);
+    }
+    const u = Math.min(1, d / fadeM);
+    fade[i] = u * u * (3 - 2 * u);
+  }
+  return fade;
+}
+
+/** Overlay triangles whose three skin vertices are in the mask. */
+export function overlayIndex(data: SkinTextureData, mask: Uint8Array | null): Uint16Array {
+  if (!mask) return data.index;
+  const out: number[] = [];
+  for (let t = 0; t < data.index.length; t += 3) {
+    const a = data.index[t], b = data.index[t + 1], c = data.index[t + 2];
+    if (mask[data.vmap[a]] && mask[data.vmap[b]] && mask[data.vmap[c]]) out.push(a, b, c);
+  }
+  return Uint16Array.from(out);
+}
+
+export type SkinTextureOverlay = {
+  mesh: THREE.SkinnedMesh;
+  material: THREE.MeshPhysicalMaterial;
+  texture: THREE.Texture;
+  triangles: number;
+  /** Re-copy positions/normals from the skin (after a shape change). */
+  sync: () => void;
+  /** Per-skin-vertex tint weight (0…1) toward `color` (linear). */
+  setShade: (perSkinVertex: Float32Array, color?: THREE.Color) => void;
+  dispose: () => void;
+};
+
+export function createSkinTextureOverlay(
+  body: THREE.SkinnedMesh,
+  data: SkinTextureData,
+  base: THREE.MeshPhysicalMaterial | THREE.MeshStandardMaterial,
+  opts: { mask?: Uint8Array | null; fadeM?: number; name?: string } = {},
+): SkinTextureOverlay {
+  const src = body.geometry;
+  const mask = opts.mask ?? null;
+  const n = data.vmap.length;
+  const geo = new THREE.BufferGeometry();
+  const gather = (name: string, size: number, ctor: Float32ArrayConstructor | Uint16ArrayConstructor) => {
+    const a = src.getAttribute(name) as THREE.BufferAttribute | undefined;
+    if (!a) return;
+    const out = new ctor(n * size);
+    for (let i = 0; i < n; i++) for (let k = 0; k < size; k++) out[i * size + k] = a.array[data.vmap[i] * size + k];
+    geo.setAttribute(name, new THREE.BufferAttribute(out, size));
+  };
+  gather("position", 3, Float32Array);
+  gather("normal", 3, Float32Array);
+  gather("color", 3, Float32Array);
+  gather("skinIndex", 4, Uint16Array);
+  gather("skinWeight", 4, Float32Array);
+  geo.setAttribute("uv", new THREE.BufferAttribute(data.uv, 2));
+  const pos = src.getAttribute("position") as THREE.BufferAttribute;
+  const fade = overlayFade(data, pos.array as ArrayLike<number>, src.getIndex()!.array as ArrayLike<number>, mask, opts.fadeM ?? 0.03);
+  geo.setAttribute("aSkinFade", new THREE.BufferAttribute(fade, 1));
+  geo.setAttribute("aSkinShade", new THREE.BufferAttribute(new Float32Array(n), 1));
+  const shadeColor = { value: new THREE.Color(0x3b2a20) };
+  const index = overlayIndex(data, mask);
+  geo.setIndex(new THREE.BufferAttribute(index, 1));
+  geo.boundingSphere = src.boundingSphere;
+  geo.boundingBox = src.boundingBox;
+
+  const texture = new THREE.TextureLoader().load(data.textureUrl);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  const material = new THREE.MeshPhysicalMaterial().copy(base as THREE.MeshPhysicalMaterial);
+  material.map = texture;
+  material.color = toneMatchedColor(base.color, data.toneRef);
+  material.transparent = true;
+  material.opacity = 1;
+  material.depthWrite = true;
+  material.polygonOffset = true;
+  material.polygonOffsetFactor = -1;
+  material.polygonOffsetUnits = -4;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float aSkinFade;\nattribute float aSkinShade;\nvarying float vSkinFade;\nvarying float vSkinShade;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSkinFade = aSkinFade;\nvSkinShade = aSkinShade;");
+    shader.uniforms.uSkinShadeColor = shadeColor;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vSkinFade;\nvarying float vSkinShade;\nuniform vec3 uSkinShadeColor;")
+      .replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\ndiffuseColor.a *= vSkinFade;\ndiffuseColor.rgb = mix(diffuseColor.rgb, uSkinShadeColor, vSkinShade);");
+  };
+  material.customProgramCacheKey = () => "mh-skin-texture-overlay";
+  const mesh = new THREE.SkinnedMesh(geo, material);
+  mesh.name = opts.name ?? "mh-skin-texture";
+  mesh.frustumCulled = false;
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  mesh.renderOrder = 1;
+  mesh.bind(body.skeleton, body.bindMatrix);
+  body.parent?.add(mesh);
+  mesh.visible = false;
+  const sync = () => {
+    for (const name of ["position", "normal"]) {
+      const a = src.getAttribute(name) as THREE.BufferAttribute;
+      const b = geo.getAttribute(name) as THREE.BufferAttribute;
+      for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) (b.array as Float32Array)[i * 3 + k] = a.array[data.vmap[i] * 3 + k];
+      b.needsUpdate = true;
+    }
+  };
+  return {
+    mesh,
+    material,
+    texture,
+    triangles: index.length / 3,
+    sync,
+    setShade: (w, color) => {
+      const a = geo.getAttribute("aSkinShade") as THREE.BufferAttribute;
+      for (let i = 0; i < n; i++) (a.array as Float32Array)[i] = w[data.vmap[i]] ?? 0;
+      a.needsUpdate = true;
+      if (color) shadeColor.value.copy(color);
+    },
+    dispose: () => {
+      mesh.parent?.remove(mesh);
+      geo.dispose();
+      material.dispose();
+      texture.dispose();
+    },
+  };
+}

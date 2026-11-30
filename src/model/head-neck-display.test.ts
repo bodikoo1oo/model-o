@@ -4,8 +4,7 @@
  * - MakeHuman CC0 hair / brows / lashes / eyes bound with .mhclo,
  * - neutral official-bone backdrop in muscle views (no black vault "horns"),
  * - official BodyParts3D trachea as the muscle-view neck fill.
- * Plus one honest `todo`: the displayed lower cervical column / larynx sit
- * in front of the MakeHuman throat surface.
+ * The throat / cervical column check lives in spine-seat.test.ts.
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -14,7 +13,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { parseMakeHumanSkin } from "./mh-skin.ts";
-import { parseBodyPartsSkeleton } from "./bp3d-bones.ts";
 import { ANSUR_IPD_MM } from "./body.ts";
 import {
   COAT_HEAD_Y,
@@ -94,11 +92,14 @@ describe("head/neck layer rules", () => {
   it("cranium is not drawn under the opaque coat, but bones layer always wins", () => {
     assert.equal(headCraniumHiddenByCoat(L({ skin: true, fat: true, internals: true }), "head"), true);
     assert.equal(headCraniumHiddenByCoat(L({ skin: true, fat: true, bones: true, internals: true }), "head"), false);
+    assert.equal(headCraniumHiddenByCoat(L({ skin: true }), "head"), true); // plain opaque skin view
+    assert.equal(headCraniumHiddenByCoat(L({ skin: true, muscles: true, internals: true }), "head"), false); // x-ray
   });
   it("BP3D trachea fill only in muscle-only views", () => {
     assert.equal(neckAirwayVisible(L({ muscles: true, internals: true }), false), true);
     assert.equal(neckAirwayVisible(L({ muscles: true, organs: true, internals: true }), false), false);
-    assert.equal(neckAirwayVisible(L({ muscles: true, skin: true, internals: true }), false), false);
+    assert.equal(neckAirwayVisible(L({ muscles: true, skin: true, internals: true }), false), true); // x-ray view, after the spine seat
+    assert.equal(neckAirwayVisible(L({ muscles: true, skin: true, fat: true, internals: true }), true), false);
   });
 });
 
@@ -313,26 +314,5 @@ describe("BodyParts3D trachea neck fill", () => {
   });
 });
 
-describe("throat surface vs displayed cervical column (known leftover)", () => {
-  it(
-    "C5–T2 vertebral bodies and the larynx sit behind the MakeHuman throat skin",
-    { todo: "spine AP seat is ~4–5 cm anterior along C5–T6 (probe b1); needs a whole-spine re-seat with the trunk" },
-    () => {
-      const sk = parseBodyPartsSkeleton(
-        buf("bones/skeleton.bin"),
-        JSON.parse(readFileSync(pub("bones/skeleton.meta.json"), "utf8")),
-      );
-      for (const name of ["seventh cervical vertebra", "first thoracic vertebra"]) {
-        const b = sk.catalog.find((c) => c.english === name)!;
-        let zmax = -Infinity, yAt = 0;
-        for (let i = 0; i < b.verts; i++) {
-          const s = (b.v0 + i) * 3;
-          if (Math.abs(sk.positions[s]) > 0.012) continue;
-          if (sk.positions[s + 2] > zmax) { zmax = sk.positions[s + 2]; yAt = sk.positions[s + 1]; }
-        }
-        const front = rayFrontZ(0, yAt)!;
-        assert.ok(zmax < front, `${name} body front ${zmax.toFixed(3)} vs throat skin ${front.toFixed(3)}`);
-      }
-    },
-  );
-});
+// The former todo "C5–T2 vertebral bodies and the larynx sit behind the
+// MakeHuman throat skin" is now a passing test in spine-seat.test.ts.

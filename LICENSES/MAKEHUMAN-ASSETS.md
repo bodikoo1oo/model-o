@@ -171,3 +171,34 @@ least-squares affine on nearby fitted body vertices (eyes: 120 nearest,
 0.5 mm RMS; hair helper: all head vertices above y = 1.44 m, 4 mm RMS).
 All proxies are skinned rigidly to the skin `head` bone. Textures are only
 downsampled (Lanczos); no geometry is added.
+
+## Skin texture (head/neck overlay)
+
+`public/skin/mh-skin-texture.json` is built by `scripts/build-mh-skin-texture.py`
+from the same CC0 asset pack (`skins/young_caucasian_female/young_lightskinned_female_diffuse.png`,
+header "This asset was explicitly released as CC0 in september 2020") and the
+hm08 UV layout of `makehuman/data/3dobjs/base.obj` (CC0, same release). The
+texture is downsampled to 2048² (Lanczos) and embedded as a WebP data URI;
+nothing is painted or fitted. The shipped skin has no UV seams, so the
+sidecar lists the hm08 body faces split by (vertex, uv) with a `vmap` back to
+the skin vertex. `src/model/mh-skin-texture.ts` draws it as an overlay on the
+head and neck (same vertices, skeleton and bind as the skin; reusable for the
+whole body with `mask = null`). The map is scaled by the texture's own mean
+neck colour (`tone_ref_linear`) so the textured neck equals the plain skin
+colour where the overlay fades out (35 mm band). The asset pack has no CC0
+skin normal map, so no micro-normal is added.
+
+Display-only adjustments (documented, not tissue):
+
+- Iris: the official `brownlight_eye.png` iris texels (HSV saturation ≥ 0.22)
+  get saturation × 0.78 and value × 0.66 in `scripts/build-mh-head-proxies.py`;
+  it read amber under the ACES studio light. Sclera and pupil are unchanged.
+- Eyes: diffuse multiplier `#d8d2cc`, roughness 0.34, env intensity 0.45 so the
+  sclera does not glow brighter than the face.
+- Hair: MakeHuman draws ponytail01 with alphaToCoverage; without MSAA in the
+  post-processed target it is drawn as an opaque core (alpha ≥ 0.55) plus a
+  blended fringe (alpha ≥ 0.03) of the official alpha map.
+- Hairline shade: the pack has no separate scalp texture and the painted
+  stubble lies under the hair cap, so skin within 10 mm of a hair vertex is
+  tinted toward `#3b2a20` (42 %) with a 14 mm smoothstep fall-off onto the
+  uncovered forehead, temples and nape.
