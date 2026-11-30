@@ -19,7 +19,13 @@ import {
   shankWeight,
   KNEE_BLEND_M,
   type LegSeatLog,
+  isGlutealSkin,
+  legClearance,
+  BUTTOCK_Y_M,
 } from "./leg-pose-seat.ts";
+import { BURBRIDGE_GLUTEAL_SAT_M } from "./derived-sat.ts";
+import { CRANIUM_OCCLUDER_FMA, FEMUR_OCCLUDER_FMA, STERNUM_OCCLUDER_FMA } from "./depth-occluders.ts";
+import { createLegInteriorOccluderMaterial, isLegInteriorOccluderFma } from "./leg-occluder.ts";
 import { finishLegMuscles, reseatLegMuscles, seatLegSkeleton, type LegPipeline } from "./leg-seat-pipeline.ts";
 import { AMATO_PRETIBIAL_M, AMATO_SUPRAMALLEOLAR_M, BONE_MIN_CLEARANCE_M } from "./leg-bone-seat.ts";
 import { legBonePiece, poseLegPoint, sideSkinIndex, HIP_BLEND_M } from "./leg-pose-seat.ts";
@@ -310,5 +316,55 @@ describe("leg clearance constants match their citations", () => {
       assert.ok(w >= last - 1e-12);
       last = w;
     }
+  });
+});
+
+describe("gluteal seat (Burbridge 2007 gluteal SAT)", () => {
+  it("posterior buttock skin gets the 33.2 mm gluteal clearance, the front of the thigh does not", () => {
+    const y = BUTTOCK_Y_M;
+    assert.equal(isGlutealSkin(y, -0.9), true);
+    assert.equal(isGlutealSkin(y, 0.9), false);
+    assert.equal(isGlutealSkin(KNEE_Y_M, -0.9), false);
+    assert.equal(legClearance(y, -0.1, 0, legs.seat.L, -0.9), BURBRIDGE_GLUTEAL_SAT_M);
+    assert.equal(legClearance(y, 0.1, 0, legs.seat.L, 0.9), legSatTarget(y));
+  });
+
+  it("gluteus maximus sits under the buttock skin, mostly at Burbridge depth, never through it", () => {
+    for (const side of ["L", "R"] as const) {
+      const index = sideSkinIndex(skin, side);
+      const m = out.catalog.find((e) => e.id === `gluteus_maximus_${side.toLowerCase()}`)!;
+      let n = 0, deep = 0, outside = 0;
+      for (let i = 0; i < m.verts; i++) {
+        const o = (m.v0 + i) * 3;
+        const h = signedSkinDistance(index, out.positions[o]!, out.positions[o + 1]!, out.positions[o + 2]!, 4);
+        if (!h || !isGlutealSkin(h.qy, h.nz)) continue;
+        n++;
+        if (h.d > -0.001) outside++;
+        if (h.d <= -(BURBRIDGE_GLUTEAL_SAT_M - 0.002)) deep++;
+      }
+      assert.ok(n > 200, `${m.id}: ${n} verts under buttock skin`);
+      assert.equal(outside, 0, `${m.id}: ${outside} verts at the skin`);
+      assert.ok(deep / n >= 0.98, `${m.id}: ${deep}/${n} at >= 31.2 mm`);
+    }
+  });
+});
+
+describe("leg muscle-view interior (no see-through femur windows)", () => {
+  it("only the femurs get the coloured interior occluder", () => {
+    for (const f of FEMUR_OCCLUDER_FMA) assert.equal(isLegInteriorOccluderFma(f), true, f);
+    for (const f of [...CRANIUM_OCCLUDER_FMA, ...STERNUM_OCCLUDER_FMA]) assert.equal(isLegInteriorOccluderFma(f), false, f);
+    assert.equal(isLegInteriorOccluderFma(undefined), false);
+  });
+
+  it("the interior occluder writes colour and depth and is never near-black", () => {
+    const m = createLegInteriorOccluderMaterial();
+    assert.equal(m.colorWrite, true);
+    assert.equal(m.depthWrite, true);
+    assert.equal(m.transparent, false);
+    assert.equal(m.side, THREE.DoubleSide);
+    // sRGB channel maximum, 0..255
+    const peak = (c: THREE.Color) => { const h = c.getHex(); return Math.max(h >> 16, (h >> 8) & 255, h & 255); };
+    assert.ok(peak(m.emissive) >= 40, `emissive ${m.emissive.getHexString()}`);
+    assert.ok(peak(m.color) >= 80, `colour ${m.color.getHexString()}`);
   });
 });

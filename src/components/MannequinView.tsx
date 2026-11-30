@@ -69,6 +69,7 @@ import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
 import type { MakeHumanSkinData } from "@/model/mh-skin";
 import { finishLegMuscles, loadLegSidecars, reseatLegMuscles, seatLegSkeleton, type LegPipeline } from "@/model/leg-seat-pipeline";
 import { attachLegSkinBacking, biasLegTendons, buildLegSkinBacking } from "@/model/leg-skin-backing";
+import { createLegInteriorOccluderMaterial, isLegInteriorOccluderFma } from "@/model/leg-occluder";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
 
@@ -326,6 +327,7 @@ export function MannequinView() {
     });
     const boneMat = new THREE.MeshStandardMaterial({ color: BONE, roughness: 0.45, metalness: 0.12 });
     const depthOccluderMat = createDepthOccluderMaterial();
+    const legInteriorMat = createLegInteriorOccluderMaterial();
     const boneBox = (wMm: number, hMm: number, dMm: number) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(wMm / 1000, hMm / 1000, dMm / 1000), boneMat);
       mesh.userData.layer = "bones";
@@ -1152,7 +1154,7 @@ export function MannequinView() {
           const base = mesh.userData.baseMaterial as THREE.Material | undefined;
           if (mode === "depth") {
             mesh.visible = true;
-            mesh.material = depthOccluderMat;
+            mesh.material = isLegInteriorOccluderFma(fma) ? legInteriorMat : depthOccluderMat;
             mesh.castShadow = false;
           } else if (mode === "boneColor") {
             mesh.visible = true;

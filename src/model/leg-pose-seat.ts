@@ -43,8 +43,8 @@ import type { MakeHumanSkinData } from "./mh-skin.ts";
 import type { MusclesData, MuscleCatalogEntry } from "./bp3d-muscles.ts";
 import type { SkeletonData } from "./bp3d-bones.ts";
 import { SKIN_BONES } from "./body-skin.ts";
-import { AKYER_THIGH_SAT_M, AKYER_CALF_SAT_M } from "./derived-sat.ts";
-import { CROTCH_HEIGHT_MM, KNEE_HEIGHT_MIDPATELLA_MM, MALLEOLUS_MM } from "./body.ts";
+import { AKYER_THIGH_SAT_M, AKYER_CALF_SAT_M, BURBRIDGE_GLUTEAL_SAT_M } from "./derived-sat.ts";
+import { BUTTOCK_HEIGHT_MM, CROTCH_HEIGHT_MM, KNEE_HEIGHT_MIDPATELLA_MM, MALLEOLUS_MM } from "./body.ts";
 import { buildSkinSurfaceIndex, signedSkinDistance, type SkinHit, type SkinSurfaceIndex } from "./skin-surface-distance.ts";
 
 export const KNEE_Y_M = KNEE_HEIGHT_MIDPATELLA_MM / 1000;
@@ -66,7 +66,7 @@ const SOLE_Y_M = 0.04;
 export const LEG_CLEARANCE_SLOPE = 0.35;
 const LEG_CLEARANCE_PASSES = 4;
 /** Verts deeper than this under the skin cannot need a push. */
-const ACTIVE_DEPTH_M = 0.03;
+const ACTIVE_DEPTH_M = 0.04;
 /** Exact triangle distance only near the skin; deeper verts use the nearest vertex. */
 const EXACT_WITHIN_M = 0.035;
 
@@ -369,11 +369,21 @@ export function legSatTarget(y: number): number {
   return LEG_RENDER_CLEARANCE_M + (AKYER_CALF_SAT_M - LEG_RENDER_CLEARANCE_M) * t;
 }
 
-/** Clearance under the skin: sole pads on the plantar surface, cited SAT on thigh/calf. */
-export function legClearance(y: number, z: number, skinNy: number, seat: LegSideSeat): number {
+export const BUTTOCK_Y_M = BUTTOCK_HEIGHT_MM / 1000;
+/** Posterior buttock band (gluteal fold to above the buttock line) where the
+ *  gluteal SAT applies; same band as the derived-SAT "gluteal" region. */
+export function isGlutealSkin(y: number, skinNz: number): boolean {
+  return skinNz < -0.3 && y > CROTCH_Y_M - 0.04 && y < BUTTOCK_Y_M + 0.14;
+}
+
+/** Clearance under the skin: sole pads on the plantar surface, gluteal SAT on
+ *  the posterior buttock, cited SAT on thigh/calf. */
+export function legClearance(y: number, z: number, skinNy: number, seat: LegSideSeat, skinNz = 0): number {
   if (y < SOLE_Y_M && skinNy < -0.6) {
     return z < seat.foot.dst[2] ? NASS_HEEL_PAD_LOADED_M : FOREFOOT_PLANTAR_PAD_WOMEN_M;
   }
+  // Burbridge 2007 (female pelvic CT, n=148): gluteal SAT 33.2 mm.
+  if (isGlutealSkin(y, skinNz)) return BURBRIDGE_GLUTEAL_SAT_M;
   return legSatTarget(y);
 }
 
@@ -483,7 +493,7 @@ export function seatLegMusclesUnderSkin(
         const h = legSkinDistance(index, px[k]!, py[k]!, pz[k]!, 3, EXACT_WITHIN_M);
         if (!h) { nx[k] = ny[k] = nz[k] = 0; continue; }
         nx[k] = h.nx; ny[k] = h.ny; nz[k] = h.nz;
-        need[k] = Math.max(0, h.d + legClearance(py[k]!, pz[k]!, h.ny, s));
+        need[k] = Math.max(0, h.d + legClearance(py[k]!, pz[k]!, h.ny, s, h.nz));
         if (need[k]! > 2e-4) any = true;
         if (pass === 0 && h.d < -ACTIVE_DEPTH_M) active[k] = 0;
       }
