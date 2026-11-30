@@ -19,6 +19,8 @@ import {
   followHeadMuscles,
   followLaryngealCartilage,
   computeLarynxSeat,
+  infrahyoidFrontZ,
+  wrapLarynxWithInfrahyoids,
   cervicalStationsFromFollow,
   cervicalDzAt,
   type HeadFollow,
@@ -274,6 +276,42 @@ describe("shape-preserving head/neck seating", () => {
     if (seat.skinFrontZ != null) {
       assert.ok(z1 <= seat.skinFrontZ - LARYNX_CLEARANCE_M + 0.001, `larynx zmax ${(z1 * 1000).toFixed(1)} mm pokes the neck skin at ${(seat.skinFrontZ * 1000).toFixed(1)} mm`);
     }
+  });
+
+  it("keeps the larynx wrapped by the infrahyoids, not hanging in front of them", async () => {
+    const b = load("../../public/bones/skeleton.bin", "../../public/bones/skeleton.meta.json");
+    const bones = parseBodyPartsSkeleton(b.buf, b.meta as SkeletonMeta);
+    const c = load("../../public/cartilage/laryngeal.bin", "../../public/cartilage/laryngeal.meta.json");
+    const raw = parseBp3dCartilage(c.buf, c.meta as OrgansMeta);
+    const follow = JSON.parse(readFileSync(join(here, "../../public/bones/head-follow.json"), "utf8")) as HeadFollow;
+    const sRaw = readFileSync(join(here, "../../public/skin/female-ansur.bin"));
+    const skin = parseMakeHumanSkin(sRaw.buffer.slice(sRaw.byteOffset, sRaw.byteOffset + sRaw.byteLength));
+    const m = load("../../public/muscles/muscles.bin", "../../public/muscles/muscles.meta.json");
+    const rawMuscles = await decodeBodyPartsMuscles(m.buf, m.meta as MusclesMeta);
+    const followed = followHeadMuscles(rawMuscles, follow);
+    const seated = followLaryngealCartilage(raw, bones, follow, skin);
+    const wrapped = wrapLarynxWithInfrahyoids(followed, seated, rawMuscles, raw, skin);
+    const ids = ["thyroid_cartilage", "cricoid_cartilage", "arytenoid_cartilage", "epiglottis"];
+    let y0 = Infinity, y1 = -Infinity, z1 = -Infinity, midY = 0, n = 0;
+    for (const id of ids) {
+      const organ = seated.catalog.find((o) => o.id === id)!;
+      for (let i = 0; i < organ.verts; i++) {
+        const s = (organ.v0 + i) * 3;
+        const y = seated.positions[s + 1], z = seated.positions[s + 2];
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        if (z > z1) z1 = z;
+        midY += y;
+        n += 1;
+      }
+    }
+    midY /= n;
+    const strapZ = infrahyoidFrontZ(wrapped, midY);
+    assert.ok(strapZ != null, "expected infrahyoid verts at the larynx height");
+    assert.ok(
+      z1 <= strapZ! + 0.003,
+      `larynx zmax ${(z1 * 1000).toFixed(1)} mm hangs ${( (z1 - strapZ!) * 1000).toFixed(1)} mm in front of the infrahyoids at ${(strapZ! * 1000).toFixed(1)} mm`,
+    );
   });
 
   it("keeps each cornea behind the skin and the orbicularis lids", async () => {

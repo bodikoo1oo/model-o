@@ -5,9 +5,11 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { ANSUR_STATURE_MM } from "./body.ts";
 import { SKIN_BONES } from "./body-skin.ts";
-import { parseBp3dLineaAlba, LINEA_ALBA_COLOR, LINEA_ALBA_PREVIOUS_TENDON_COLOR, LINEA_ALBA_ROUGHNESS, LINEA_ALBA_OPACITY, type LineaAlbaMeta } from "./bp3d-linea-alba.ts";
+import { parseBp3dLineaAlba, seatLineaAlbaOnRectus, lineaAlbaRectusGaps, LINEA_ON_RECTUS_MAX_GAP_M, LINEA_ALBA_COLOR, LINEA_ALBA_PREVIOUS_TENDON_COLOR, LINEA_ALBA_ROUGHNESS, LINEA_ALBA_OPACITY, type LineaAlbaMeta } from "./bp3d-linea-alba.ts";
 import { decodeBodyPartsMuscles, type MusclesMeta } from "./bp3d-muscles.ts";
 import { parseMakeHumanSkin } from "./mh-skin.ts";
+import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
+import { seatMusclesInsideEnvelope } from "./muscle-envelope.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const binPath = join(here, "../../public/muscles/linea-alba.bin");
@@ -132,6 +134,31 @@ describe("BodyParts3D linea alba", () => {
     assert.ok(
       Math.abs(gap - official) < 0.012,
       `rectus gap ${(gap * 1000).toFixed(1)} mm vs official linea ${(official * 1000).toFixed(1)} mm`,
+    );
+  });
+
+  it("lies on the seated rectus surface, not as a detached arc in front of it", async () => {
+    const mraw = readFileSync(muscleBin);
+    const mmeta = JSON.parse(readFileSync(muscleMeta, "utf8")) as MusclesMeta;
+    const mus = await decodeBodyPartsMuscles(
+      mraw.buffer.slice(mraw.byteOffset, mraw.byteOffset + mraw.byteLength),
+      mmeta,
+    );
+    const skinRaw = readFileSync(skinBin);
+    const skin = parseMakeHumanSkin(skinRaw.buffer.slice(skinRaw.byteOffset, skinRaw.byteOffset + skinRaw.byteLength));
+    const fRaw = readFileSync(join(here, "../../public/fat/fat.bin"));
+    const fMeta = JSON.parse(readFileSync(join(here, "../../public/fat/fat.meta.json"), "utf8")) as OrgansMeta;
+    const fat = parseHraOrgans(fRaw.buffer.slice(fRaw.byteOffset, fRaw.byteOffset + fRaw.byteLength), fMeta);
+    const seated = seatMusclesInsideEnvelope(mus, skin, fat).muscles;
+    const packedGap = lineaAlbaRectusGaps(parsed, seated);
+    assert.ok(packedGap.n > 100, `expected linea verts near rectus, got ${packedGap.n}`);
+    // The display-time envelope moves the rectus; the packed strip must
+    // be re-seated or it floats centimetres in front (shot 162, 61 mm).
+    const seatedLinea = seatLineaAlbaOnRectus(parsed, seated);
+    const gap = lineaAlbaRectusGaps(seatedLinea, seated);
+    assert.ok(
+      gap.maxGapM <= LINEA_ON_RECTUS_MAX_GAP_M + 1e-4,
+      `linea–rectus max gap ${(gap.maxGapM * 1000).toFixed(1)} mm exceeds ${(LINEA_ON_RECTUS_MAX_GAP_M * 1000).toFixed(0)} mm (packed was ${(packedGap.maxGapM * 1000).toFixed(1)} mm)`,
     );
   });
 

@@ -473,12 +473,34 @@ function neckSkinFrontZ(skin: MakeHumanSkinData | undefined, y: number, half = 0
   return n ? zmax : null;
 }
 
+/** Anterior surface of the strap muscles that wrap the larynx
+ *  (sternohyoid, sternothyroid, thyrohyoid). Omohyoid is more
+ *  lateral and is not used as an anterior cap. */
+const LARYNX_STRAP_RE = /^(sternohyoid|sternothyroid|thyrohyoid)_/;
+
+export function infrahyoidFrontZ(muscles: MusclesData, midY: number, bandM = 0.025): number | null {
+  let zmax = -Infinity, n = 0;
+  for (const mu of muscles.catalog) {
+    if (!LARYNX_STRAP_RE.test(mu.id)) continue;
+    for (let i = 0; i < mu.verts; i++) {
+      const s = (mu.v0 + i) * 3;
+      if (Math.abs(muscles.positions[s + 1]! - midY) > bandM) continue;
+      const z = muscles.positions[s + 2]!;
+      if (z > zmax) zmax = z;
+      n += 1;
+    }
+  }
+  return n ? zmax : null;
+}
+
 export function computeLarynxSeat(
   cartilage: OrgansData,
   bones: SkeletonData,
   follow?: HeadFollow | null,
   skin?: MakeHumanSkinData,
+  muscles?: MusclesData,
 ): LarynxSeat {
+
   const ids = new Set(["thyroid_cartilage", "cricoid_cartilage", "arytenoid_cartilage", "epiglottis"]);
   const organs = cartilage.catalog.filter((c) => ids.has(c.id));
   const pos = cartilage.positions.slice();
@@ -520,17 +542,20 @@ export function computeLarynxSeat(
     if (zmin < need) dz += need - zmin;
   }
   const skinZ = neckSkinFrontZ(skin, midY + dy);
-  if (skinZ != null) {
+  const applyFrontCap = (cap: number | null) => {
+    if (cap == null) return;
     const zmax = box.max[2] + dy + dz;
-    const cap = skinZ - LARYNX_CLEARANCE_M;
     if (zmax > cap) dz -= zmax - cap;
-    // Prefer staying anterior to the vertebrae if the two caps fight.
     if (body) {
       const zmin = box.min[2] + dy + dz;
       const floor = body.zmax + 0.0005;
       if (zmin < floor) dz += floor - zmin;
     }
-  }
+  };
+  // Skin first, then the strap-muscle anterior surface, so the larynx
+  // stays wrapped by the infrahyoids instead of hanging in front of
+  // them (shot 161). Prefer staying anterior to C4–C6 if the caps fight.
+  applyFrontCap(skinZ != null ? skinZ - LARYNX_CLEARANCE_M : null);
   const blended = follow
     ? (() => {
         const ctx = cervicalStationsFromFollow(follow);
@@ -557,9 +582,10 @@ export function followLaryngealCartilage(
   bones: SkeletonData,
   follow?: HeadFollow | null,
   skin?: MakeHumanSkinData,
+  muscles?: MusclesData,
 ): OrgansData {
   const ids = new Set(["thyroid_cartilage", "cricoid_cartilage", "arytenoid_cartilage", "epiglottis"]);
-  const seat = computeLarynxSeat(data, bones, follow, skin);
+  const seat = computeLarynxSeat(data, bones, follow, skin, muscles);
   const positions = data.positions.slice();
   for (const organ of data.catalog) {
     if (!ids.has(organ.id)) continue;
@@ -571,6 +597,102 @@ export function followLaryngealCartilage(
     }
   }
   return { ...data, positions };
+}
+
+/**
+ * Official packed strap muscles sit a few millimetres in front of the
+ * thyroid cartilage and wrap it. Cervical follow moves the infrahyoids
+ * back with the neck while the larynx is then pushed forward to stay
+ * anterior to C4–C6, leaving a gap (shot 161). Restore the official
+ * relative AP by a single rigid Z translation of the strap muscles
+ * (sternohyoid, sternothyroid, thyrohyoid). Official mesh shape is
+ * unchanged. The translation is clamped to stay inside the neck skin.
+ */
+const STRAP_ID_RE = /^(sternohyoid|sternothyroid|thyrohyoid)_/;
+
+function organZmaxAt(data: OrgansData, ids: Set<string>, midY: number, bandM = 0.04): number | null {
+  let zmax = -Infinity, n = 0, y0 = Infinity, y1 = -Infinity;
+  for (const o of data.catalog) {
+    if (!ids.has(o.id)) continue;
+    for (let i = 0; i < o.verts; i++) {
+      const s = (o.v0 + i) * 3;
+      const y = data.positions[s + 1]!, z = data.positions[s + 2]!;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (Math.abs(y - midY) > bandM) continue;
+      if (z > zmax) zmax = z;
+      n++;
+    }
+  }
+  if (n) return zmax;
+  // Fall back to the whole organ if the band was empty.
+  return y1 > y0 ? zmax : null;
+}
+
+function strapZmaxAt(data: MusclesData, midY: number, bandM = 0.04): number | null {
+  let zmax = -Infinity, n = 0;
+  for (const mu of data.catalog) {
+    if (!STRAP_ID_RE.test(mu.id)) continue;
+    for (let i = 0; i < mu.verts; i++) {
+      const s = (mu.v0 + i) * 3;
+      if (Math.abs(data.positions[s + 1]! - midY) > bandM) continue;
+      const z = data.positions[s + 2]!;
+      if (z > zmax) zmax = z;
+      n++;
+    }
+  }
+  return n ? zmax : null;
+}
+
+function larynxMidY(data: OrgansData, ids: Set<string>): number | null {
+  let y0 = Infinity, y1 = -Infinity, n = 0;
+  for (const o of data.catalog) {
+    if (!ids.has(o.id)) continue;
+    for (let i = 0; i < o.verts; i++) {
+      const y = data.positions[(o.v0 + i) * 3 + 1]!;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      n++;
+    }
+  }
+  return n ? (y0 + y1) / 2 : null;
+}
+
+export function wrapLarynxWithInfrahyoids(
+  muscles: MusclesData,
+  seatedCartilage: OrgansData,
+  packedMuscles: MusclesData,
+  packedCartilage: OrgansData,
+  skin?: MakeHumanSkinData,
+): MusclesData {
+  const ids = new Set(["thyroid_cartilage", "cricoid_cartilage", "arytenoid_cartilage", "epiglottis"]);
+  const packedMid = larynxMidY(packedCartilage, ids);
+  const seatedMid = larynxMidY(seatedCartilage, ids);
+  if (packedMid == null || seatedMid == null) return muscles;
+  const packedLarynx = organZmaxAt(packedCartilage, ids, packedMid);
+  const seatedLarynx = organZmaxAt(seatedCartilage, ids, seatedMid);
+  const packedStrap = strapZmaxAt(packedMuscles, packedMid);
+  const seatedStrap = strapZmaxAt(muscles, seatedMid);
+  if (packedLarynx == null || seatedLarynx == null || packedStrap == null || seatedStrap == null) return muscles;
+  const officialLead = packedStrap - packedLarynx;
+  let dz = seatedLarynx + officialLead - seatedStrap;
+  if (Math.abs(dz) < 0.001) return muscles;
+  if (skin) {
+    const skinZ = neckSkinFrontZ(skin, seatedMid);
+    if (skinZ != null) {
+      const cap = skinZ - LARYNX_CLEARANCE_M;
+      if (seatedStrap + dz > cap) dz = cap - seatedStrap;
+    }
+  }
+  if (Math.abs(dz) < 0.001) return muscles;
+  const positions = muscles.positions.slice();
+  for (const mu of muscles.catalog) {
+    if (!STRAP_ID_RE.test(mu.id)) continue;
+    for (let i = 0; i < mu.verts; i++) {
+      positions[(mu.v0 + i) * 3 + 2] += dz;
+    }
+  }
+  return { ...muscles, positions };
 }
 
 export function followCervicalEsophagus(data: OrgansData, follow: HeadFollow): OrgansData {

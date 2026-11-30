@@ -37,8 +37,15 @@ const SUPERFICIAL_STEMS = new Set<string>([
   "corrugator_supercilii",
   "masseter",
   "temporalis",
-  // Neck
+  // Neck. Infrahyoids are the superficial layer of the anterior
+  // cervical triangle once platysma is reflected (platysma is already
+  // parked with the deep set). Without them the default side view
+  // leaves the larynx hanging in an empty gap in front of SCM.
   "sternocleidomastoid",
+  "sternohyoid",
+  "sternothyroid",
+  "thyrohyoid",
+  "omohyoid",
   // Torso wall and shoulder (OpenStax 1105 superficial).
   "pectoralis_major",
   "deltoid",

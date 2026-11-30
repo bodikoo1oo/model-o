@@ -55,13 +55,14 @@ import { createMakeHumanSkin, loadMakeHumanSkin, MH_APOSE_ABD_DEG } from "@/mode
 import { attachBodyPartsSkeleton, createBoneMaterial, loadBodyPartsSkeleton, setHighlightedBone, type RealBoneHandle } from "@/model/bp3d-bones";
 import { attachHraOrgans, createOrganHighlightMaterial, loadHraOrgans, setHighlightedOrgan, type RealOrganHandle } from "@/model/hra-organs";
 import { loadBp3dViscera } from "@/model/bp3d-viscera";
-import { attachBp3dLineaAlba, loadBp3dLineaAlba } from "@/model/bp3d-linea-alba";
+import { attachBp3dLineaAlba, loadBp3dLineaAlba, seatLineaAlbaOnRectus } from "@/model/bp3d-linea-alba";
 import { attachBp3dCartilage, loadBp3dCartilage } from "@/model/bp3d-cartilage";
 import { attachBp3dHandIntrinsics, loadBp3dHandIntrinsics } from "@/model/bp3d-hand-intrinsics";
 import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
-import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage, loadHeadFollow, type HeadFollow } from "@/model/head-follow";
+import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
+  wrapLarynxWithInfrahyoids, loadHeadFollow, type HeadFollow } from "@/model/head-follow";
 import type { MakeHumanSkinData } from "@/model/mh-skin";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
@@ -1246,14 +1247,34 @@ export function MannequinView() {
       } catch (err) {
         console.warn("HuBMAP HRA fat/mammary failed", err);
       }
+      let seatedCartilageEarly: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;
       let followedMuscles: Awaited<ReturnType<typeof loadBodyPartsMuscles>> | null = null;
       try {
         const muscleData = await loadBodyPartsMuscles();
         if (!skinCancelled) {
           const followed = headFollow ? followHeadMuscles(muscleData, headFollow) : muscleData;
+          let wrapped = followed;
+          let earlyCartilage: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;
+          let earlySeatedCartilage: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;
+          try {
+            earlyCartilage = await loadBp3dCartilage();
+            earlySeatedCartilage = skeletonData
+              ? followLaryngealCartilage(earlyCartilage, skeletonData, headFollow, mhSkinData ?? undefined)
+              : earlyCartilage;
+            wrapped = wrapLarynxWithInfrahyoids(
+              followed,
+              earlySeatedCartilage,
+              muscleData,
+              earlyCartilage,
+              mhSkinData ?? undefined,
+            );
+          } catch (err) {
+            console.warn("larynx wrap failed, infrahyoids stay on the cervical follow", err);
+          }
           const seated = mhSkinData
-            ? seatMusclesInsideEnvelope(followed, mhSkinData, fatDataForSeat).muscles
-            : followed;
+            ? seatMusclesInsideEnvelope(wrapped, mhSkinData, fatDataForSeat).muscles
+            : wrapped;
+          if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
           hasRealMuscles = true;
@@ -1297,7 +1318,8 @@ export function MannequinView() {
       try {
         const lineaData = await loadBp3dLineaAlba();
         if (!skinCancelled) {
-          realLineaAlba = attachBp3dLineaAlba(skinJoints, lineaData, realMuscleHi);
+          const seatedLinea = followedMuscles ? seatLineaAlbaOnRectus(lineaData, followedMuscles) : lineaData;
+          realLineaAlba = attachBp3dLineaAlba(skinJoints, seatedLinea, realMuscleHi);
         }
       } catch (err) {
         console.warn("BodyParts3D linea alba failed", err);
@@ -1314,7 +1336,13 @@ export function MannequinView() {
         const cartilageData = await loadBp3dCartilage();
         if (!skinCancelled) {
           const seatedCartilage = skeletonData
-            ? followLaryngealCartilage(cartilageData, skeletonData, headFollow, mhSkinData ?? undefined)
+            ? followLaryngealCartilage(
+                cartilageData,
+                skeletonData,
+                headFollow,
+                mhSkinData ?? undefined,
+                followedMuscles ?? undefined,
+              )
             : cartilageData;
           realCartilage = attachBp3dCartilage(skinJoints, seatedCartilage, realMuscleHi);
         }

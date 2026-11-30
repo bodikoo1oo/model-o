@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { SKIN_BONES, type SkinJoints } from "./body-skin.ts";
 import { parseHraOrgans, type OrgansData, type OrgansMeta, type RealOrganHandle } from "./hra-organs.ts";
+import type { MusclesData } from "./bp3d-muscles.ts";
 
 export const BP3D_LINEA_ALBA_URL = "/muscles/linea-alba.bin";
 export const BP3D_LINEA_ALBA_META_URL = "/muscles/linea-alba.meta.json";
@@ -48,6 +49,90 @@ export function loadBp3dLineaAlba(
     });
   }
   return cached;
+}
+
+
+/** Display-time seat: the packed linea was capped to the skin, but the
+ *  rectus then move under the muscle envelope, leaving the official
+ *  strip as a detached arc in front of the abdomen (shot 162). Pull
+ *  each linea vertex onto the anterior rectus surface. Official
+ *  topology is unchanged; this is a Z translation only. */
+export const LINEA_ON_RECTUS_MAX_GAP_M = 0.003;
+const LINEA_OFFSET_M = 0.0005; // sit just on the rectus, not through it
+const LINEA_Y_BAND_M = 0.008;
+const LINEA_X_WINDOW_M = 0.035;
+
+export type LineaRectusGap = { maxGapM: number; meanGapM: number; n: number };
+
+export function lineaAlbaRectusGaps(linea: OrgansData, muscles: MusclesData): LineaRectusGap {
+  const entry = linea.catalog.find((o) => o.id === "linea_alba") ?? linea.catalog[0];
+  if (!entry) return { maxGapM: 0, meanGapM: 0, n: 0 };
+  const bands = rectusAnteriorBands(muscles);
+  let maxGap = 0, sum = 0, n = 0;
+  for (let i = 0; i < entry.verts; i++) {
+    const s = (entry.v0 + i) * 3;
+    const y = linea.positions[s + 1]!;
+    const z = linea.positions[s + 2]!;
+    const rz = rectusAnteriorZ(bands, y);
+    if (rz == null) continue;
+    const gap = z - rz; // positive: linea in front of the rectus
+    const abs = Math.abs(gap);
+    if (abs > maxGap) maxGap = abs;
+    sum += abs;
+    n += 1;
+  }
+  return { maxGapM: maxGap, meanGapM: n ? sum / n : 0, n };
+}
+
+type RectusBand = { zmax: number; n: number };
+
+function rectusAnteriorBands(muscles: MusclesData): Map<number, RectusBand> {
+  const bands = new Map<number, RectusBand>();
+  for (const mu of muscles.catalog) {
+    if (mu.stem !== "rectus_abdominis" && !mu.id.startsWith("rectus_abdominis")) continue;
+    for (let i = 0; i < mu.verts; i++) {
+      const s = (mu.v0 + i) * 3;
+      const x = muscles.positions[s]!, y = muscles.positions[s + 1]!, z = muscles.positions[s + 2]!;
+      if (Math.abs(x) > LINEA_X_WINDOW_M) continue;
+      const k = Math.floor(y / LINEA_Y_BAND_M);
+      let b = bands.get(k);
+      if (!b) {
+        b = { zmax: -Infinity, n: 0 };
+        bands.set(k, b);
+      }
+      if (z > b.zmax) b.zmax = z;
+      b.n += 1;
+    }
+  }
+  return bands;
+}
+
+function rectusAnteriorZ(bands: Map<number, RectusBand>, y: number): number | null {
+  const k0 = Math.floor(y / LINEA_Y_BAND_M);
+  let zmax = -Infinity, n = 0;
+  for (let dk = -2; dk <= 2; dk++) {
+    const b = bands.get(k0 + dk);
+    if (!b || b.n === 0) continue;
+    if (b.zmax > zmax) zmax = b.zmax;
+    n += b.n;
+  }
+  return n ? zmax : null;
+}
+
+export function seatLineaAlbaOnRectus(linea: OrgansData, muscles: MusclesData): OrgansData {
+  const entry = linea.catalog.find((o) => o.id === "linea_alba") ?? linea.catalog[0];
+  if (!entry) return linea;
+  const bands = rectusAnteriorBands(muscles);
+  if (bands.size === 0) return linea;
+  const positions = linea.positions.slice();
+  for (let i = 0; i < entry.verts; i++) {
+    const s = (entry.v0 + i) * 3;
+    const y = positions[s + 1]!;
+    const rz = rectusAnteriorZ(bands, y);
+    if (rz == null) continue;
+    positions[s + 2] = rz + LINEA_OFFSET_M;
+  }
+  return { ...linea, positions };
 }
 
 export function attachBp3dLineaAlba(

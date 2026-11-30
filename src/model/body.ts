@@ -60,6 +60,10 @@ export const BREADTH = {
 export const DEPTH = {
   chestMm: 247.40,
   waistMm: 213.03,
+  /** ANSUR II women, public working data, n=1986, same file as chest/waist
+   * depth (Gordon et al. 2014, NATICK/TR-15/007). Surface (soft-tissue)
+   * buttocks depth, not a bony pelvis AP. */
+  buttockMm: 232.93,
 };
 
 /** Tape circumferences, same sample. A circular section uses r = C / 2π. */
@@ -109,6 +113,12 @@ export const INTERNIPPLE_MM = 222;
  * (Gordon et al. 2014, NATICK/TR-15/007). Chest height is the vertical
  * distance from the standing surface to the right chest (bust) point. */
 export const CHEST_HEIGHT_MM = 1171.64;
+/** ANSUR II women, public working data, n=1986, same file as DEPTH
+ * (Gordon et al. 2014, NATICK/TR-15/007). Vertical distance from the
+ * standing surface to the omphalion (waist) and to the posterior
+ * buttocks prominence. */
+export const WAIST_HEIGHT_OMPHALION_MM = 980.15;
+export const BUTTOCK_HEIGHT_MM = 833.74;
 /** ANSUR II women, public working data, n=1986, same file as chest
  * breadth/depth (Gordon et al. 2014, NATICK/TR-15/007). The
  * interpupillarybreadth column is stored in tenths of a millimetre;

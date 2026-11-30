@@ -10,6 +10,13 @@
  * — those smeared tendinous intersections on rectus and the obliques,
  * and a nearest-normal clamp crushed official sheet topology.
  *
+ * A first, thickness-preserving sagittal slide moves posterior trunk
+ * muscles that sit short of the skin's back surface (gluteus, lats,
+ * erectors) onto that surface before any anterior cap runs. Capping
+ * only the front, leaving the back short, had flattened the torso
+ * muscle layer into a thin sagittal board (shot 162). No volume is
+ * invented: official meshes are translated, not grown.
+ *
  * Margin where no official fat mesh is present: Lemon et al. 2021,
  * already used as SOFT_TISSUE_M.sternum in scripts/bp3d_regional_fit.py,
  * 12.98 mm skin-surface to anterior sternal cortex in women (n=21,
@@ -344,6 +351,108 @@ function sideSign(joint: string, id: string): number {
   return 0;
 }
 
+/** Named posterior trunk/hip muscles. Also auto-classified when a
+ *  muscle's mid-Z at a Y-band is behind the skin mid-Z. */
+const POSTERIOR_SLIDE_RE =
+  /trapezius|latissimus|gluteus|iliocostalis|longissimus|spinalis|multifidus|rhomboid|splenius|semispinalis|quadratus_lumborum/;
+
+const POSTERIOR_MID_BIAS_M = 0.015;
+const POSTERIOR_SLIDE_MIN_M = 0.002;
+const Y_BAND_M = 0.020;
+
+type ZBand = { zmin: number; zmax: number; sz: number; n: number };
+
+function muscleYBands(pos: Float32Array, muscle: MuscleCatalogEntry): Map<number, ZBand> {
+  const bands = new Map<number, ZBand>();
+  for (let i = 0; i < muscle.verts; i++) {
+    const s = (muscle.v0 + i) * 3;
+    const y = pos[s + 1]!, z = pos[s + 2]!;
+    const k = Math.floor(y / Y_BAND_M);
+    let b = bands.get(k);
+    if (!b) {
+      b = { zmin: Infinity, zmax: -Infinity, sz: 0, n: 0 };
+      bands.set(k, b);
+    }
+    if (z < b.zmin) b.zmin = z;
+    if (z > b.zmax) b.zmax = z;
+    b.sz += z;
+    b.n += 1;
+  }
+  return bands;
+}
+
+/**
+ * Thickness-preserving posterior slide: if a posterior muscle's back
+ * surface sits short of skin.zmin + margin, translate that Y-band
+ * backward up to the cap, without pushing its front past skin.zmax −
+ * margin. Applied as a low-frequency field so official inscriptions
+ * move together.
+ */
+function torsoYProfile(torso: Map<number, Cell>): Map<number, { zmin: number; zmax: number; n: number }> {
+  const out = new Map<number, { zmin: number; zmax: number; n: number }>();
+  for (const [k, c] of torso) {
+    const iy = Math.floor(k / 1024);
+    if (k - iy * 1024 < 0) continue; // defensive; keys are iy*1024+ix with ix possibly small
+    let b = out.get(iy);
+    if (!b) {
+      b = { zmin: Infinity, zmax: -Infinity, n: 0 };
+      out.set(iy, b);
+    }
+    if (c.zmin < b.zmin) b.zmin = c.zmin;
+    if (c.zmax > b.zmax) b.zmax = c.zmax;
+    b.n += c.n;
+  }
+  return out;
+}
+
+function yProfileAt(profile: Map<number, { zmin: number; zmax: number; n: number }>, y: number) {
+  const iy = iyOf(y);
+  let zmin = Infinity, zmax = -Infinity, n = 0;
+  for (let d = -1; d <= 1; d++) {
+    const b = profile.get(iy + d);
+    if (!b) continue;
+    if (b.zmin < zmin) zmin = b.zmin;
+    if (b.zmax > zmax) zmax = b.zmax;
+    n += b.n;
+  }
+  return n ? { zmin, zmax, n } : null;
+}
+
+function posteriorSlideRequired(
+  muscle: MuscleCatalogEntry,
+  margin: number,
+  x: number,
+  y: number,
+  _z: number,
+  bands: Map<number, ZBand>,
+  useGrid: Map<number, Cell>,
+  torso: Map<number, Cell>,
+  yProfile: Map<number, { zmin: number; zmax: number; n: number }>,
+): number {
+  const b = bands.get(Math.floor(y / Y_BAND_M));
+  if (!b || b.n < 8) return 0;
+  const named = POSTERIOR_SLIDE_RE.test(muscle.id);
+  const skinFb = columnFor(useGrid, torso, x, y, muscle.joint);
+  const ySkin = yProfileAt(yProfile, y);
+  // Use the full-width back of the torso at this height for named
+  // posterior muscles so a local XY cell (which may miss the buttock
+  // pole) cannot leave gluteus sitting 6 cm in front of the skin.
+  const back = named && ySkin ? ySkin : skinFb;
+  const front = skinFb ?? ySkin;
+  if (!back || !front) return 0;
+  const skinMid = (back.zmin + front.zmax) / 2;
+  const musMid = b.sz / b.n;
+  if (!named && musMid >= skinMid + POSTERIOR_MID_BIAS_M) return 0;
+  const zMin = back.zmin + margin;
+  const zMax = front.zmax - margin;
+  if (zMax <= zMin) return 0;
+  let d = zMin - b.zmin;
+  if (d >= -POSTERIOR_SLIDE_MIN_M) return 0;
+  if (b.zmax + d > zMax) d = zMax - b.zmax;
+  if (d >= -POSTERIOR_SLIDE_MIN_M) return 0;
+  return d;
+}
+
 export function seatMusclesInsideEnvelope(
   muscles: MusclesData,
   skin: MakeHumanSkinData,
@@ -361,6 +470,7 @@ export function seatMusclesInsideEnvelope(
   const fatGrid = fat
     ? buildGrid(fat.positions, fat.positions.length / 3, () => true)
     : null;
+  const yProfile = torsoYProfile(torso);
 
   const pos = new Float32Array(muscles.positions);
   const moved = new Uint8Array(pos.length / 3);
@@ -384,8 +494,18 @@ export function seatMusclesInsideEnvelope(
     if (skinFb) {
       const zMax = skinFb.zmax - margin;
       const zMin = skinFb.zmin + margin;
-      if (z > zMax) nz = zMax;
-      else if (z < zMin && zMin < zMax) nz = zMin;
+      const posterior = POSTERIOR_SLIDE_RE.test(muscle.id);
+      const complete = skinFb.zmax - skinFb.zmin >= 0.080;
+      // Do not slam a posterior muscle onto a shallow / back-only cell
+      // (that had flattened gluteus into a thin anterior wedge).
+      if (z > zMax && (!posterior || (complete && z > (skinFb.zmin + skinFb.zmax) / 2))) nz = zMax;
+      else if (posterior) {
+        // Back containment is a final per-vertex clamp after the
+        // Y-band slide. A low-frequency field here dragged the gluteal
+        // pole forward from a more anterior lateral cell.
+      } else if (z < zMin && zMin < zMax) {
+        nz = zMin;
+      }
       if (sign !== 0) {
         const lat = sign > 0 ? skinFb.xmax : -skinFb.xmin;
         const cap = lat - margin;
@@ -447,6 +567,40 @@ export function seatMusclesInsideEnvelope(
   for (const muscle of muscles.catalog) {
     const margin = marginFor(muscle.joint);
     if (margin === null) continue;
+    // Sagittal slide first, so later anterior caps cannot flatten a
+    // muscle that still had unused slack on the back of the skin.
+    if (!isLimbJoint(muscle.joint)) {
+      const bands = muscleYBands(pos, muscle);
+      const useGrid = skinGridFor(muscle.joint, torso, armL, armR, legL, legR);
+      // One Z translation per Y-band (thickness-preserving). A low-frequency
+      // XY taper diluted the slide at the gluteal pole and left the
+      // buttock 6 cm short of the skin (shot 162).
+      const bandDz = new Map<number, number>();
+      for (const [k, b] of bands) {
+        if (b.n < 8) continue;
+        const y = (k + 0.5) * Y_BAND_M;
+        const xMid = 0; // column/profile lookup is Y-driven for named posterior muscles
+        const d = posteriorSlideRequired(muscle, margin, xMid, y, b.sz / b.n, bands, useGrid, torso, yProfile);
+        if (d < 0) bandDz.set(k, d);
+      }
+      if (bandDz.size) {
+        // Smooth adjacent bands so a 20 mm step does not shear the sheet.
+        const smoothed = new Map<number, number>();
+        for (const [k, d] of bandDz) {
+          let s = d, w = 1;
+          const prev = bandDz.get(k - 1), next = bandDz.get(k + 1);
+          if (prev != null) { s += prev; w += 1; }
+          if (next != null) { s += next; w += 1; }
+          smoothed.set(k, s / w);
+        }
+        for (let i = 0; i < muscle.verts; i++) {
+          const s = (muscle.v0 + i) * 3;
+          const k = Math.floor(pos[s + 1]! / Y_BAND_M);
+          const d = smoothed.get(k) ?? bandDz.get(k);
+          if (d) pos[s + 2] += d;
+        }
+      }
+    }
     applyLowFrequencySeat(muscle, margin, false);
     // Second pass: leftover cap only, also low-frequency, so a tapered
     // residual cannot leave a shelf and is not a per-vertex clamp.
@@ -462,6 +616,35 @@ export function seatMusclesInsideEnvelope(
       if (d > 1e-6 && d <= CLEANUP_M) {
         pos[s] += req.dx;
         pos[s + 2] += req.dz;
+      }
+    }
+    if (!isLimbJoint(muscle.joint) && POSTERIOR_SLIDE_RE.test(muscle.id)) {
+      const bands = muscleYBands(pos, muscle);
+      const useGrid = skinGridFor(muscle.joint, torso, armL, armR, legL, legR);
+      const bandDz = new Map<number, number>();
+      for (const [k, b] of bands) {
+        if (b.n < 8) continue;
+        const y = (k + 0.5) * Y_BAND_M;
+        const d = posteriorSlideRequired(muscle, margin, 0, y, b.sz / b.n, bands, useGrid, torso, yProfile);
+        if (d < 0) bandDz.set(k, d);
+      }
+      for (let i = 0; i < muscle.verts; i++) {
+        const s = (muscle.v0 + i) * 3;
+        const k = Math.floor(pos[s + 1]! / Y_BAND_M);
+        const d = bandDz.get(k);
+        if (d) pos[s + 2] += d;
+      }
+      // Direct clamp of verts that now poke a real local back surface.
+      // Not a field: a lateral cell must not move the gluteal pole.
+      for (let i = 0; i < muscle.verts; i++) {
+        const s = (muscle.v0 + i) * 3;
+        const x = pos[s]!, y = pos[s + 1]!, z = pos[s + 2]!;
+        const skinFb = columnFor(useGrid, torso, x, y, muscle.joint);
+        if (!skinFb) continue;
+        const zMin = skinFb.zmin + margin;
+        if (skinFb.zmax - skinFb.zmin >= minSlabM(muscle.joint) && z < zMin) {
+          pos[s + 2] = zMin;
+        }
       }
     }
   }
