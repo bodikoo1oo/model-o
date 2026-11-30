@@ -14,7 +14,12 @@ import { decodeBodyPartsMuscles, type MusclesData, type MusclesMeta, type Muscle
 import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
 import { parseBodyPartsSkeleton, type SkeletonMeta, type SkeletonData } from "./bp3d-bones.ts";
 import { followHeadMuscles, type HeadFollow } from "./head-follow.ts";
-import { seatMusclesInsideEnvelope } from "./muscle-envelope.ts";
+import {
+  seatMusclesInsideEnvelope,
+  BURBRIDGE_GLUTEAL_SAT_M,
+  TUGRUL_VENTROGLUTEAL_SAT_M,
+} from "./muscle-envelope.ts";
+import { meshQuality, edgeLengthDelta } from "./shape-quality.ts";
 import { isDefaultMuscleVisible } from "./muscle-layers.ts";
 import {
   DEPTH,
@@ -482,14 +487,25 @@ describe("sagittal muscle-layer seating", () => {
     // Posterior clearance: after the sagittal slide the back of the
     // default-visible layer should sit near the skin, not centimetres in front.
     const waistBackSlack = waist.muscleDefaultZminMm - (waist.skinZminMm + 13);
-    const buttockBackSlack = buttock.muscleDefaultZminMm - (buttock.skinZminMm + 13);
+    // Buttock pole target is Burbridge 2007 female gluteal SAT (33.2 mm),
+    // not the sternal Lemon 13 mm margin. Official HRA has no gluteal fat.
+    const buttockSatMm = BURBRIDGE_GLUTEAL_SAT_M * 1000;
+    const buttockBackSlack = buttock.muscleDefaultZminMm - (buttock.skinZminMm + buttockSatMm);
     assert.ok(
       waistBackSlack <= 20,
       `waist muscle back is still ${waistBackSlack.toFixed(1)} mm short of the skin cap`,
     );
     assert.ok(
-      buttockBackSlack <= 20,
-      `buttock muscle back is still ${buttockBackSlack.toFixed(1)} mm short of the skin cap`,
+      Math.abs(buttockSatMm - 33.2) < 0.05,
+      "Burbridge gluteal SAT constant drifted",
+    );
+    assert.ok(
+      buttockBackSlack <= 15,
+      `buttock muscle back is ${buttockBackSlack.toFixed(1)} mm short of the Burbridge SAT cap`,
+    );
+    assert.ok(
+      buttockBackSlack >= -8,
+      `buttock muscle sits ${(-buttockBackSlack).toFixed(1)} mm behind the Burbridge SAT cap (into the fat / through the skin)`,
     );
     // Muscle must not poke far in front of the skin.
     assert.ok(waist.muscleDefaultZmaxMm <= waist.skinZmaxMm + 3, "waist muscle pokes the front skin");
@@ -564,5 +580,137 @@ describe("sagittal muscle-layer seating", () => {
     // thinner than the skin (breast, subcutaneous fat). Require a
     // substantial overlap, not a thin-board sliver.
     assert.ok(iou >= 0.45, `muscle vs skin side-silhouette IoU ${(iou * 100).toFixed(1)}% is under 45%`);
+  });
+
+  it("keeps gluteus maximus continuous with the hamstrings and not poking the skin", async () => {
+    const { skin, raw, muscles } = await loadSeated();
+    const closest = (aId: string, bId: string, data: MusclesData) => {
+      const A = data.catalog.find((c) => c.id === aId)!;
+      const B = data.catalog.find((c) => c.id === bId)!;
+      const stepA = Math.max(1, Math.floor(A.verts / 800));
+      const stepB = Math.max(1, Math.floor(B.verts / 800));
+      let min = Infinity;
+      for (let i = 0; i < A.verts; i += stepA) {
+        const s = (A.v0 + i) * 3;
+        const x = data.positions[s]!, y = data.positions[s + 1]!, z = data.positions[s + 2]!;
+        for (let j = 0; j < B.verts; j += stepB) {
+          const t = (B.v0 + j) * 3;
+          const d = Math.hypot(x - data.positions[t]!, y - data.positions[t + 1]!, z - data.positions[t + 2]!);
+          if (d < min) min = d;
+        }
+      }
+      return min;
+    };
+    for (const side of ["l", "r"] as const) {
+      const packed = closest(`gluteus_maximus_${side}`, `biceps_femoris_lh_${side}`, raw);
+      const seated = closest(`gluteus_maximus_${side}`, `biceps_femoris_lh_${side}`, muscles);
+      console.log(
+        `gluteus_maximus_${side}–biceps_femoris_lh packed ${(packed * 1000).toFixed(1)} mm  seated ${(seated * 1000).toFixed(1)} mm`,
+      );
+      // Packed official contact is ~14 mm. The previous sagittal slide
+      // opened this to ~62 mm (hanging lobe). Allow a little taper slack.
+      assert.ok(
+        seated <= 0.028,
+        `gluteus–hamstring gap on ${side} is ${(seated * 1000).toFixed(1)} mm (packed ${(packed * 1000).toFixed(1)} mm)`,
+      );
+    }
+    // Local back poke of default-visible gluteus maximus.
+    const CELL = 0.02;
+    type C = { zmin: number; zmax: number; n: number };
+    const g = new Map<string, C>();
+    const sp = skin.positions;
+    for (let i = 0; i < sp.length; i += 3) {
+      const x = sp[i]!, y = sp[i + 1]!, z = sp[i + 2]!;
+      const k = `${Math.floor(y / CELL)},${Math.floor((x + 0.5) / CELL)}`;
+      let c = g.get(k);
+      if (!c) {
+        c = { zmin: Infinity, zmax: -Infinity, n: 0 };
+        g.set(k, c);
+      }
+      if (z < c.zmin) c.zmin = z;
+      if (z > c.zmax) c.zmax = z;
+      c.n += 1;
+    }
+    let maxPoke = 0;
+    let at = "";
+    for (const side of ["l", "r"] as const) {
+      const m = muscles.catalog.find((c) => c.id === `gluteus_maximus_${side}`)!;
+      for (let i = 0; i < m.verts; i++) {
+        const s = (m.v0 + i) * 3;
+        const x = muscles.positions[s]!, y = muscles.positions[s + 1]!, z = muscles.positions[s + 2]!;
+        const ix = Math.floor((x + 0.5) / CELL), iy = Math.floor(y / CELL);
+        let zmin = Infinity, zmax = -Infinity, n = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const c = g.get(`${iy + dy},${ix + dx}`);
+            if (!c || c.n < 2) continue;
+            if (c.zmin < zmin) zmin = c.zmin;
+            if (c.zmax > zmax) zmax = c.zmax;
+            n += c.n;
+          }
+        }
+        if (!n || zmax - zmin < 0.04) continue;
+        const poke = zmin - z;
+        if (poke > maxPoke) {
+          maxPoke = poke;
+          at = `${side} x=${(x * 1000).toFixed(0)} y=${(y * 1000).toFixed(0)}`;
+        }
+      }
+    }
+    console.log(`gluteus maximus max back-poke ${ (maxPoke * 1000).toFixed(1)} mm at ${at}`);
+    assert.ok(maxPoke <= 0.003, `gluteus maximus pokes the skin by ${(maxPoke * 1000).toFixed(1)} mm at ${at}`);
+
+    // Medius must not be dragged onto the mid-sagittal buttock back.
+    const med = muscles.catalog.find((c) => c.id === "gluteus_medius_l")!;
+    let medZmin = Infinity;
+    for (let i = 0; i < med.verts; i++) {
+      const z = muscles.positions[(med.v0 + i) * 3 + 2]!;
+      if (z < medZmin) medZmin = z;
+    }
+    const skinPole = Math.min(
+      ...Array.from({ length: skin.positions.length / 3 }, (_, i) => skin.positions[i * 3 + 2]!),
+    );
+    console.log(`gluteus_medius_l zmin ${(medZmin * 1000).toFixed(1)} mm  skin pole ${(skinPole * 1000).toFixed(1)} mm`);
+    assert.ok(
+      medZmin >= skinPole - 0.005,
+      `gluteus medius sits ${((skinPole - medZmin) * 1000).toFixed(1)} mm behind the skin pole`,
+    );
+    assert.ok(Math.abs(TUGRUL_VENTROGLUTEAL_SAT_M - 0.01704) < 1e-6, "Tuğrul SAT constant drifted");
+  });
+
+  it("does not add spikes or folds to official flank and gluteal sheets", async () => {
+    const { raw, muscles } = await loadSeated();
+    const ids = [
+      "latissimus_dorsi_l",
+      "latissimus_dorsi_r",
+      "trapezius_l",
+      "serratus_anterior_l",
+      "external_oblique_l",
+      "gluteus_maximus_l",
+    ];
+    const worse: string[] = [];
+    for (const id of ids) {
+      const m = raw.catalog.find((c) => c.id === id)!;
+      const qp = meshQuality(raw.positions, m.v0, m.verts, raw.indices, m.i0, m.indices);
+      const qs = meshQuality(muscles.positions, m.v0, m.verts, muscles.indices, m.i0, m.indices);
+      const e = edgeLengthDelta(raw.positions, muscles.positions, m.v0, raw.indices, m.i0, m.indices);
+      console.log(
+        `${id} folds ${qp.foldEdges}->${qs.foldEdges}  edge mean ${e.meanAbsMm.toFixed(2)} mm  p99 ${e.p99AbsMm.toFixed(2)} mm`,
+      );
+      // Median-relative "spike" counts jump when the median shrinks even
+      // if official long digitations are unchanged. Judge folds and
+      // corresponding-edge change, same bounds as muscle-envelope.test.ts.
+      if (qs.foldEdges > qp.foldEdges + 8) worse.push(`${id} folds ${qs.foldEdges} > packed ${qp.foldEdges}`);
+      // A thickness-preserving Y-band slide changes vertical edges by up
+      // to OFFSET_SLOPE * span (8 mm per 20 mm band). Flank sheets that
+      // take that slide are allowed a higher p99 than the anterior wall.
+      const posterior = /latissimus|trapezius|gluteus_maximus/.test(id);
+      const meanCap = posterior ? 3.0 : 1.5;
+      const p99Cap = posterior ? 16 : 8;
+      if (e.meanAbsMm > meanCap || e.p99AbsMm > p99Cap) {
+        worse.push(`${id} edge mean ${e.meanAbsMm.toFixed(2)} mm p99 ${e.p99AbsMm.toFixed(2)} mm`);
+      }
+    }
+    assert.equal(worse.length, 0, worse.join("\n"));
   });
 });

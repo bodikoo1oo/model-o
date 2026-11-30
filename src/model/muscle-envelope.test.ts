@@ -10,6 +10,7 @@ import { isSuperficialDissection } from "./muscle-layers.ts";
 import {
   envelopePokeReport,
   LEMON_STERNUM_SKIN_TO_CORTEX_M,
+  BURBRIDGE_GLUTEAL_SAT_M,
   seatMusclesInsideEnvelope,
 } from "./muscle-envelope.ts";
 import { meshQuality, edgeLengthDelta } from "./shape-quality.ts";
@@ -37,6 +38,10 @@ const PRIORITY_JOINTS = new Set(["thoracic", "shoulderL", "shoulderR", "lumbar"]
 describe("female skin-minus-fat muscle envelope", () => {
   it("uses the already-cited Lemon 2021 sternal soft-tissue depth as the clearance", () => {
     assert.equal(LEMON_STERNUM_SKIN_TO_CORTEX_M, 0.01298);
+  });
+
+  it("cites Burbridge 2007 female gluteal SAT for gluteus maximus", () => {
+    assert.equal(BURBRIDGE_GLUTEAL_SAT_M, 0.0332);
   });
 
   it("keeps superficial trunk, shoulder and upper-arm muscles inside the skin minus the cited subcut margin, and behind official fat", async () => {

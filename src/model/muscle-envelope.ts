@@ -40,6 +40,16 @@ import { SKIN_BONES } from "./body-skin.ts";
 export const LEMON_STERNUM_SKIN_TO_CORTEX_M = 0.01298;
 /** Serup 1984, Acta Derm. Venereol. 64: 35–40. Dorsal middle phalanx, 22 women, 1.7 mm. */
 export const SERUP_FINGER_DORSAL_M = 0.0017;
+/** Burbridge 2007, Can Assoc Radiol J 58(2):72–75. Pelvic CT, female n=148, mean
+ *  gluteal-region subcutaneous fat thickness 33.2 mm. Used as the muscle-to-skin
+ *  target at the dorsogluteal / buttock pole (gluteus maximus). Official HRA fat
+ *  has no gluteal sheet (abdominal + breast only), so this clearance is empty
+ *  SAT, not invented tissue. */
+export const BURBRIDGE_GLUTEAL_SAT_M = 0.0332;
+/** Tuğrul, Khorshid & Tunçyürek 2020, J. Human Sciences 17:900–910. Ultrasound,
+ *  ventrogluteal injection site, 75 women, subcutaneous tissue 17.04 ± 8.20 mm.
+ *  Used for gluteus medius / minimus (lateral hip), not the buttock pole. */
+export const TUGRUL_VENTROGLUTEAL_SAT_M = 0.01704;
 
 export const MUSCLE_ENVELOPE_MARGIN_M = {
   trunk: LEMON_STERNUM_SKIN_TO_CORTEX_M,
@@ -330,6 +340,7 @@ function skinGridFor(
 export type MuscleEnvelopeLog = {
   margin_trunk_mm: number;
   margin_hand_mm: number;
+  margin_gluteal_sat_mm: number;
   margin_source: string;
   moved_verts: number;
   considered_verts: number;
@@ -337,9 +348,11 @@ export type MuscleEnvelopeLog = {
   by_muscle: Record<string, { moved: number; max_pull_mm: number }>;
 };
 
-function marginFor(joint: string): number | null {
+function marginFor(joint: string, id = ""): number | null {
   if (joint === "head" || joint === "neck") return null;
   if (joint.startsWith("ball") || joint.startsWith("ankle")) return null;
+  if (/gluteus_maximus/.test(id)) return BURBRIDGE_GLUTEAL_SAT_M;
+  if (/gluteus_medius|gluteus_minimus/.test(id)) return TUGRUL_VENTROGLUTEAL_SAT_M;
   if (joint.startsWith("wrist")) return MUSCLE_ENVELOPE_MARGIN_M.hand;
   if (joint.startsWith("shoulder") || joint.startsWith("elbow")) return MUSCLE_ENVELOPE_MARGIN_M.upper_limb;
   return MUSCLE_ENVELOPE_MARGIN_M.trunk;
@@ -353,12 +366,44 @@ function sideSign(joint: string, id: string): number {
 
 /** Named posterior trunk/hip muscles. Also auto-classified when a
  *  muscle's mid-Z at a Y-band is behind the skin mid-Z. */
+// gluteus_maximus only: medius/minimus are lateral hip muscles and must
+// not be slammed onto the mid-sagittal buttock back (that put them
+// several cm behind the skin, shot 169).
 const POSTERIOR_SLIDE_RE =
-  /trapezius|latissimus|gluteus|iliocostalis|longissimus|spinalis|multifidus|rhomboid|splenius|semispinalis|quadratus_lumborum/;
+  /trapezius|latissimus|gluteus_maximus|iliocostalis|longissimus|spinalis|multifidus|rhomboid|splenius|semispinalis|quadratus_lumborum/;
 
 const POSTERIOR_MID_BIAS_M = 0.015;
 const POSTERIOR_SLIDE_MIN_M = 0.002;
 const Y_BAND_M = 0.020;
+
+/** Shrink-only slope limit so a deep pole band and a shallow fold band
+ *  cannot share a vertical edge that stretches by the full slide (that
+ *  had produced 50 mm edge jumps on gluteus maximus). Never increases a
+ *  band's |dz|, so the fold is not pulled through the skin. */
+function limitBandSlope(bandDz: Map<number, number>, maxSlope = OFFSET_SLOPE, bandM = Y_BAND_M) {
+  const maxStep = maxSlope * bandM;
+  const keys = [...bandDz.keys()].sort((a, b) => a - b);
+  for (let iter = 0; iter < 8; iter++) {
+    for (let i = 1; i < keys.length; i++) {
+      const k0 = keys[i - 1]!, k1 = keys[i]!;
+      const d0 = bandDz.get(k0)!, d1 = bandDz.get(k1)!;
+      const gap = Math.abs(k1 - k0) * maxStep;
+      if (Math.abs(d1) > Math.abs(d0) + gap) {
+        const sign = Math.sign(d1) || -1;
+        bandDz.set(k1, sign * (Math.abs(d0) + gap));
+      }
+    }
+    for (let i = keys.length - 2; i >= 0; i--) {
+      const k0 = keys[i + 1]!, k1 = keys[i]!;
+      const d0 = bandDz.get(k0)!, d1 = bandDz.get(k1)!;
+      const gap = Math.abs(k1 - k0) * maxStep;
+      if (Math.abs(d1) > Math.abs(d0) + gap) {
+        const sign = Math.sign(d1) || -1;
+        bandDz.set(k1, sign * (Math.abs(d0) + gap));
+      }
+    }
+  }
+}
 
 type ZBand = { zmin: number; zmax: number; sz: number; n: number };
 
@@ -434,10 +479,18 @@ function posteriorSlideRequired(
   const named = POSTERIOR_SLIDE_RE.test(muscle.id);
   const skinFb = columnFor(useGrid, torso, x, y, muscle.joint);
   const ySkin = yProfileAt(yProfile, y);
-  // Use the full-width back of the torso at this height for named
-  // posterior muscles so a local XY cell (which may miss the buttock
-  // pole) cannot leave gluteus sitting 6 cm in front of the skin.
-  const back = named && ySkin ? ySkin : skinFb;
+  const isMaximus = /gluteus_maximus/.test(muscle.id);
+  // Full-width back only at a deep, complete buttock column. Using it
+  // on the inferior gluteal fold (shallower local skin) slid the lobe
+  // through the crease (shot 169) and tore it off the hamstrings.
+  const deepButtock = Boolean(
+    isMaximus &&
+      ySkin &&
+      skinFb &&
+      skinFb.zmax - skinFb.zmin >= 0.120 &&
+      skinFb.zmin < -0.080,
+  );
+  const back = deepButtock ? ySkin : named && !isMaximus && ySkin ? ySkin : skinFb;
   const front = skinFb ?? ySkin;
   if (!back || !front) return 0;
   const skinMid = (back.zmin + front.zmax) / 2;
@@ -451,6 +504,59 @@ function posteriorSlideRequired(
   if (b.zmax + d > zMax) d = zMax - b.zmax;
   if (d >= -POSTERIOR_SLIDE_MIN_M) return 0;
   return d;
+}
+
+
+function followPackedNeighbors(
+  src: Float32Array,
+  pos: Float32Array,
+  catalog: MuscleCatalogEntry[],
+  leaderRe: RegExp,
+  followerRe: RegExp,
+  taperM: number,
+) {
+  const leaders = catalog.filter((m) => leaderRe.test(m.id));
+  if (!leaders.length) return;
+  type L = { x: number; y: number; z: number; dx: number; dz: number; side: number };
+  const pts: L[] = [];
+  for (const m of leaders) {
+    const side = m.id.endsWith("_l") ? 1 : m.id.endsWith("_r") ? -1 : 0;
+    for (let i = 0; i < m.verts; i++) {
+      const s = (m.v0 + i) * 3;
+      pts.push({
+        x: src[s]!,
+        y: src[s + 1]!,
+        z: src[s + 2]!,
+        dx: pos[s]! - src[s]!,
+        dz: pos[s + 2]! - src[s + 2]!,
+        side,
+      });
+    }
+  }
+  const step = Math.max(1, Math.floor(pts.length / 4000));
+  for (const m of catalog) {
+    if (!followerRe.test(m.id)) continue;
+    const side = m.id.endsWith("_l") ? 1 : m.id.endsWith("_r") ? -1 : 0;
+    for (let i = 0; i < m.verts; i++) {
+      const s = (m.v0 + i) * 3;
+      const x = src[s]!, y = src[s + 1]!, z = src[s + 2]!;
+      let best = Infinity, dx = 0, dz = 0;
+      for (let k = 0; k < pts.length; k += step) {
+        const p = pts[k]!;
+        if (side && p.side && side !== p.side) continue;
+        const d = Math.hypot(x - p.x, y - p.y, z - p.z);
+        if (d < best) {
+          best = d;
+          dx = p.dx;
+          dz = p.dz;
+        }
+      }
+      if (best >= taperM) continue;
+      const w = 1 - best / taperM;
+      pos[s] += dx * w;
+      pos[s + 2] += dz * w;
+    }
+  }
 }
 
 export function seatMusclesInsideEnvelope(
@@ -565,7 +671,7 @@ export function seatMusclesInsideEnvelope(
   };
 
   for (const muscle of muscles.catalog) {
-    const margin = marginFor(muscle.joint);
+    const margin = marginFor(muscle.joint, muscle.id);
     if (margin === null) continue;
     // Sagittal slide first, so later anterior caps cannot flatten a
     // muscle that still had unused slack on the back of the skin.
@@ -584,6 +690,9 @@ export function seatMusclesInsideEnvelope(
         if (d < 0) bandDz.set(k, d);
       }
       if (bandDz.size) {
+        for (const [k, b] of bands) {
+          if (b.n >= 8 && !bandDz.has(k)) bandDz.set(k, 0);
+        }
         // Smooth adjacent bands so a 20 mm step does not shear the sheet.
         const smoothed = new Map<number, number>();
         for (const [k, d] of bandDz) {
@@ -593,6 +702,7 @@ export function seatMusclesInsideEnvelope(
           if (next != null) { s += next; w += 1; }
           smoothed.set(k, s / w);
         }
+        limitBandSlope(smoothed);
         for (let i = 0; i < muscle.verts; i++) {
           const s = (muscle.v0 + i) * 3;
           const k = Math.floor(pos[s + 1]! / Y_BAND_M);
@@ -628,32 +738,72 @@ export function seatMusclesInsideEnvelope(
         const d = posteriorSlideRequired(muscle, margin, 0, y, b.sz / b.n, bands, useGrid, torso, yProfile);
         if (d < 0) bandDz.set(k, d);
       }
+      if (bandDz.size) {
+        for (const [k, b] of bands) {
+          if (b.n >= 8 && !bandDz.has(k)) bandDz.set(k, 0);
+        }
+      }
+      limitBandSlope(bandDz);
       for (let i = 0; i < muscle.verts; i++) {
         const s = (muscle.v0 + i) * 3;
         const k = Math.floor(pos[s + 1]! / Y_BAND_M);
         const d = bandDz.get(k);
         if (d) pos[s + 2] += d;
       }
-      // Direct clamp of verts that now poke a real local back surface.
-      // Not a field: a lateral cell must not move the gluteal pole.
-      for (let i = 0; i < muscle.verts; i++) {
-        const s = (muscle.v0 + i) * 3;
-        const x = pos[s]!, y = pos[s + 1]!, z = pos[s + 2]!;
-        const skinFb = columnFor(useGrid, torso, x, y, muscle.joint);
-        if (!skinFb) continue;
-        const zMin = skinFb.zmin + margin;
-        if (skinFb.zmax - skinFb.zmin >= minSlabM(muscle.joint) && z < zMin) {
-          pos[s + 2] = zMin;
+      // Gluteus maximus: poke-only (2 mm inside the local skin). A
+      // Lemon/SAT clamp here would pull the pole forward and undo the
+      // Burbridge 33.2 mm target. Other posterior muscles (lats,
+      // trapezius, erectors) still cap to the Lemon trunk margin, but
+      // as a constant per Y-band so a local cell does not wrinkle the
+      // sheet into spikes.
+      const POKE_CLEARANCE_M = 0.002;
+      const isMaximus = /gluteus_maximus/.test(muscle.id);
+      if (isMaximus) {
+        for (let i = 0; i < muscle.verts; i++) {
+          const s = (muscle.v0 + i) * 3;
+          const x = pos[s]!, y = pos[s + 1]!, z = pos[s + 2]!;
+          const skinFb = columnFor(useGrid, torso, x, y, muscle.joint);
+          if (!skinFb) continue;
+          if (skinFb.zmax - skinFb.zmin < minSlabM(muscle.joint)) continue;
+          const zMin = skinFb.zmin + POKE_CLEARANCE_M;
+          if (z < zMin) pos[s + 2] = zMin;
+        }
+      } else {
+        for (let i = 0; i < muscle.verts; i++) {
+          const s = (muscle.v0 + i) * 3;
+          const x = pos[s]!, y = pos[s + 1]!, z = pos[s + 2]!;
+          const skinFb = columnFor(useGrid, torso, x, y, muscle.joint);
+          if (!skinFb) continue;
+          const zMin = skinFb.zmin + margin;
+          if (skinFb.zmax - skinFb.zmin >= minSlabM(muscle.joint) && z < zMin) {
+            pos[s + 2] = zMin;
+          }
         }
       }
     }
   }
 
+  // Keep official packed contacts: sliding only gluteus maximus (pelvis
+  // joint) left a 60 mm gap to the hamstrings, which are hip-parented
+  // and skipped by the Y-band slide (shot 162/201 hanging lobe). Each
+  // follower vertex takes a tapered share of its nearest same-side
+  // leader's packed-to-seated delta. Distal insertions (far from the
+  // packed contact) stay put. No volume is invented.
+  followPackedNeighbors(
+    muscles.positions,
+    pos,
+    muscles.catalog,
+    /gluteus_maximus/,
+    /biceps_femoris_lh|semitendinosus|semimembranosus|tensor_fasciae_latae|vastus_lateralis/,
+    0.100,
+  );
+
   const log: MuscleEnvelopeLog = {
     margin_trunk_mm: MUSCLE_ENVELOPE_MARGIN_M.trunk * 1000,
     margin_hand_mm: MUSCLE_ENVELOPE_MARGIN_M.hand * 1000,
+    margin_gluteal_sat_mm: BURBRIDGE_GLUTEAL_SAT_M * 1000,
     margin_source:
-      "Lemon et al. 2021, 12.98 mm skin-to-anterior-sternal-cortex (women n=21), already cited as SOFT_TISSUE_M.sternum; Serup 1984, 1.7 mm, already cited for the dorsal fingers. Official HRA fat posterior surface is the cap where that mesh is present.",
+      "Lemon et al. 2021, 12.98 mm skin-to-anterior-sternal-cortex (women n=21), already cited as SOFT_TISSUE_M.sternum; Serup 1984, 1.7 mm, already cited for the dorsal fingers; Burbridge 2007, 33.2 mm female gluteal SAT (CT, n=148) for gluteus maximus; Tuğrul et al. 2020, 17.04 mm female ventrogluteal SAT (ultrasound, n=75) for gluteus medius/minimus. Official HRA fat posterior surface is the cap where that mesh is present (abdomen and breast only; no gluteal fat sheet).",
     moved_verts: movedN,
     considered_verts: considered,
     max_pull_mm: maxPull * 1000,
@@ -697,7 +847,7 @@ export function envelopePokeReport(
   const pad = 0.001; // 1 mm raster / cap leftover, not a published margin
   for (const muscle of muscles.catalog) {
     if (joints && !joints(muscle.id, muscle.joint)) continue;
-    const margin = marginFor(muscle.joint);
+    const margin = marginFor(muscle.joint, muscle.id);
     if (margin === null) continue;
     const sign = sideSign(muscle.joint, muscle.id);
     const useGrid = skinGridFor(muscle.joint, torso, armL, armR, legL, legR);

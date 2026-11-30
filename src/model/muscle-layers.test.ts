@@ -31,6 +31,7 @@ describe("muscle dissection layers", () => {
       "masseter_l",
       "temporalis_r",
       "gluteus_maximus_l",
+      "gluteus_medius_r",
       "rectus_femoris_l",
       "gastrocnemius_medial_l",
       "calcaneal_tendon_l",

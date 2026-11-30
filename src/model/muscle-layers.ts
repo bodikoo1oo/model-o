@@ -84,6 +84,9 @@ const SUPERFICIAL_STEMS = new Set<string>([
   "dorsal_interossei_of_hand",
   // Hip, thigh, leg.
   "gluteus_maximus",
+  // Anterior and superior fibers are uncovered by maximus in a
+  // standard superficial gluteal view (OpenStax CNX fig. 1105).
+  "gluteus_medius",
   "tensor_fasciae_latae",
   "rectus_femoris",
   "vastus_lateralis",
