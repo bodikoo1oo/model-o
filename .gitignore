@@ -14,6 +14,8 @@ public/bones/skeleton.bin
 # Generated from public/organs/organs.bin.b64 by scripts/decode-mh-skin.mjs
 public/organs/organs.bin
 public/organs/organs.bin.gz
+public/organs/viscera.bin
+public/organs/viscera.bin.gz
 
 # Generated from public/fat/fat.bin.b64 by scripts/decode-mh-skin.mjs
 public/fat/fat.bin

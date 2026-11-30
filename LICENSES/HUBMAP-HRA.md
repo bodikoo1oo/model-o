@@ -101,9 +101,11 @@ https://cdn.humanatlas.io/digital-objects/ref-organ/united-female/v1.10/assets/3
 ## Not in this source release
 
 The v1.10 united female set does not include a stomach or an esophagus
-mesh. There is no thyroid *gland* (only thyroid cartilage, which is
-omitted with the other laryngeal cartilages). Those organs are not
-invented here.
+mesh. Those two organs are packed separately from BodyParts3D 4.0
+(CC BY 4.0); see `LICENSES/BODYPARTS3D.md` and `public/organs/viscera.*`.
+There is no thyroid *gland* in this HRA set (only thyroid cartilage,
+which is omitted with the other laryngeal cartilages) and none in
+BodyParts3D 4.0 or 3.0 either. The gland is not invented here.
 
 ## Skeleton
 

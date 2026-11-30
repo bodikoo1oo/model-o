@@ -114,6 +114,8 @@ export const ORGAN_COLORS: Record<string, number> = {
   uterine_tube_l: 0xebc4c4,
   uterine_tube_r: 0xebc4c4,
   vagina: 0xd49898,
+  stomach: 0xc98970,
+  esophagus: 0xe8c8b0,
 };
 
 const HIGHLIGHT = 0xf4e27a;

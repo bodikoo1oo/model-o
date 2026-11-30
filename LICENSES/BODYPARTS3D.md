@@ -232,3 +232,38 @@ Gait tint uses the conventional on/off windows from Perry, *Gait
 Analysis* (1992), on the ipsilateral cycle (right side shifted by half a
 cycle). The windows are clinical charts, not measured amplitudes and not
 a female-only sample; no muscle force is invented.
+
+## Viscera (stomach and esophagus)
+
+The packed stomach (`FMA 7148` / `FJ2564`) and esophagus (`FMA 7131` /
+`FJ2563`) in `public/organs/viscera.bin` come from the same BodyParts3D
+4.0 99% IS-A set, licensed CC BY 4.0, with the attribution above. They
+are stored as a git-friendly gzip+Base64 sidecar (`viscera.bin.b64`)
+and attached into the same organs layer as the HuBMAP HRA set.
+
+The reference is adult male TARO. Placement uses the same crown-to-toe
+scale as the skeleton and muscles (bone AABB Z-extent 1706.75 mm →
+ANSUR II female mean stature 1628.43 mm, Gordon et al. 2014) and the
+same regional female bone-field *rigid* Kabsch, so official sheet shape
+is kept. No volume morph is applied: the project catalog has no
+published stomach or esophagus volume.
+
+After that rigid, the stomach is translated posteriorly so it sits at
+or behind the local MakeHuman skin front minus 8 mm numerical clearance
+(the same kind of engineering slack used for the HRA organ and fat
+packs; not a published stomach-to-skin depth). The esophagus follows
+the seated cardia at its lower end and is pulled at the neck only as
+far as that same skin clearance. The official BodyParts3D esophagus is
+already behind the official BodyParts3D trachea after the same Kabsch
+(centroid 8–17 mm posterior). It is not shifted to sit behind the HRA
+trachea or heart: those HRA meshes are substantially more posterior
+than their BodyParts3D counterparts and already occupy the anterior–
+posterior range of the packed BodyParts3D vertebral bodies, so chasing
+them would drive the esophagus through the spine. That inter-atlas
+gap is left as a leftover, not papered over.
+
+A thyroid *gland* mesh is not present in the BodyParts3D 4.0 or 3.0
+99% sets (only thyroid cartilage `FMA 55099`, thyrohyoid / sternothyroid
+/ cricothyroid muscles, thyrohyoid membrane and ligaments, and thyroid
+arteries). HuBMAP HRA v1.10 likewise has no thyroid gland. The gland is
+not invented here.

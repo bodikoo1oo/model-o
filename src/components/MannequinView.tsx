@@ -54,6 +54,7 @@ import { createSkinnedBody, type BodySkinHandle } from "@/model/body-skin";
 import { createMakeHumanSkin, loadMakeHumanSkin, MH_APOSE_ABD_DEG } from "@/model/mh-skin";
 import { attachBodyPartsSkeleton, createBoneMaterial, loadBodyPartsSkeleton, setHighlightedBone, type RealBoneHandle } from "@/model/bp3d-bones";
 import { attachHraOrgans, createOrganHighlightMaterial, loadHraOrgans, setHighlightedOrgan, type RealOrganHandle } from "@/model/hra-organs";
+import { loadBp3dViscera } from "@/model/bp3d-viscera";
 import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
@@ -1191,6 +1192,27 @@ export function MannequinView() {
         }
       } catch (err) {
         console.warn("HuBMAP HRA organs failed, keeping schematic organs", err);
+      }
+      try {
+        const visceraData = await loadBp3dViscera();
+        if (!skinCancelled) {
+          const extra = attachHraOrgans(skinJoints, visceraData, realOrganHi, {
+            groupName: "bp3d-viscera",
+          });
+          if (realOrgans) {
+            realOrgans.meshes.push(...extra.meshes);
+            const prev = realOrgans.dispose;
+            realOrgans.dispose = () => {
+              extra.dispose();
+              prev();
+            };
+          } else {
+            realOrgans = extra;
+            hasRealOrgans = true;
+          }
+        }
+      } catch (err) {
+        console.warn("BodyParts3D viscera failed", err);
       }
       try {
         const fatData = await loadHraFat();

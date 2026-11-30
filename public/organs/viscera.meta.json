@@ -1,0 +1,234 @@
+{
+  "source": "BodyParts3D / Anatomography version 4.0, 99% polygon-reduced IS-A set, Database Center for Life Science (DBCLS)",
+  "license": "CC-BY-4.0",
+  "attribution": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International",
+  "license_note": "LICENSES/BODYPARTS3D.md",
+  "source_url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip",
+  "license_url": "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html",
+  "citation": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International",
+  "ansur_stature_m": 1.62843,
+  "source_stature_note": "Crown-to-toe is the official bone AABB Z-extent of this 4.0 IS-A set, the same measurement used for the skeleton and muscles.",
+  "scale": 0.9541116715460186,
+  "bone_aabb_z_mm": [
+    -70.4799,
+    1636.27
+  ],
+  "seat": {
+    "stomach": {
+      "kind": "rigid_posterior_z",
+      "dz": -0.027825737626187813,
+      "slack_m": 0.008,
+      "slack_note": "8 mm numerical clearance versus local MakeHuman skin front, not a published stomach-to-skin depth",
+      "clamped_verts": 0,
+      "max_overshoot_mm": 0.0
+    },
+    "esophagus": {
+      "kind": "y_lerped_translation",
+      "dz_cardia": -0.027825737626187813,
+      "dz_neck": -0.01827198077878528,
+      "y_cardia": 1.1373537507217175,
+      "y_neck": 1.3725078045009436,
+      "dz_vs_hra_trachea_not_applied": -0.06353853673848192,
+      "dz_vs_hra_heart_not_applied": -0.1108544697136722,
+      "contact_m": 0.002,
+      "note": "Neck Δz is skin clearance only. The official BP3D esophagus is already posterior to the official BP3D trachea after the same Kabsch. A behind-HRA-trachea or behind-HRA-heart target is not applied: those HRA meshes occupy the packed BP3D vertebral AP range.",
+      "slack_m": 0.008,
+      "clamped_verts": 0,
+      "max_overshoot_mm": 0.0,
+      "cardia_gap_mm": 0.84
+    }
+  },
+  "clamp_verts": {
+    "stomach": {
+      "anterior_verts": 0,
+      "anterior_max_mm": 0.0,
+      "posterior_verts": 0,
+      "posterior_max_mm": 0.0
+    },
+    "esophagus": {
+      "anterior_verts": 0,
+      "anterior_max_mm": 0.0,
+      "posterior_verts": 0,
+      "posterior_max_mm": 0.0
+    }
+  },
+  "bp3d_trachea_reference": {
+    "fj": "FJ2541",
+    "fma": "FMA7394",
+    "packed": false,
+    "note": "Same stature scale and bone-field Kabsch as the packed viscera, not packed because the organs layer already includes the HRA trachea. Used to verify the official intra-atlas behind-trachea seat.",
+    "centroid": [
+      -0.000671677887794035,
+      1.3477842215512585,
+      0.08737030028326503
+    ],
+    "bbox": {
+      "min": [
+        -0.012539692952961706,
+        1.2927449931271529,
+        0.07481412734999056
+      ],
+      "max": [
+        0.012189937344568216,
+        1.398799499192609,
+        0.09872564350914334
+      ]
+    },
+    "bands": [
+      {
+        "y": 1.293,
+        "trachea_z_mean": 0.082,
+        "trachea_z_min": 0.0748,
+        "eso_z_mean": 0.0434,
+        "eso_z_max": 0.0496,
+        "eso_posterior_mm": 38.52
+      },
+      {
+        "y": 1.313,
+        "trachea_z_mean": 0.0837,
+        "trachea_z_min": 0.0749,
+        "eso_z_mean": 0.0481,
+        "eso_z_max": 0.0533,
+        "eso_posterior_mm": 35.55
+      },
+      {
+        "y": 1.333,
+        "trachea_z_mean": 0.0864,
+        "trachea_z_min": 0.0774,
+        "eso_z_mean": 0.0535,
+        "eso_z_max": 0.0599,
+        "eso_posterior_mm": 32.88
+      },
+      {
+        "y": 1.353,
+        "trachea_z_mean": 0.0886,
+        "trachea_z_min": 0.0796,
+        "eso_z_mean": 0.0578,
+        "eso_z_max": 0.0638,
+        "eso_posterior_mm": 30.75
+      },
+      {
+        "y": 1.373,
+        "trachea_z_mean": 0.0904,
+        "trachea_z_min": 0.0816,
+        "eso_z_mean": 0.0607,
+        "eso_z_max": 0.0646,
+        "eso_posterior_mm": 29.73
+      },
+      {
+        "y": 1.393,
+        "trachea_z_mean": 0.0907,
+        "trachea_z_min": 0.0831,
+        "eso_z_mean": 0.0638,
+        "eso_z_max": 0.0677,
+        "eso_posterior_mm": 26.87
+      }
+    ],
+    "esophagus_posterior_at_every_band": true
+  },
+  "missing_in_source": [
+    "thyroid_gland"
+  ],
+  "missing_in_source_note": "BodyParts3D 4.0 and 3.0 99% sets include thyroid cartilage (FMA 55099) and thyroid-named muscles, vessels, membrane and ligaments, but no thyroid gland mesh. HuBMAP HRA v1.10 likewise has no thyroid gland. The gland is not invented here.",
+  "verts": 1237,
+  "tris": 2388,
+  "organs": 2,
+  "index_format": "uint16-local",
+  "bytes": 29208,
+  "gzip_bytes": 22091,
+  "bbox": {
+    "miny": 1.0594569444656372,
+    "maxy": 1.3943043947219849
+  },
+  "catalog": [
+    {
+      "id": "stomach",
+      "uk": "шлунок",
+      "latin": "gaster",
+      "english": "stomach",
+      "ontology": "FMA:7148",
+      "fma": "FMA7148",
+      "parts": [
+        "FJ2564"
+      ],
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 0,
+      "verts": 914,
+      "i0": 0,
+      "indices": 5430,
+      "centroid": [
+        0.03461518010304733,
+        1.1145163447287427,
+        0.10595377218153598
+      ],
+      "bbox": {
+        "min": [
+          -0.02755573389361061,
+          1.0594569886351022,
+          0.049600789035158924
+        ],
+        "max": [
+          0.10081630669900157,
+          1.1709859076495344,
+          0.1573363232883491
+        ]
+      }
+    },
+    {
+      "id": "esophagus",
+      "uk": "стравохід",
+      "latin": "oesophagus",
+      "english": "esophagus",
+      "ontology": "FMA:7131",
+      "fma": "FMA7131",
+      "parts": [
+        "FJ2563"
+      ],
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 914,
+      "verts": 323,
+      "i0": 5430,
+      "indices": 1734,
+      "centroid": [
+        0.005239365258114568,
+        1.243379466547072,
+        0.06353706011327374
+      ],
+      "bbox": {
+        "min": [
+          -0.008525729998042741,
+          1.1332447551430263,
+          0.0377067765084964
+        ],
+        "max": [
+          0.02303463526927198,
+          1.3943043758612033,
+          0.09198182813157885
+        ]
+      }
+    }
+  ],
+  "joints": [
+    "pelvis",
+    "lumbar",
+    "thoracic",
+    "neck",
+    "head",
+    "shoulderL",
+    "elbowL",
+    "wristL",
+    "shoulderR",
+    "elbowR",
+    "wristR",
+    "hipL",
+    "kneeL",
+    "ankleL",
+    "ballL",
+    "hipR",
+    "kneeR",
+    "ankleR",
+    "ballR"
+  ]
+}

@@ -112,6 +112,20 @@ describe("laterality of bilateral structures", () => {
     assert.equal(fails.length, 0, fails.join("\n"));
   });
 
+  it("places the BodyParts3D stomach on the person's left and the esophagus on the midline", () => {
+    const raw = readFileSync(join(publicDir, "organs/viscera.bin"));
+    const meta = JSON.parse(readFileSync(join(publicDir, "organs/viscera.meta.json"), "utf8")) as OrgansMeta;
+    const viscera = parseHraOrgans(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), meta);
+    const stomach = viscera.catalog.find((o) => o.id === "stomach");
+    const esophagus = viscera.catalog.find((o) => o.id === "esophagus");
+    assert.ok(stomach && esophagus, "viscera pack should contain stomach and esophagus");
+    const stCx = centroidX(viscera.positions, stomach.v0, stomach.verts);
+    const esCx = centroidX(viscera.positions, esophagus.v0, esophagus.verts);
+    // +X is the person's left. The pylorus may cross the midline; the centroid must not.
+    assert.ok(stCx > 0.015, `stomach centroid x=${(stCx * 1000).toFixed(1)} mm is not on the person's left`);
+    assert.ok(Math.abs(esCx) <= MIDLINE_M, `esophagus centroid x=${(esCx * 1000).toFixed(1)} mm is off the midline`);
+  });
+
   it("places every sided fat and mammary tissue on the labeled side", () => {
     const raw = readFileSync(join(publicDir, "fat/fat.bin"));
     const meta = JSON.parse(readFileSync(join(publicDir, "fat/fat.meta.json"), "utf8")) as OrgansMeta;

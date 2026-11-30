@@ -89,4 +89,10 @@ const okFat = decodeAsset({
   magic: "ORG1",
   label: "HuBMAP HRA fat and mammary",
 });
-if (!okSkin || !okBones || !okOrgans || !okMuscles || !okFat) process.exit(1);
+const okViscera = decodeAsset({
+  b64Path: join(root, "public/organs/viscera.bin.b64"),
+  binPath: join(root, "public/organs/viscera.bin"),
+  magic: "ORG1",
+  label: "BodyParts3D viscera",
+});
+if (!okSkin || !okBones || !okOrgans || !okMuscles || !okFat || !okViscera) process.exit(1);
