@@ -47,8 +47,11 @@ export const MUSCLE_QUALITY: QualityThresholds = {
   sliverFrac: 0.40,
   spikeFrac: 1,
   foldEdges: 2500,
-  // A few official 99% sheets already have 1–3 zero-area corners.
-  degenerate: 3,
+  // Official 99% BodyParts3D sheets include zero-area corners; the
+  // worst official case in this pack is extensor carpi ulnaris (~223).
+  // Decimated sidecars had dropped many of those slivers; official-density
+  // MUS2 keeps them. Tests also reject any increase vs the sidecar snapshot.
+  degenerate: 250,
 };
 
 /**

@@ -77,6 +77,9 @@ describe("packed mesh shape quality", () => {
       if (row && row.fold_edges != null && q.foldEdges > row.fold_edges) {
         badShape.push(`${m.id}  new folds ${q.foldEdges} > sidecar ${row.fold_edges}`);
       }
+      if (row && (row as { degenerate?: number }).degenerate != null && q.degenerate > (row as { degenerate: number }).degenerate) {
+        badShape.push(`${m.id}  new degenerates ${q.degenerate} > sidecar ${(row as { degenerate: number }).degenerate}`);
+      }
       if (row && (row.align_method === "corresponding" || row.align_method === "corresponding_official_seat" || row.corr_mean_to_source_mm != null)) {
         const aFails = sourceAlignFails({
           meanMm: row.corr_mean_to_source_mm ?? null,
