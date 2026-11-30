@@ -572,6 +572,13 @@ def write_bin(path: Path, positions, normals, indices, skin_i, skin_w, bust, met
     buf += indices.astype("<u2").tobytes()
     buf += bust.astype("<u2").tobytes() if nb else b""
     path.write_bytes(buf)
+    # Text sidecar so the asset can be committed through APIs that
+    # only accept UTF-8. scripts/decode-mh-skin.mjs restores the .bin.
+    import base64
+    b64 = Path(str(path) + ".b64")
+    payload = base64.b64encode(bytes(buf)).decode("ascii")
+    wrapped = "\n".join(payload[i : i + 76] for i in range(0, len(payload), 76))
+    b64.write_text(wrapped + "\n")
     return len(buf)
 
 

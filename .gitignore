@@ -4,3 +4,6 @@ node_modules
 dist
 .output
 *.log
+
+# Generated from public/skin/female-ansur.bin.b64 by scripts/decode-mh-skin.mjs
+public/skin/female-ansur.bin

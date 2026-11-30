@@ -1,6 +1,6 @@
 # MakeHuman assets used in MANN-K
 
-The female skin mesh shipped in `public/skin/female-ansur.bin` is derived
+The female skin mesh shipped as `public/skin/female-ansur.bin.b64` (decoded to `public/skin/female-ansur.bin` by `scripts/decode-mh-skin.mjs` on install/dev/build/test) is derived
 from the MakeHuman community **hm08** base mesh, macro/measure targets, and
 default skeleton weights. Those bundled assets were released as
 **CC0 1.0 Universal** in September 2020.
