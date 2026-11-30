@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { describe, it } from "node:test";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseBodyPartsSkeleton, type SkeletonMeta } from "./bp3d-bones.ts";
+import { parseBodyPartsMuscles, type MusclesMeta } from "./bp3d-muscles.ts";
+import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
+import { meshQuality, qualityFails, sourceAlignFails, type MeshQuality } from "./shape-quality.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const publicDir = join(here, "../../public");
+
+function loadBuf(rel: string): ArrayBuffer {
+  const raw = readFileSync(join(publicDir, rel));
+  return raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+}
+
+function fmt(id: string, q: MeshQuality, fails: string[]): string {
+  return `${id}  slivers ${q.sliversLt5deg}/${q.faces}  spikes ${q.spikeEdges}  folds ${q.foldEdges}  deg ${q.degenerate}  min∠ ${q.minAngleDeg.toFixed(1)}°  ${fails.join(", ")}`;
+}
+
+describe("packed mesh shape quality", () => {
+  it("keeps every packed bone free of folds, spikes and a high sliver fraction", () => {
+    const meta = JSON.parse(readFileSync(join(publicDir, "bones/skeleton.meta.json"), "utf8")) as SkeletonMeta;
+    const data = parseBodyPartsSkeleton(loadBuf("bones/skeleton.bin"), meta);
+    const bad: string[] = [];
+    for (const b of data.catalog) {
+      const q = meshQuality(data.positions, b.v0, b.verts, data.indices, b.i0, b.indices);
+      const fails = qualityFails(q);
+      if (fails.length) bad.push(fmt(b.english, q, fails));
+    }
+    assert.equal(bad.length, 0, `bones with broken shape:\n${bad.slice(0, 30).join("\n")}`);
+  });
+
+  it("keeps every packed organ free of folds, spikes and a high sliver fraction", () => {
+    const meta = JSON.parse(readFileSync(join(publicDir, "organs/organs.meta.json"), "utf8")) as OrgansMeta;
+    const data = parseHraOrgans(loadBuf("organs/organs.bin"), meta);
+    const bad: string[] = [];
+    for (const o of data.catalog) {
+      const q = meshQuality(data.positions, o.v0, o.verts, data.indices, o.i0, o.indices);
+      const fails = qualityFails(q);
+      if (fails.length) bad.push(fmt(o.id, q, fails));
+    }
+    assert.equal(bad.length, 0, `organs with broken shape:\n${bad.join("\n")}`);
+  });
+
+  it("keeps every packed muscle free of folds, spikes and a high sliver fraction, and close to its post-warp source after rigid+scale", () => {
+    const meta = JSON.parse(readFileSync(join(publicDir, "muscles/muscles.meta.json"), "utf8")) as MusclesMeta;
+    const data = parseBodyPartsMuscles(loadBuf("muscles/muscles.bin"), meta);
+    const qPath = join(publicDir, "muscles/shape-quality.json");
+    const packedSidecar = existsSync(qPath) ? JSON.parse(readFileSync(qPath, "utf8")) as {
+      per_muscle: Record<string, { mean_to_source_mm: number | null; hausdorff_to_source_mm: number | null }>;
+    } : null;
+    const badShape: string[] = [];
+    const badAlign: string[] = [];
+    for (const m of data.catalog) {
+      const q = meshQuality(data.positions, m.v0, m.verts, data.indices, m.i0, m.indices);
+      const fails = qualityFails(q);
+      if (fails.length) badShape.push(fmt(m.id, q, fails));
+      const row = packedSidecar?.per_muscle?.[m.id];
+      if (row) {
+        const aFails = sourceAlignFails({ meanMm: row.mean_to_source_mm, hausdorffMm: row.hausdorff_to_source_mm });
+        if (aFails.length) badAlign.push(`${m.id}  mean ${row.mean_to_source_mm}  haus ${row.hausdorff_to_source_mm}  ${aFails.join(", ")}`);
+      }
+    }
+    assert.equal(badShape.length, 0, `muscles with broken shape:\n${badShape.slice(0, 40).join("\n")}`);
+    assert.ok(packedSidecar, "public/muscles/shape-quality.json is missing; rebuild the pack");
+    assert.equal(badAlign.length, 0, `muscles far from their source after rigid+scale:\n${badAlign.slice(0, 40).join("\n")}`);
+  });
+});
