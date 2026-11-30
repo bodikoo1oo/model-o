@@ -19,6 +19,14 @@ import { dirname, join } from "node:path";
 import { parseBodyPartsSkeleton, type SkeletonMeta } from "./bp3d-bones.ts";
 import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
 import { parseMakeHumanSkin } from "./mh-skin.ts";
+import { decodeBodyPartsMuscles, type MusclesMeta } from "./bp3d-muscles.ts";
+import {
+  aabbOf as orbitAabbOf,
+  computeEyeSeats,
+  extraocularConeVerts,
+  orbitCavityVerts,
+  pointInAabb,
+} from "./hra-eye-seat.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const organBin = join(here, "../../public/organs/organs.bin");
@@ -307,28 +315,30 @@ describe("structure containment", () => {
     assert.ok((seat.scale ?? 1) === 1, `brain was uniformly scaled ${seat.scale}`);
   });
 
-  it("seats both eyes in their bony orbits", () => {
-    for (const [id, side] of [["eye_l", "left"], ["eye_r", "right"]] as const) {
-      const eye = organPositions(organs, id);
-      const c = organs.catalog.find((o) => o.id === id)!.centroid;
-      if (id === "eye_l") assert.ok(c[0] > 0.02, `left eye x ${c[0]}`);
-      else assert.ok(c[0] < -0.02, `right eye x ${c[0]}`);
-      const socket: number[] = [];
-      for (const b of bones.catalog) {
-        if (!isOrbit(b.english)) continue;
-        const n = b.english.toLowerCase();
-        if (side === "left" && n.includes("right ")) continue;
-        if (side === "right" && n.includes("left ")) continue;
-        for (let i = 0; i < b.verts; i++) {
-          const s = (b.v0 + i) * 3;
-          const x = bones.positions[s], y = bones.positions[s + 1], z = bones.positions[s + 2];
-          if (Math.hypot(x - c[0], y - c[1], z - c[2]) < 0.04) socket.push(x, y, z);
-        }
-      }
-      assert.ok(socket.length / 3 >= 40, `${id} orbit socket has ${socket.length / 3} verts`);
-      const r = fracOutsideBox(eye, padBox(aabbOf(new Float32Array(socket)), 0.010));
-      console.log(`${id}  socket AABB+10mm ${fmt(r)}  centroid ${c.map((v) => v.toFixed(3)).join(", ")}`);
-      assert.equal(r.hits, 0, `${id} verts outside the bony orbit socket: ${fmt(r)}`);
+  it("seats both eyes in their bony orbits", async () => {
+    // The previous check built a socket from bone verts within 40 mm of
+    // the packed eye centroid, then tested the eye against that AABB —
+    // so globes sitting on the temple still passed (shot 150). Seat
+    // first, then test against the independent orbit cavity and cone.
+    const mRaw = readFileSync(join(here, "../../public/muscles/muscles.bin"));
+    const mMeta = JSON.parse(readFileSync(join(here, "../../public/muscles/muscles.meta.json"), "utf8")) as MusclesMeta;
+    const muscles = await decodeBodyPartsMuscles(
+      mRaw.buffer.slice(mRaw.byteOffset, mRaw.byteOffset + mRaw.byteLength),
+      mMeta,
+    );
+    const { seats } = computeEyeSeats(organs, bones, { skin, muscles });
+    for (const s of seats) {
+      const side = s.id === "eye_l" ? "left" : "right";
+      const c = s.targetCentroid;
+      if (s.id === "eye_l") assert.ok(c[0] > 0.005, `left eye x ${c[0]}`);
+      else assert.ok(c[0] < -0.005, `right eye x ${c[0]}`);
+      const cavity = orbitCavityVerts(bones, side);
+      const cone = extraocularConeVerts(muscles, side);
+      assert.ok(cavity.length / 3 >= 40, `${s.id} orbit cavity has ${cavity.length / 3} verts`);
+      assert.ok(cone.length / 3 >= 40, `${s.id} extraocular cone has ${cone.length / 3} verts`);
+      assert.ok(pointInAabb(c, orbitAabbOf(cavity), 0.004), `${s.id} centroid outside the orbit bounding region`);
+      assert.ok(pointInAabb(c, orbitAabbOf(cone), 0.004), `${s.id} centroid not enclosed by the extraocular cone`);
+      console.log(`${s.id}  seated centroid ${c.map((v) => v.toFixed(3)).join(", ")}  Δmm ${s.translation.map((v) => (v * 1000).toFixed(1)).join(", ")}`);
     }
   });
 

@@ -5,6 +5,7 @@
  */
 import * as THREE from "three";
 import { SKIN_BONES, type SkinBoneName, type SkinJoints } from "./body-skin.ts";
+import { applyEyeTranslation, computeEyeSeats, type EyeSeatOpts } from "./hra-eye-seat.ts";
 
 export const HRA_ORGANS_URL = "/organs/organs.bin";
 export const HRA_ORGANS_META_URL = "/organs/organs.meta.json";
@@ -488,6 +489,8 @@ export type AttachOrgansOpts = {
   layer?: "organs" | "fat";
   colors?: Record<string, number>;
   groupName?: string;
+  /** Bones (and optional skin/muscles) used to rigidly seat HRA eyes in the BP3D orbits. */
+  eyeSeat?: EyeSeatOpts & { bones: import("./bp3d-bones.ts").SkeletonData };
 };
 
 export function attachHraOrgans(
@@ -508,14 +511,26 @@ export function attachHraOrgans(
 
   for (const name of SKIN_BONES) joints[name].updateMatrixWorld(true);
 
+  const eyeTrans = new Map<string, [number, number, number]>();
+  if (layer !== "fat" && opts.eyeSeat?.bones) {
+    const { seats } = computeEyeSeats(data, opts.eyeSeat.bones, opts.eyeSeat);
+    for (const s of seats) eyeTrans.set(s.id, s.translation);
+  }
+
   for (const organ of data.catalog) {
     const joint = joints[organ.joint];
     if (!joint) continue;
     inv.copy(joint.matrixWorld).invert();
     const pos = new Float32Array(organ.verts * 3);
+    const trans = eyeTrans.get(organ.id);
     for (let i = 0; i < organ.verts; i++) {
       const s = (organ.v0 + i) * 3;
-      v.set(data.positions[s], data.positions[s + 1], data.positions[s + 2]).applyMatrix4(inv);
+      // Rigid world-space translation (eye orbit seat) before the joint bind.
+      v.set(
+        data.positions[s] + (trans?.[0] ?? 0),
+        data.positions[s + 1] + (trans?.[1] ?? 0),
+        data.positions[s + 2] + (trans?.[2] ?? 0),
+      ).applyMatrix4(inv);
       pos[i * 3] = v.x;
       pos[i * 3 + 1] = v.y;
       pos[i * 3 + 2] = v.z;

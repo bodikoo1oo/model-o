@@ -109,6 +109,11 @@ export const INTERNIPPLE_MM = 222;
  * (Gordon et al. 2014, NATICK/TR-15/007). Chest height is the vertical
  * distance from the standing surface to the right chest (bust) point. */
 export const CHEST_HEIGHT_MM = 1171.64;
+/** ANSUR II women, public working data, n=1986, same file as chest
+ * breadth/depth (Gordon et al. 2014, NATICK/TR-15/007). The
+ * interpupillarybreadth column is stored in tenths of a millimetre;
+ * the mean is 61.71 mm (range 51.0–74.5 mm). */
+export const ANSUR_IPD_MM = 61.71;
 /** Ghorpade 2026, women, n=60. Maximum length and mid-shaft circumference. */
 export const CLAVICLE = { lengthMm: 139.12, midGirthMm: 32.45 };
 /** Duangto 2020, women, n=114. Mediolateral elbow width. */

@@ -1218,8 +1218,10 @@ export function MannequinView() {
         if (skinCancelled) return;
         bodySkin = createSkinnedBody(scene, skinJoints, skinMeasures, skinMat, 0.012);
       }
+      let skeletonData: Awaited<ReturnType<typeof loadBodyPartsSkeleton>> | null = null;
       try {
         const skel = await skeletonPromise;
+        skeletonData = skel;
         if (!skinCancelled) {
           realBones = attachBodyPartsSkeleton(skinJoints, skel, realBoneMat, realBoneHi);
           hasRealSkeleton = true;
@@ -1230,7 +1232,9 @@ export function MannequinView() {
       try {
         const organsData = await loadHraOrgans();
         if (!skinCancelled) {
-          realOrgans = attachHraOrgans(skinJoints, organsData, realOrganHi);
+          realOrgans = attachHraOrgans(skinJoints, organsData, realOrganHi, skeletonData
+            ? { eyeSeat: { bones: skeletonData, skin: mhSkinData ?? undefined } }
+            : {});
           hasRealOrgans = true;
         }
       } catch (err) {
