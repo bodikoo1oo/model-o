@@ -63,6 +63,7 @@ import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachDerivedSat, buildDerivedSat } from "@/model/derived-sat";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
+import { computeHandPoseSeat, applyHandPoseSeatToSkeleton, applyHandPoseSeatToMuscles, applyHandPoseSeatToOrgans, type HandPoseSeat } from "@/model/hand-pose-seat";
 import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
   wrapLarynxWithInfrahyoids, loadHeadFollow, type HeadFollow } from "@/model/head-follow";
 import type { MakeHumanSkinData } from "@/model/mh-skin";
@@ -1255,11 +1256,17 @@ export function MannequinView() {
         bodySkin = createSkinnedBody(scene, skinJoints, skinMeasures, skinMat, 0.012);
       }
       let skeletonData: Awaited<ReturnType<typeof loadBodyPartsSkeleton>> | null = null;
+      let handSeat: HandPoseSeat | null = null;
       try {
         const skel = await skeletonPromise;
-        skeletonData = skel;
+        if (mhSkinData) {
+          handSeat = computeHandPoseSeat(mhSkinData, skel);
+          skeletonData = applyHandPoseSeatToSkeleton(skel, handSeat);
+        } else {
+          skeletonData = skel;
+        }
         if (!skinCancelled) {
-          realBones = attachBodyPartsSkeleton(skinJoints, skel, realBoneMat, realBoneHi);
+          realBones = attachBodyPartsSkeleton(skinJoints, skeletonData, realBoneMat, realBoneHi);
           hasRealSkeleton = true;
         }
       } catch (err) {
@@ -1305,9 +1312,10 @@ export function MannequinView() {
           } catch (err) {
             console.warn("larynx wrap failed, infrahyoids stay on the cervical follow", err);
           }
+          const handSeated = handSeat ? applyHandPoseSeatToMuscles(wrapped, handSeat) : wrapped;
           const seated = mhSkinData
-            ? seatMusclesInsideEnvelope(wrapped, mhSkinData, fatDataForSeat).muscles
-            : wrapped;
+            ? seatMusclesInsideEnvelope(handSeated, mhSkinData, fatDataForSeat).muscles
+            : handSeated;
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
@@ -1387,7 +1395,8 @@ export function MannequinView() {
       try {
         const handData = await loadBp3dHandIntrinsics();
         if (!skinCancelled) {
-          realHandIntrinsics = attachBp3dHandIntrinsics(skinJoints, handData, realMuscleHi);
+          const seatedHands = handSeat ? applyHandPoseSeatToOrgans(handData, handSeat) : handData;
+          realHandIntrinsics = attachBp3dHandIntrinsics(skinJoints, seatedHands, realMuscleHi);
         }
       } catch (err) {
         console.warn("BodyParts3D hand intrinsics failed", err);
