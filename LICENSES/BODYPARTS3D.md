@@ -75,6 +75,37 @@ No value in that pass is invented.
   is kept as a reference; those maxima are longer or shorter than the joint
   span and would leave a distal end drifting past the next joint.
 - Feet: sole on the floor, heel-to-toe toward ANSUR II foot length 246.28 mm.
+- Soft-tissue seating against the already-fitted MakeHuman skin, after the
+  regional fit, using published female margins (implemented in
+  `fit_inside_skin`). No margin is invented:
+  - Anterior thoracic cage (sternum, manubrium, xiphoid, ribs 1–5) and
+    clavicles: 12.98 mm, the CT skin-to-anterior-cortex depth at the
+    sternal intraosseous site, 1.5 cm below the sternal notch, women
+    n=21, BMI 18.5–25 (Lemon, Kelly, Gappy, Meram & Paxton 2021, Wayne
+    State SOM Medical Student Research Symposium,
+    https://digitalcommons.wayne.edu/som_srs/70). The same depth is
+    used on the parasternal ribs and clavicles; lateral chest soft
+    tissue is thicker (breast), so the sternal figure is conservative
+    there. Chest *breadth* remains the ANSUR II bony target; chest
+    *depth* is still not used, because it includes the bust.
+  - Face: De Greef, Claes, Vandermeulen, Mollemans, Suetens & Willems
+    2006, *Forensic Sci. Int.* 159S: S126–S146, Table 2a, Caucasian
+    women 18–29 y, BMI 20–25, n=149, ultrasound. End of nasal 2.6 mm
+    (nasal bones); frontal eminence 3.9 mm and glabella 5.1 mm
+    (frontal bone, blended by height); suborbital 9.4 mm (maxilla,
+    zygomatic); mental eminence 9.6 mm and beneath chin 5.6 mm
+    (mandible). Internal cavity bones (lacrimal, vomer, conchae,
+    ethmoid) are not pulled toward the outer face skin.
+  - Dorsal hand and fingers: 1.7 mm, skin-to-phalanx distance on the
+    extensor middle phalanx of the third finger, 22 healthy women
+    (Serup 1984, *Acta Derm. Venereol.* 64: 35–40). Hands are first
+    scaled about the wrist to the MakeHuman hand length, then clamped.
+  - Standing heel: 9.1 mm, heel-pad thickness under 100% bodyweight,
+    women n=18 (Nass, Hennig & van Treek 1999). The unloaded mean in
+    that study is 15.2 mm; the figure is in a standing rest pose, so
+    the loaded value is the target. The calcaneus is scaled in height
+    about the superior talus so its tuberosity sits this far above the
+    sole, then clamped.
 
 A complete open-license *female* skeleton was considered (HuBMAP / Visible
 Human). The publicly described HuBMAP female skeletal set is incomplete for
@@ -100,6 +131,18 @@ scaled to the published female osteology above.
   «під'язикова кістка».
 - Decimation is a uniform vertex-cluster grid (3.5 mm after scale), not a
   curvature-aware remesh. Normals are computed at load, not stored.
+- The MakeHuman face has almost no nasal projection (midline skin at
+  nasion height is only a few millimetres anterior of the nasion). Nasal
+  bones, the anterior maxilla and the chin are seated to that skin minus
+  the De Greef margins; they are not given a published “real nose” depth
+  that this skin does not have.
+- The BodyParts3D posterior costal angle sits near z = +0.003 m (unchanged
+  by skin seating). The scapulae and the MakeHuman back skin reach
+  z ≈ −0.07 m. Thoracic organs are seated behind the new sternum and, if
+  deeper than the sternum-to-skin-back window, scaled in Z about their
+  anterior face — an engineering fit, not a published compression.
+- Long-bone shafts have no cited shaft-to-skin depth. Only true outsides
+  are pulled, with a 2 mm numerical margin and frozen articular ends.
 - Ukrainian names use standard anatomical terms; a few rare FMA English
   labels are kept in English with a Ukrainian side prefix.
 

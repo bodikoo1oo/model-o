@@ -36,7 +36,10 @@ import numpy as np
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bp3d_regional_fit import fit as regional_female_fit
+from bp3d_regional_fit import (
+    fit as regional_female_fit, fit_inside_skin, load_mhs1,
+    build_skin_queries, safety_clamp_after_decimate,
+)
 
 ANSUR_STATURE = 1.62843  # m, ANSUR II women, same as body.ts
 SKIN_BONES = [
@@ -317,6 +320,12 @@ def main():
     ap.add_argument("--inclusion", type=Path, default=Path("/tmp/bp3d/isa_inclusion_relation_list.txt"))
     ap.add_argument("--out", type=Path, default=Path("/workspace/model-o/public/bones/skeleton.bin"))
     ap.add_argument("--cell", type=float, default=0.0035, help="decimation cell in metres after scale")
+    ap.add_argument(
+        "--skin",
+        type=Path,
+        default=Path(__file__).resolve().parents[1] / "public/skin/female-ansur.bin",
+        help="MakeHuman skin (MHS1), used to seat bones behind cited soft-tissue margins",
+    )
     args = ap.parse_args()
 
     parts = {}
@@ -431,7 +440,25 @@ def main():
     fit_log = regional_female_fit(scaled)
     print("regional female fit:")
     for k, val in fit_log.items():
+        if k == "skin_fit":
+            continue
         print(f"  {k}: {val}")
+    skin_queries = None
+    skin_regions = None
+    skin_verts = None
+    if args.skin.exists():
+        sv, sf, sn, prim = load_mhs1(args.skin)
+        skin_verts = sv
+        skin_queries, skin_regions = build_skin_queries(sv, sf, sn, prim)
+        fit_inside_skin(scaled, sv, sf, fit_log, skin_normals=sn,
+                        skin_primary=prim, queries=skin_queries, regions=skin_regions)
+        print("skin fit (cited soft-tissue margins):")
+        for name, rec in sorted(fit_log.get("skin_fit", {}).items()):
+            if rec.get("clamped") or rec.get("scale", 1) < 0.999:
+                print(f"  {name}: {rec}")
+        print("  margins mm:", {k: round(v, 2) for k, v in fit_log.get("soft_tissue_margins_mm", {}).items()})
+    else:
+        print(f"warning: skin {args.skin} not found; bones will not be seated inside the skin")
     raw = scaled
 
     all_v = []
@@ -444,6 +471,10 @@ def main():
         v, fcs = cluster_decimate(v, fcs, args.cell)
         if len(v) < 3 or len(fcs) < 1:
             continue
+        # Decimation can place a cell centre just outside the skin.
+        # Region-aware 4 mm safety pull; long-bone ends stay frozen.
+        if skin_queries is not None:
+            v, _, _ = safety_clamp_after_decimate(v, name, skin_verts, skin_queries, regions=skin_regions)
         joint = assign_joint(name)
         joint_counts[joint] += 1
         all_v.append(v)

@@ -16,6 +16,8 @@ Sources (no invented values):
   joint. Axial scale keeps shaft girth.
 - Clavicle length: Ghorpade 2026, women, n=60.
 - Foot length, ball, malleolus, calcaneus: existing catalog (ANSUR II / Koh 2024).
+- Soft-tissue margins used to seat bones inside the MakeHuman skin (cited,
+  never invented) are in SOFT_TISSUE_M and applied by fit_inside_skin().
 """
 from __future__ import annotations
 
@@ -477,4 +479,865 @@ def fit(meshes: dict) -> dict:
     log["final_ymin_m"] = float(allv[:, 1].min())
     log["final_ymax_m"] = float(allv[:, 1].max())
     log["final_stature_m"] = log["final_ymax_m"] - log["final_ymin_m"]
+    return log
+
+
+# ---------------------------------------------------------------------------
+# Soft-tissue margins (metres). All values are published means, applied as
+# the distance from the MakeHuman skin surface to the bone surface.
+# ---------------------------------------------------------------------------
+SOFT_TISSUE_M = {
+    # Lemon, Kelly, Gappy, Meram & Paxton 2021, Wayne State SOM Medical
+    # Student Research Symposium. CT, sternal IO site 1.5 cm below the
+    # sternal notch, women n=21, BMI 18.5–25. Measurement A (skin surface
+    # to anterior sternal cortex) 12.98 ± 5.96 mm.
+    # https://digitalcommons.wayne.edu/som_srs/70
+    "sternum": 0.01298,
+    # De Greef, Claes, Vandermeulen, Mollemans, Suetens & Willems 2006,
+    # Forensic Sci. Int. 159S: S126–S146. Ultrasound, Caucasian women
+    # 18–29 y, BMI 20–25, n=149 (Table 2a).
+    "end_of_nasal": 0.0026,
+    "frontal_eminence": 0.0039,
+    "glabella": 0.0051,
+    "nasion": 0.0063,
+    "lateral_nasal": 0.0037,
+    "suborbital": 0.0094,
+    "mid_philtrum": 0.0098,
+    "mental_eminence": 0.0096,
+    "beneath_chin": 0.0056,
+    # Nass, Hennig & van Treek 1999, "The thickness of the heel pad
+    # loaded by bodyweight in obese and normal-weight adults." Ultrasound,
+    # women n=18, heel pad at 100% bodyweight 9.1 ± 1.7 mm (unloaded
+    # 15.2 ± 2.1 mm). The figure is in a standing rest pose, so the
+    # loaded mean is the target.
+    "heel_loaded": 0.0091,
+    # Serup 1984, Acta Derm. Venereol. 64: 35–40. 15 MHz ultrasound,
+    # 22 healthy women. Skin-to-phalanx distance on the extensor aspect
+    # of the third finger: middle phalanx 1.7 mm (range 1.3–2.2),
+    # proximal phalanx 1.6 mm (range 1.2–2.0). The middle-phalanx mean
+    # is used for the dorsal hand and fingers.
+    "finger_dorsal": 0.0017,
+}
+
+
+def load_mhs1(path):
+    """MakeHuman skin (MHS1): positions, packed normals, joint weights, faces.
+
+    Returns pos, faces, normals, primary_joint (uint8, index into the 19
+    SKIN_BONES used by the packed asset / src/model/body-skin.ts).
+    """
+    import struct
+    from pathlib import Path as _P
+    path = _P(path)
+    raw = path.read_bytes()
+    if raw[:4] != b"MHS1":
+        raise SystemExit(f"bad skin magic in {path}")
+    n, ni, nb = struct.unpack_from("<III", raw, 4)
+    off = 36
+    pos = np.frombuffer(raw, dtype="<f4", count=n * 3, offset=off).reshape(n, 3).copy()
+    off += n * 3 * 4
+    nrm = np.frombuffer(raw, dtype="<f4", count=n * 3, offset=off).reshape(n, 3).copy()
+    off += n * 3 * 4
+    skin_index = np.frombuffer(raw, dtype=np.uint8, count=n * 4, offset=off).reshape(n, 4)
+    off += n * 4
+    skin_w = np.frombuffer(raw, dtype="<u2", count=n * 4, offset=off).reshape(n, 4).astype(np.float64)
+    off += n * 4 * 2
+    faces = np.frombuffer(raw, dtype="<u2", count=ni, offset=off).reshape(-1, 3).astype(np.int64)
+    primary = skin_index[np.arange(n), np.argmax(skin_w, axis=1)]
+    return pos, faces, nrm, primary
+
+
+def _skin_normals(verts, faces):
+    nrm = np.zeros_like(verts, dtype=np.float64)
+    tri = verts[faces]
+    fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    np.add.at(nrm, faces[:, 0], fn)
+    np.add.at(nrm, faces[:, 1], fn)
+    np.add.at(nrm, faces[:, 2], fn)
+    lens = np.linalg.norm(nrm, axis=1, keepdims=True)
+    nrm = nrm / np.maximum(lens, 1e-12)
+    # Outward: the most anterior skin vert should have +Z normal.
+    front = int(np.argmax(verts[:, 2]))
+    if nrm[front, 2] < 0:
+        nrm = -nrm
+    return nrm
+
+
+# Parallel to src/model/body-skin.ts SKIN_BONES (MHS1 skinIndex).
+SKIN_JOINT = {
+    "pelvis": 0, "lumbar": 1, "thoracic": 2, "neck": 3, "head": 4,
+    "shoulderL": 5, "elbowL": 6, "wristL": 7,
+    "shoulderR": 8, "elbowR": 9, "wristR": 10,
+    "hipL": 11, "kneeL": 12, "ankleL": 13, "ballL": 14,
+    "hipR": 15, "kneeR": 16, "ankleR": 17, "ballR": 18,
+}
+
+
+class _SkinQuery:
+    """Nearest skin vertex + outward normal, hashed on a 15 mm grid."""
+
+    def __init__(self, verts, faces, cell=0.015, normals=None, ensure_outward=True):
+        self.V = verts
+        self.N = normals if normals is not None else _skin_normals(verts, faces)
+        if ensure_outward and len(verts):
+            front = int(np.argmax(verts[:, 2]))
+            if self.N[front, 2] < 0:
+                self.N = -self.N
+        self.cell = cell
+        self.inv = 1.0 / cell
+        self.grid = defaultdict(list)
+        q = np.floor(verts * self.inv).astype(int)
+        for i, key in enumerate(map(tuple, q)):
+            self.grid[key].append(i)
+
+    def _candidates(self, p, ring=1):
+        q = np.floor(p * self.inv).astype(int)
+        ids = []
+        for dx in range(-ring, ring + 1):
+            for dy in range(-ring, ring + 1):
+                for dz in range(-ring, ring + 1):
+                    ids.extend(self.grid.get((int(q[0] + dx), int(q[1] + dy), int(q[2] + dz)), ()))
+        return ids
+
+    def nearest(self, p):
+        ids = self._candidates(p, 1)
+        if len(ids) < 3:
+            ids = self._candidates(p, 2)
+        if len(ids) < 1:
+            ids = self._candidates(p, 4)
+        if not ids:
+            d = np.linalg.norm(self.V - p, axis=1)
+            i = int(np.argmin(d))
+            return i, self.V[i], self.N[i]
+        pts = self.V[ids]
+        j = int(np.argmin(np.einsum("ij,ij->i", pts - p, pts - p)))
+        i = ids[j]
+        return i, self.V[i], self.N[i]
+
+
+def _region_query(verts, faces, normals, mask, flip_centroid=True):
+    """Skin-query on a joint-bound region; normals point away from the region centroid."""
+    if mask is None or int(np.count_nonzero(mask)) < 12:
+        return _SkinQuery(verts, faces, normals=normals, ensure_outward=True)
+    V = verts[mask]
+    N = np.asarray(normals[mask], dtype=np.float64).copy()
+    if flip_centroid and len(V):
+        c = V.mean(0)
+        dots = np.einsum("ij,ij->i", N, V - c)
+        N[dots < 0] *= -1
+    return _SkinQuery(V, None, normals=N, ensure_outward=False)
+
+
+def build_skin_queries(verts, faces, normals, primary):
+    """Regional skin queries + vertex sets so a hanging arm cannot drag a bone.
+
+    Returns (queries, regions) where regions[k] is the skin verts of that region
+    (used by the cross-section envelope, which is the poke test that does not
+    confuse the opposite side of a limb with an exit).
+    """
+    def mask_of(names, extra=None):
+        m = np.isin(primary, [SKIN_JOINT[n] for n in names])
+        if extra is not None:
+            m = m & extra
+        return m
+
+    def q(names, extra=None):
+        return _region_query(verts, faces, normals, mask_of(names, extra))
+
+    def vof(names, extra=None):
+        m = mask_of(names, extra)
+        return verts[m] if np.any(m) else verts[:0]
+
+    y = verts[:, 1]
+    ax = np.abs(verts[:, 0])
+    specs = {
+        "torso": (["pelvis", "lumbar", "thoracic", "neck"], None),
+        "head": (["neck", "head"], None),
+        "handL": (["wristL"], None),
+        "handR": (["wristR"], None),
+        "armL": (["shoulderL", "elbowL", "wristL"], None),
+        "armR": (["shoulderR", "elbowR", "wristR"], None),
+        "legL": (["hipL", "kneeL", "ankleL"], None),
+        "legR": (["hipR", "kneeR", "ankleR"], None),
+        # Hindfoot-only set (no toe cloud) so the centroid stays in the ankle.
+        "hindL": (["ankleL"], None),
+        "hindR": (["ankleR"], None),
+        "footL": (["ankleL", "ballL"], None),
+        "footR": (["ankleR", "ballR"], None),
+        "girdle": (["thoracic", "neck", "shoulderL", "shoulderR"], y >= 1.18),
+        "neck": (["neck", "head", "thoracic"], (ax < 0.12) & (y > 1.20)),
+    }
+    queries = {k: q(*spec) for k, spec in specs.items()}
+    regions = {k: vof(*spec) for k, spec in specs.items()}
+    return queries, regions
+
+
+def _midshaft_mask(verts, frac=0.18):
+    """True on the middle of the bone; articular ends are frozen."""
+    ext = verts.max(0) - verts.min(0)
+    axis = int(np.argmax(ext))
+    lo, hi = float(verts[:, axis].min()), float(verts[:, axis].max())
+    span = hi - lo
+    if span < 1e-4:
+        return np.ones(len(verts), dtype=bool)
+    return (verts[:, axis] > lo + frac * span) & (verts[:, axis] < hi - frac * span)
+
+
+def _midline_front_z(skin, y, half=0.03):
+    """Anterior skin at the sternal midline (not the bust peak)."""
+    sl = skin[(np.abs(skin[:, 1] - y) < 0.02) & (np.abs(skin[:, 0]) < half)]
+    if len(sl) < 4:
+        sl = skin[(np.abs(skin[:, 1] - y) < 0.03) & (np.abs(skin[:, 0]) < 0.05)]
+    if len(sl) < 1:
+        return None
+    return float(sl[:, 2].max())
+
+
+def _cap_sternal_z(verts, skin, margin):
+    """Hard anterior cap: z <= midline skin z − cited sternal soft-tissue depth."""
+    n_moved = 0
+    max_p = 0.0
+    out = verts
+    for i, p in enumerate(out):
+        zf = _midline_front_z(skin, float(p[1]))
+        if zf is None:
+            continue
+        cap = zf - margin
+        if p[2] > cap:
+            pull = float(p[2] - cap)
+            out[i, 2] = cap
+            n_moved += 1
+            if pull > max_p:
+                max_p = pull
+    return n_moved, max_p
+
+
+
+
+def _local_front_z(skin, x, y, x_win=0.03, y_win=0.02):
+    sl = skin[(np.abs(skin[:, 1] - y) <= y_win) & (np.abs(skin[:, 0] - x) <= x_win)]
+    if len(sl) < 3:
+        sl = skin[(np.abs(skin[:, 1] - y) <= y_win * 1.5) & (np.abs(skin[:, 0] - x) <= x_win * 1.5)]
+    if len(sl) < 1:
+        return None
+    return float(sl[:, 2].max())
+
+
+def _cap_anterior_z(verts, skin, margin, mask=None):
+    """Cap z to the local skin front minus margin (used for the medial clavicle)."""
+    n_moved = 0
+    max_p = 0.0
+    sel = np.arange(len(verts)) if mask is None else np.nonzero(mask)[0]
+    for i in sel:
+        zf = _local_front_z(skin, float(verts[i, 0]), float(verts[i, 1]))
+        if zf is None:
+            continue
+        cap = zf - margin
+        if verts[i, 2] > cap:
+            pull = float(verts[i, 2] - cap)
+            verts[i, 2] = cap
+            n_moved += 1
+            if pull > max_p:
+                max_p = pull
+    return n_moved, max_p
+
+
+def pull_inside_envelope(verts, skin, margin, mask=None, max_pull=0.040, y_win=0.02, min_slice=6):
+    """Pull verts that sit past the regional skin envelope back along the slice radius.
+
+    At each height, the skin slice in the XZ plane defines a radial envelope
+    around the slice centroid. A vert with radius > r_skin − margin is pulled
+    inward, up to `max_pull`. This catches large anterior pokes (the nearest-
+    vertex test skips them when they are farther than max_dist) and does not
+    treat the opposite side of a limb as an exit.
+    """
+    out = verts.copy()
+    n_moved = 0
+    max_p = 0.0
+    if skin is None or len(skin) < 8:
+        return out, 0, 0.0
+    sel = np.arange(len(verts)) if mask is None else np.nonzero(mask)[0]
+    # Bin skin by 10 mm in Y for speed.
+    cell = 0.01
+    inv = 1.0 / cell
+    bins = {}
+    keys = np.floor(skin[:, 1] * inv).astype(int)
+    for i, k in enumerate(keys):
+        bins.setdefault(int(k), []).append(i)
+    for i in sel:
+        p = out[i]
+        k0 = int(np.floor(p[1] * inv))
+        ring = max(1, int(np.ceil(y_win / cell)))
+        ids = []
+        for k in range(k0 - ring, k0 + ring + 1):
+            ids.extend(bins.get(k, ()))
+        if len(ids) < min_slice:
+            continue
+        sl = skin[ids]
+        sl = sl[np.abs(sl[:, 1] - p[1]) <= y_win]
+        if len(sl) < min_slice:
+            continue
+        c = sl[:, [0, 2]].mean(axis=0)
+        v = np.array([p[0] - c[0], p[2] - c[1]], dtype=np.float64)
+        rn = float(np.linalg.norm(v))
+        if rn < 1e-6:
+            continue
+        vhat = v / rn
+        rel = sl[:, [0, 2]] - c
+        r_s = float(np.max(rel @ vhat))
+        target = r_s - margin
+        if rn > target:
+            pull = min(rn - target, max_pull)
+            if pull <= 1e-7:
+                continue
+            out[i, 0] -= vhat[0] * pull
+            out[i, 2] -= vhat[1] * pull
+            n_moved += 1
+            if pull > max_p:
+                max_p = pull
+    return out, n_moved, max_p
+
+
+def _region_for_bone(name: str, regions: dict):
+    n = name.lower()
+    if any(s in n for s in ("sternum", "manubrium", "xiphoid")) or "rib" in n or "costal" in n:
+        return regions["torso"]
+    if "clavicle" in n:
+        return regions["girdle"]
+    if "scapula" in n:
+        # Acromion lives under the deltoid, not under the chest wall alone.
+        return np.vstack([regions["torso"], regions["girdle"]]) if len(regions["girdle"]) else regions["torso"]
+    if any(s in n for s in ("nasal bone", "frontal bone", "maxilla", "mandible", "zygomatic")):
+        return regions["head"]
+    if any(s in n for s in ("atlas", "axis", "cervical")):
+        return regions["neck"]
+    left = "left" in n
+    if any(s in n for s in ("scaphoid", "lunate", "triquetr", "pisiform", "hamate",
+                            "capitate", "trapez", "metacarpal", "phalanx")) and "toe" not in n:
+        return regions["handL"] if left else regions["handR"]
+    if "thumb" in n:
+        return regions["handL"] if left else regions["handR"]
+    if any(s in n for s in ("calcaneus", "talus", "navicular", "cuboid", "cuneiform")):
+        return regions["hindL"] if left else regions["hindR"]
+    if any(s in n for s in ("metatarsal", "toe", "tarsal", "sesamoid")):
+        return regions["footL"] if left else regions["footR"]
+    if any(s in n for s in ("humerus", "radius", "ulna")):
+        return regions["armL"] if left else regions["armR"]
+    if any(s in n for s in ("femur", "tibia", "fibula", "patella")):
+        return regions["legL"] if left else regions["legR"]
+    return None
+
+
+def _clamp_to_skin(verts, query: _SkinQuery, margin, mask=None,
+                   max_dist=0.025, max_pull=0.020, min_align=0.4,
+                   no_expand_x=False):
+    """Pull verts that sit closer to the skin than `margin` (or outside).
+
+    Only the local skin is trusted: the nearest skin vertex must be within
+    `max_dist`, and (p − skin) must align with the outward normal so a
+    far surface (the other leg, a hanging hand, the oral cavity) cannot
+    drag a bone across the body. Pull is capped at `max_pull`.
+    `no_expand_x` refuses a correction that would increase |x| (keeps the
+    published thoracic breadth from being pushed into the arm).
+    """
+    out = verts.copy()
+    n_moved = 0
+    max_p = 0.0
+    sel = np.arange(len(verts)) if mask is None else np.nonzero(mask)[0]
+    for i in sel:
+        _, sp, n = query.nearest(out[i])
+        delta = out[i] - sp
+        dist = float(np.linalg.norm(delta))
+        if dist > max_dist or dist < 1e-9:
+            continue
+        d = float(np.dot(delta, n))
+        align = d / dist
+        if align < min_align and d <= 0:
+            continue
+        if d > -margin:
+            pull = min(d + margin, max_pull)
+            if pull <= 0:
+                continue
+            new = out[i] - n * pull
+            if no_expand_x and abs(float(new[0])) > abs(float(out[i, 0])) + 1e-9:
+                new = new.copy()
+                new[0] = out[i, 0]
+            if np.linalg.norm(new - out[i]) < 1e-7:
+                continue
+            out[i] = new
+            n_moved += 1
+            if pull > max_p:
+                max_p = pull
+    return out, n_moved, max_p
+
+
+def _query_for_bone(name: str, queries: dict):
+    n = name.lower()
+    if any(s in n for s in ("sternum", "manubrium", "xiphoid")) or "rib" in n or "costal" in n:
+        return queries["torso"]
+    if "clavicle" in n:
+        return queries["girdle"]
+    if "scapula" in n:
+        return queries["torso"]
+    if any(s in n for s in ("nasal bone", "frontal bone", "maxilla", "mandible", "zygomatic")):
+        return queries["head"]
+    if any(s in n for s in ("atlas", "axis", "cervical")):
+        return queries["neck"]
+    left = "left" in n
+    if any(s in n for s in ("scaphoid", "lunate", "triquetr", "pisiform", "hamate",
+                            "capitate", "trapez", "metacarpal", "phalanx")) and "toe" not in n:
+        return queries["handL"] if left else queries["handR"]
+    if "thumb" in n:
+        return queries["handL"] if left else queries["handR"]
+    if any(s in n for s in ("calcaneus", "talus", "navicular", "cuboid", "cuneiform")):
+        return queries["hindL"] if left else queries["hindR"]
+    if any(s in n for s in ("metatarsal", "toe", "tarsal", "sesamoid")):
+        return queries["footL"] if left else queries["footR"]
+    if any(s in n for s in ("humerus", "radius", "ulna")):
+        return queries["armL"] if left else queries["armR"]
+    if any(s in n for s in ("femur", "tibia", "fibula", "patella")):
+        return queries["legL"] if left else queries["legR"]
+    return None
+
+
+def safety_clamp_after_decimate(verts, name, skin_verts, queries, st=None, regions=None):
+    """Tight, region-aware pull after decimation (cell centres can exit the skin).
+
+    Articular ends of long bones stay frozen. The sternal group is recapped
+    to the midline chest wall minus the cited Lemon depth. Envelope pull ≤ 8 mm.
+    """
+    if st is None:
+        st = SOFT_TISSUE_M
+    q = _query_for_bone(name, queries)
+    n = name.lower()
+    out = verts
+    n_moved = 0
+    max_p = 0.0
+    if any(s in n for s in ("sternum", "manubrium", "xiphoid")):
+        n1, p1 = _cap_sternal_z(out, skin_verts, st["sternum"])
+        n_moved += n1
+        max_p = max(max_p, p1)
+    if "clavicle" in n and regions is not None:
+        n1, p1 = _cap_anterior_z(out, regions["girdle"], st["sternum"])
+        n_moved += n1
+        max_p = max(max_p, p1)
+    mask = None
+    if any(s in n for s in ("femur", "tibia", "fibula", "humerus", "radius", "ulna")):
+        mask = _midshaft_mask(out, 0.18)
+    if "rib" in n or "costal" in n:
+        mask = out[:, 2] >= 0.02
+    margin = st["sternum"] if any(s in n for s in ("sternum", "manubrium", "xiphoid")) else 0.002
+    if "calcaneus" in n:
+        margin = st["heel_loaded"]
+    if any(s in n for s in ("metacarpal", "phalanx", "thumb")) and "toe" not in n:
+        margin = st["finger_dorsal"]
+    if any(s in n for s in ("nasal bone",)):
+        margin = st["end_of_nasal"]
+    if "clavicle" in n:
+        margin = st["sternum"]
+    skin_reg = _region_for_bone(name, regions) if regions is not None else None
+    if skin_reg is not None and len(skin_reg):
+        out, n2, p2 = pull_inside_envelope(out, skin_reg, margin, mask=mask, max_pull=0.008, y_win=0.02)
+        n_moved += n2
+        max_p = max(max_p, p2)
+    if q is None:
+        return out, n_moved, max_p
+    no_x = any(s in n for s in ("rib", "sternum", "manubrium", "xiphoid", "clavicle", "costal"))
+    out, n3, p3 = _clamp_to_skin(
+        out, q, margin, mask=mask, max_dist=0.012, max_pull=0.004,
+        min_align=0.5, no_expand_x=no_x,
+    )
+    return out, n_moved + n3, max(max_p, p3)
+
+
+def _is_rib_n(name: str, n: int) -> bool:
+    ordinal = ("first", "second", "third", "fourth", "fifth", "sixth",
+               "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth")
+    if n < 1 or n > 12:
+        return False
+    token = ordinal[n - 1] + " rib"
+    return token in name.lower()
+
+
+def fit_inside_skin(meshes: dict, skin_verts, skin_faces, log: dict | None = None,
+                    skin_normals=None, skin_primary=None, queries=None, regions=None) -> dict:
+    """Seat poking bones inside the MakeHuman skin by the cited soft-tissue margins.
+
+    In-place on `meshes` values (fma, name, verts, faces). The posterior
+    rib/vertebral surface is held; the anterior cage is depth-fitted to the
+    chest wall. Hands are first scaled about the wrist to the MH hand length.
+    The standing heel uses the loaded plantar fat-pad thickness.
+    """
+    if log is None:
+        log = {}
+    if queries is None or regions is None:
+        if skin_primary is not None:
+            queries, regions = build_skin_queries(skin_verts, skin_faces, skin_normals, skin_primary)
+        else:
+            fallback = _SkinQuery(skin_verts, skin_faces, normals=skin_normals)
+            keys = ("torso", "head", "handL", "handR", "armL", "armR",
+                    "legL", "legR", "hindL", "hindR", "footL", "footR", "girdle", "neck")
+            queries = {k: fallback for k in keys}
+            regions = {k: skin_verts for k in keys}
+    q_torso = queries["torso"]
+    st = SOFT_TISSUE_M
+    moved = {}
+
+    def items_named(pred):
+        return by_english(meshes, pred)
+
+    # ---- anterior thoracic cage: height-dependent Z scale about the posterior
+    # costal surface, then a per-vertex clamp. The AP target at each height is
+    # the *midline* chest skin front (not the bust peak) minus the sternal IO
+    # soft-tissue depth (Lemon et al. 2021). Lateral clamp uses torso-only
+    # skin (arm/deltoid joints excluded) and is not allowed to widen the
+    # published chest breadth.
+    cage_pred = lambda n: (
+        any(s in n for s in ("sternum", "manubrium", "xiphoid"))
+        or any(_is_rib_n(n, k) for k in range(1, 6))
+        or "costal" in n
+    )
+    cage_items = items_named(cage_pred)
+    if cage_items:
+        all_ribs = items_named(lambda n: "rib" in n or "thoracic vertebra" in n
+                              or any(s in n for s in ("sternum", "manubrium", "xiphoid")))
+        skin = skin_verts
+        stations = []
+        for y in np.arange(1.00, 1.40, 0.015):
+            z_front = _midline_front_z(skin, y, half=0.03)
+            if z_front is None:
+                continue
+            ribs_y = []
+            for _, _, _, v, _ in all_ribs:
+                sl = v[np.abs(v[:, 1] - y) < 0.02]
+                if len(sl):
+                    ribs_y.append(sl)
+            if not ribs_y:
+                continue
+            stack = np.vstack(ribs_y)
+            z_back = float(stack[:, 2].min())
+            target = z_front - st["sternum"]
+            z_ant = float(stack[:, 2].max())
+            depth = z_ant - z_back
+            s = 1.0
+            if depth > 1e-4 and z_ant > target:
+                s = float(np.clip((target - z_back) / depth, 0.45, 1.0))
+            stations.append((y, z_back, s, z_front, target, z_ant))
+        log["cage_skin_stations"] = [
+            {"y": round(y, 3), "skin_front_mm": round(zf * 1000, 1), "target_mm": round(tg * 1000, 1),
+             "bone_front_mm": round(za * 1000, 1), "scale": round(s, 3)}
+            for y, _zb, s, zf, tg, za in stations
+        ]
+
+        def scale_z_at(y, z):
+            if not stations:
+                return z
+            if y <= stations[0][0]:
+                _y, zb, s, *_ = stations[0]
+                return zb + (z - zb) * s
+            if y >= stations[-1][0]:
+                _y, zb, s, *_ = stations[-1]
+                return zb + (z - zb) * s
+            for i in range(1, len(stations)):
+                if y <= stations[i][0]:
+                    t = (y - stations[i - 1][0]) / max(stations[i][0] - stations[i - 1][0], 1e-9)
+                    zb = stations[i - 1][1] + t * (stations[i][1] - stations[i - 1][1])
+                    s = stations[i - 1][2] + t * (stations[i][2] - stations[i - 1][2])
+                    return zb + (z - zb) * s
+            return z
+
+        for _, _, name, v, _ in cage_items:
+            v[:, 2] = [scale_z_at(y, z) for y, z in zip(v[:, 1], v[:, 2])]
+            # Anterior seating for the sternal group; ribs 1–5 only pull
+            # leftovers (the Z-scale already set the cage depth).
+            if any(s in name.lower() for s in ("sternum", "manubrium", "xiphoid")):
+                v[:], n_moved, pull = _clamp_to_skin(
+                    v, q_torso, st["sternum"], max_dist=0.030, max_pull=0.020,
+                    no_expand_x=True,
+                )
+                n_cap, p_cap = _cap_sternal_z(v, skin_verts, st["sternum"])
+                moved[name] = {"clamped": n_moved, "capped_z": n_cap,
+                               "max_pull_mm": round(max(pull, p_cap) * 1000, 2), "kind": "cage"}
+            else:
+                # Envelope only the anterior wall; a full-slice envelope can
+                # drag the posterior costal angle forward toward a breast-weighted centroid.
+                ant = v[:, 2] >= 0.02
+                v[:], n_env, p_env = pull_inside_envelope(
+                    v, regions["torso"], 0.002, mask=ant, max_pull=0.015, y_win=0.02,
+                )
+                v[:], n_moved, pull = _clamp_to_skin(
+                    v, q_torso, 0.002, max_dist=0.030, max_pull=0.012,
+                    no_expand_x=True,
+                )
+                moved[name] = {"clamped": n_moved, "envelope": n_env,
+                               "max_pull_mm": round(max(pull, p_env) * 1000, 2), "kind": "cage"}
+
+    # Remaining ribs (6–12): seat to the torso envelope (2 mm numerical margin;
+    # Lemon 2021 is a midline sternal depth, not a side-chest thickness).
+    for _, _, name, v, _ in items_named(lambda n: any(_is_rib_n(n, k) for k in range(6, 13))):
+        ant = v[:, 2] >= 0.02
+        v[:], n_env, p_env = pull_inside_envelope(
+            v, regions["torso"], 0.002, mask=ant, max_pull=0.015, y_win=0.02,
+        )
+        v[:], n_moved, pull = _clamp_to_skin(
+            v, q_torso, 0.002, max_dist=0.025, max_pull=0.012, no_expand_x=True,
+        )
+        if n_env or n_moved:
+            moved[name] = {"clamped": n_moved, "envelope": n_env,
+                           "max_pull_mm": round(max(pull, p_env) * 1000, 2),
+                           "kind": "cage_lower", "margin_mm": 2.0,
+                           "note": "numerical; Lemon 2021 is a midline sternal depth, not used on the lateral wall"}
+
+    # Clavicles: do not re-scale length (Ghorpade); only clamp verts that pierce.
+    for _, _, name, v, _ in items_named(lambda n: "clavicle" in n):
+        v[:], n_env, p_env = pull_inside_envelope(
+            v, regions["girdle"], st["sternum"], max_pull=0.060, y_win=0.025,
+        )
+        v[:], n_moved, pull = _clamp_to_skin(
+            v, queries["girdle"], st["sternum"], max_dist=0.030, max_pull=0.015,
+            no_expand_x=True,
+        )
+        n_cap, p_cap = _cap_anterior_z(v, regions["girdle"], st["sternum"])
+        moved[name] = {"clamped": n_moved, "envelope": n_env, "capped_z": n_cap,
+                       "max_pull_mm": round(max(pull, p_env, p_cap) * 1000, 2), "kind": "clavicle"}
+
+    # Scapulae: no cited scapular soft-tissue depth; pull only true outsides.
+    for _, _, name, v, _ in items_named(lambda n: "scapula" in n):
+        skin_sc = np.vstack([regions["torso"], regions["girdle"]]) if len(regions["girdle"]) else regions["torso"]
+        v[:], n_env, p_env = pull_inside_envelope(v, skin_sc, 0.002, max_pull=0.025, y_win=0.02)
+        v[:], n_moved, pull = _clamp_to_skin(
+            v, queries["girdle"], 0.002, max_dist=0.025, max_pull=0.012, no_expand_x=True,
+        )
+        if n_env or n_moved:
+            moved[name] = {"clamped": n_moved, "envelope": n_env,
+                           "max_pull_mm": round(max(pull, p_env) * 1000, 2),
+                           "kind": "scapula", "margin_mm": 2.0,
+                           "note": "numerical; no cited scapular soft-tissue depth"}
+
+    # ---- face: landmark-specific margins from De Greef 2006 Table 2a ----
+    # Only the outer facial bones. Vomer / conchae / lacrimal / ethmoid sit
+    # in the cavity and must not be dragged toward the face skin.
+    def face_margin(name: str, verts: np.ndarray) -> np.ndarray:
+        n = name.lower()
+        m = np.full(len(verts), st["glabella"])
+        if "nasal bone" in n:
+            m[:] = st["end_of_nasal"]
+        elif "frontal" in n:
+            # Lower forehead (glabella 5.1 mm) to frontal eminence (3.9 mm).
+            y0, y1 = 1.52, 1.62
+            t = np.clip((verts[:, 1] - y0) / (y1 - y0), 0, 1)
+            m[:] = st["glabella"] * (1 - t) + st["frontal_eminence"] * t
+        elif "maxilla" in n or "zygomatic" in n:
+            m[:] = st["suborbital"]
+        elif "mandible" in n:
+            # Anterior body / chin: mental eminence; inferior border: beneath chin.
+            y_mid = 0.5 * (verts[:, 1].min() + verts[:, 1].max())
+            inferior = verts[:, 1] <= y_mid
+            m[:] = st["mental_eminence"]
+            m[inferior] = st["beneath_chin"]
+        return m
+
+    face_pred = lambda n: any(
+        s in n for s in ("nasal bone", "frontal bone", "maxilla", "mandible", "zygomatic")
+    )
+    for _, _, name, v, _ in items_named(face_pred):
+        margins = face_margin(name, v)
+        out = v.copy()
+        n_moved = 0
+        n_env = 0
+        max_p = 0.0
+        for m in np.unique(np.round(margins, 5)):
+            mask = np.abs(margins - m) < 1e-5
+            out, n0, p0 = pull_inside_envelope(out, regions["head"], float(m), mask=mask,
+                                               max_pull=0.050, y_win=0.02)
+            n_env += n0
+            max_p = max(max_p, p0)
+            out, n1, p1 = _clamp_to_skin(out, queries["head"], float(m), mask=mask,
+                                          max_dist=0.030, max_pull=0.015)
+            n_moved += n1
+            max_p = max(max_p, p1)
+        v[:] = out
+        moved[name] = {"clamped": n_moved, "envelope": n_env,
+                       "max_pull_mm": round(max_p * 1000, 2), "kind": "face"}
+
+    # Cervical vertebrae / atlas / axis: numerical only, neck skin.
+    for _, _, name, v, _ in items_named(lambda n: any(s in n for s in ("atlas", "axis", "cervical vertebra"))):
+        v[:], n_env, p_env = pull_inside_envelope(v, regions["neck"], 0.002, max_pull=0.015, y_win=0.02)
+        v[:], n_moved, pull = _clamp_to_skin(
+            v, queries["neck"], 0.002, max_dist=0.020, max_pull=0.008,
+        )
+        if n_env or n_moved:
+            moved[name] = {"clamped": n_moved, "envelope": n_env,
+                           "max_pull_mm": round(max(pull, p_env) * 1000, 2),
+                           "kind": "neck", "margin_mm": 2.0,
+                           "note": "numerical; no cited cervical soft-tissue depth"}
+
+    # ---- hands: scale about the wrist so the distal tip sits inside the MH
+    # hand, then clamp with the Serup 1984 skin-phalanx distance.
+    def fit_hand_length(side: str):
+        tag = "left" if side == "L" else "right"
+        sign = 1.0 if side == "L" else -1.0
+        def hand_pred(n, tag=tag):
+            if tag not in n or "toe" in n:
+                return False
+            return any(s in n for s in ("scaphoid", "lunate", "triquetr", "pisiform", "hamate",
+                                        "capitate", "trapez", "metacarpal", "phalanx", "thumb"))
+        items = by_english(meshes, hand_pred)
+        if not items:
+            return
+        allv = np.vstack([v for _, _, _, v, _ in items])
+        carpals = [v for _, _, n, v, _ in items if any(k in n.lower() for k in
+                    ("scaphoid", "lunate", "triquetr", "pisiform", "hamate", "capitate", "trapez"))]
+        origin = np.vstack(carpals).mean(0) if carpals else allv.mean(0)
+        distal = allv[int(np.argmax(sign * allv[:, 0]))]
+        axis = distal - origin
+        axis[1] *= 0.25  # hanging hand is mostly medio-lateral
+        ln = float(np.linalg.norm(axis))
+        if ln < 1e-4:
+            return
+        axis = axis / ln
+        y0, y1 = allv[:, 1].min() - 0.02, allv[:, 1].max() + 0.02
+        if side == "L":
+            sl = skin_verts[(skin_verts[:, 1] >= y0) & (skin_verts[:, 1] <= y1) & (skin_verts[:, 0] > origin[0] - 0.02)]
+            skin_tip = float(sl[:, 0].max()) if len(sl) else None
+            bone_tip = float(allv[:, 0].max())
+        else:
+            sl = skin_verts[(skin_verts[:, 1] >= y0) & (skin_verts[:, 1] <= y1) & (skin_verts[:, 0] < origin[0] + 0.02)]
+            skin_tip = float(sl[:, 0].min()) if len(sl) else None
+            bone_tip = float(allv[:, 0].min())
+        if skin_tip is None:
+            return
+        target_tip = skin_tip - sign * st["finger_dorsal"]
+        def along(p):
+            return float(np.dot(p - origin, axis))
+        b_len = along(distal)
+        t_pt = distal.copy()
+        t_pt[0] = target_tip
+        t_len = along(t_pt)
+        s = 1.0
+        if b_len > 1e-4 and b_len > t_len:
+            s = float(np.clip(t_len / b_len, 0.7, 1.0))
+            for _, _, _, v, _ in items:
+                rel = v - origin
+                t = rel @ axis
+                radial = rel - t[:, None] * axis
+                v[:] = origin + (t * s)[:, None] * axis + radial
+        log[f"hand_{side}_scale"] = s
+        q_hand = queries["handL"] if side == "L" else queries["handR"]
+        skin_h = regions["handL"] if side == "L" else regions["handR"]
+        # Hard laterality cap: no hand vert past the MH hand extremity minus Serup 1.7 mm.
+        if len(skin_h):
+            tip_cap = float(skin_h[:, 0].max() - st["finger_dorsal"]) if side == "L" else float(skin_h[:, 0].min() + st["finger_dorsal"])
+        else:
+            tip_cap = None
+        for _, _, name, v, _ in items:
+            n_cap = 0
+            p_cap = 0.0
+            if tip_cap is not None:
+                if side == "L":
+                    over = v[:, 0] > tip_cap
+                    if np.any(over):
+                        p_cap = float((v[over, 0] - tip_cap).max())
+                        n_cap = int(over.sum())
+                        v[over, 0] = tip_cap
+                else:
+                    over = v[:, 0] < tip_cap
+                    if np.any(over):
+                        p_cap = float((tip_cap - v[over, 0]).max())
+                        n_cap = int(over.sum())
+                        v[over, 0] = tip_cap
+            n_env, p_env = 0, 0.0
+            # Envelope only the digits / metacarpals. Carpal Y-slices are too
+            # sparse for a reliable XZ envelope and would drag the wrist.
+            if any(s in name.lower() for s in ("metacarpal", "phalanx", "thumb")):
+                v[:], n_env, p_env = pull_inside_envelope(
+                    v, skin_h, st["finger_dorsal"], max_pull=0.030, y_win=0.02,
+                )
+            v[:], n_moved, pull = _clamp_to_skin(
+                v, q_hand, st["finger_dorsal"], max_dist=0.018, max_pull=0.008,
+            )
+            moved[name] = {"clamped": n_moved, "envelope": n_env, "tip_capped": n_cap,
+                           "max_pull_mm": round(max(pull, p_env, p_cap) * 1000, 2),
+                           "kind": "hand", "scale": s}
+
+    fit_hand_length("L")
+    fit_hand_length("R")
+
+    # ---- heel: scale only the calcaneus in Y about its superior surface so
+    # the loaded heel-pad thickness sits above the sole; toes stay on the floor.
+    def fit_heel(side: str):
+        tag = "left" if side == "L" else "right"
+        def foot_pred(n, tag=tag):
+            if tag not in n:
+                return False
+            return any(s in n for s in ("calcaneus", "talus", "navicular", "cuboid", "cuneiform",
+                                        "metatarsal", "toe", "tarsal", "sesamoid"))
+        items = by_english(meshes, foot_pred)
+        if not items:
+            return
+        calc = None
+        for _, _, n, v, _ in items:
+            if "calcaneus" in n.lower():
+                calc = v
+        if calc is None:
+            return
+        sole = float(skin_verts[:, 1].min())
+        target_y = sole + st["heel_loaded"]
+        y_low = float(calc[:, 1].min())
+        yq = np.quantile(calc[:, 1], 0.85)
+        pivot_y = float(calc[calc[:, 1] >= yq][:, 1].mean())
+        s = 1.0
+        if y_low < target_y - 1e-4 and (pivot_y - y_low) > 1e-4:
+            s = (pivot_y - target_y) / (pivot_y - y_low)
+            s = float(np.clip(s, 0.7, 1.0))
+            calc[:, 1] = pivot_y + (calc[:, 1] - pivot_y) * s
+        log[f"heel_{side}_plantar_scale"] = s
+        log[f"heel_{side}_calcaneus_ymin_mm"] = float(calc[:, 1].min() * 1000)
+        q_foot = queries["hindL"] if side == "L" else queries["hindR"]
+        skin_hind = regions["hindL"] if side == "L" else regions["hindR"]
+        skin_foot = regions["footL"] if side == "L" else regions["footR"]
+        q_toes = queries["footL"] if side == "L" else queries["footR"]
+        for _, _, name, v, _ in items:
+            if "calcaneus" in name.lower():
+                v[:], n_moved, pull = _clamp_to_skin(
+                    v, q_foot, st["heel_loaded"], max_dist=0.025, max_pull=0.012
+                )
+                moved[name] = {"clamped": n_moved, "max_pull_mm": round(pull * 1000, 2),
+                               "kind": "heel", "plantar_scale": s}
+            elif "talus" in name.lower() or any(s in name.lower() for s in ("navicular", "cuboid", "cuneiform")):
+                v[:], n_moved, pull = _clamp_to_skin(
+                    v, q_foot, 0.002, max_dist=0.018, max_pull=0.008
+                )
+                if n_moved:
+                    moved[name] = {"clamped": n_moved, "max_pull_mm": round(pull * 1000, 2),
+                                   "kind": "talus" if "talus" in name.lower() else "foot"}
+            else:
+                v[:], n_moved, pull = _clamp_to_skin(
+                    v, q_toes, 0.002, max_dist=0.015, max_pull=0.008
+                )
+                if n_moved:
+                    moved[name] = {"clamped": n_moved, "max_pull_mm": round(pull * 1000, 2), "kind": "foot"}
+
+    fit_heel("L")
+    fit_heel("R")
+
+    for _, _, name, v, _ in items_named(lambda n: any(s in n for s in (
+        "femur", "tibia", "fibula", "humerus", "radius", "ulna", "patella"
+    ))):
+        q = _query_for_bone(name, queries) or q_torso
+        skin_reg = _region_for_bone(name, regions)
+        mask = _midshaft_mask(v, 0.18) if any(s in name.lower() for s in
+                                              ("femur", "tibia", "fibula", "humerus", "radius", "ulna")) else None
+        n_env, p_env = 0, 0.0
+        v[:], n_moved, pull = _clamp_to_skin(
+            v, q, 0.002, mask=mask, max_dist=0.016, max_pull=0.008,
+        )
+        if n_env or n_moved:
+            moved[name] = {"clamped": n_moved, "envelope": n_env,
+                           "max_pull_mm": round(max(pull, p_env) * 1000, 2),
+                           "kind": "shaft", "margin_mm": 2.0,
+                           "note": "numerical; no cited shaft soft-tissue depth; articular ends frozen"}
+
+    log["skin_fit"] = moved
+    log["soft_tissue_margins_mm"] = {k: v * 1000 for k, v in st.items()}
     return log

@@ -677,17 +677,24 @@ def main():
             # so the lungs were left behind the whole cage.
             max_dz = min(z_front, stern_back) - float(v[:, 2].max())
             min_dz = z_back - float(v[:, 2].min())
-            if min_dz <= max_dz:
-                dz = float(np.clip(dz, min_dz, max_dz))
-                v[:, 2] += dz
-                dz_applied = dz
-                seat_kind = "ribcage"
-            else:
+            # Always translate as far forward as the sternum allows. If the
+            # organ is deeper than the sternum-to-skin-back window (the
+            # shallower MH/BP3D cage vs the HRA lung), scale Z about the
+            # new anterior face so the posterior stays inside the skin back.
+            dz = float(np.clip(dz, min(min_dz, max_dz), max_dz))
+            v[:, 2] += dz
+            dz_applied = dz
+            seat_kind = "ribcage"
+            zmax = float(v[:, 2].max())
+            zmin = float(v[:, 2].min())
+            if zmin < z_back - 1e-4 and (zmax - zmin) > 1e-4:
+                s = float(np.clip((zmax - z_back) / (zmax - zmin), 0.5, 1.0))
+                v[:, 2] = zmax + (v[:, 2] - zmax) * s
                 seat_log[oid] = {
-                    "kind": "ribcage_skipped",
-                    "reason": "organ deeper than sternum-to-skin-back window",
-                    "min_dz": min_dz,
-                    "max_dz": max_dz,
+                    "kind": "ribcage",
+                    "dz": dz_applied,
+                    "ap_scale": s,
+                    "note": "Z-scaled about the anterior face to fit the sternum-to-skin-back window; not a published compression",
                 }
         elif oid in ("spleen", "kidney_l", "kidney_r", "pancreas") and len(cage) and z_back is not None:
             y0, y1 = float(v[:, 1].min()) - 0.01, float(v[:, 1].max()) + 0.01
@@ -705,7 +712,10 @@ def main():
                 dz_applied = dz
                 seat_kind = "posterior_cavity"
         if seat_kind:
-            seat_log[oid] = {"kind": seat_kind, "dz": dz_applied}
+            rec = seat_log.get(oid, {})
+            rec["kind"] = rec.get("kind", seat_kind)
+            rec["dz"] = dz_applied
+            seat_log[oid] = rec
             if oid == "brain" and head_xf is not None:
                 seat_log[oid]["translation"] = head_xf["translation"]
                 seat_log[oid]["scale"] = head_xf["scale"]
