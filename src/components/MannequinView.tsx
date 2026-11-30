@@ -967,6 +967,14 @@ export function MannequinView() {
     composer.addPass(new RenderPass(scene, camera));
     const gtao = new GTAOPass(scene, camera, canvas.clientWidth || 1, canvas.clientHeight || 1);
     gtao.output = GTAOPass.OUTPUT.Default;
+    // GTAO's MeshNormalMaterial is FrontSide by default, so inward-wound
+    // patches of official thin organ shells leave holes in the AO
+    // depth/normal buffer. The stock radius 0.25 m and thickness 1 m
+    // then self-occlude 2–6 mm walls and official openings into black
+    // pits (shots 01 vs 13 / 24). DoubleSide the G-buffer and cap AO
+    // at a few centimetres so contact shadows remain on the figure.
+    gtao.normalMaterial.side = THREE.DoubleSide;
+    gtao.updateGtaoMaterial({ radius: 0.08, thickness: 0.04 });
     composer.addPass(gtao);
     composer.addPass(new OutputPass());
 

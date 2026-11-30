@@ -123,14 +123,18 @@ const HIGHLIGHT = 0xf4e27a;
 /**
  * Official HRA heart, intestines, bladder, kidneys and several other
  * organs are thin-walled hollow shells (inner and outer surfaces a few
- * millimetres apart; ~30–50% of faces wind toward the centroid). They
- * are not missing-face meshes. FrontSide drops flipped outer patches
- * and lets the inner wall z-fight the outer, which reads as black
- * speckle holes (shot 130). DoubleSide + depth write + a slight
- * polygonOffset fixes the holes without inventing volume or changing
- * the official vertices. The same flags are used for every organ
- * material so a flipped patch on a thicker organ (liver, spleen) also
- * cannot drop out.
+ * millimetres apart; ~30–50% of faces wind toward the centroid).
+ * DoubleSide + depth write + a slight polygonOffset keeps a flipped
+ * outer patch from vanishing, but that alone does not remove the
+ * black speckle: GTAO's default 1 m thickness self-occludes the
+ * 2–6 mm walls, its G-buffer is FrontSide (holes on inward patches),
+ * and the inner wall of a 1–3 mm shell reads as a shredded second
+ * surface. Display-time winding repair and dropping the inner wall
+ * (index filter only; official vertices are unchanged) leave a single
+ * outer shell. Official openings stay open — they are not filled.
+ * The same DoubleSide flags are used for every organ material so a
+ * flipped patch on a thicker organ (liver, spleen) also cannot drop
+ * out of the beauty pass.
  */
 export const ORGAN_SHELL_MATERIAL = {
   side: "double" as const,
@@ -191,6 +195,233 @@ export function inwardFaceFraction(
     if (nx * mx + ny * my + nz * mz < 0) inward++;
   }
   return inward / faces;
+}
+
+/**
+ * Re-orient manifold patches so neighbouring faces share a consistent
+ * winding, then flip a whole patch only when a seed face on the
+ * outside of the organ (largest (mid − centre) · n) disagrees with
+ * that seed's official winding. Non-manifold edges are not used as
+ * bridges. Vertices are not moved; only index triples are swapped.
+ */
+export function orientShellFacesOutward(
+  positions: ArrayLike<number>,
+  indices: Uint16Array | Uint32Array,
+): { components: number; flipped: number } {
+  const nfaces = (indices.length / 3) | 0;
+  if (nfaces === 0) return { components: 0, flipped: 0 };
+
+  let cx = 0, cy = 0, cz = 0, nv = positions.length / 3;
+  for (let i = 0; i < nv; i++) {
+    cx += positions[i * 3];
+    cy += positions[i * 3 + 1];
+    cz += positions[i * 3 + 2];
+  }
+  cx /= nv; cy /= nv; cz /= nv;
+
+  const midX = new Float32Array(nfaces);
+  const midY = new Float32Array(nfaces);
+  const midZ = new Float32Array(nfaces);
+  const nX = new Float32Array(nfaces);
+  const nY = new Float32Array(nfaces);
+  const nZ = new Float32Array(nfaces);
+  const faceScore = (f: number) => {
+    const nx = nX[f], ny = nY[f], nz = nZ[f];
+    const L = Math.hypot(nx, ny, nz) || 1;
+    return ((midX[f] - cx) * nx + (midY[f] - cy) * ny + (midZ[f] - cz) * nz) / L;
+  };
+  const refreshFace = (f: number) => {
+    const ia = indices[f * 3], ib = indices[f * 3 + 1], ic = indices[f * 3 + 2];
+    const ax = positions[ia * 3], ay = positions[ia * 3 + 1], az = positions[ia * 3 + 2];
+    const bx = positions[ib * 3], by = positions[ib * 3 + 1], bz = positions[ib * 3 + 2];
+    const cx2 = positions[ic * 3], cy2 = positions[ic * 3 + 1], cz2 = positions[ic * 3 + 2];
+    midX[f] = (ax + bx + cx2) / 3;
+    midY[f] = (ay + by + cy2) / 3;
+    midZ[f] = (az + bz + cz2) / 3;
+    nX[f] = (by - ay) * (cz2 - az) - (bz - az) * (cy2 - ay);
+    nY[f] = (bz - az) * (cx2 - ax) - (bx - ax) * (cz2 - az);
+    nZ[f] = (bx - ax) * (cy2 - ay) - (by - ay) * (cx2 - ax);
+  };
+  for (let f = 0; f < nfaces; f++) refreshFace(f);
+
+  const edgeKey = (u: number, v: number) => (u < v ? u * 65536 + v : v * 65536 + u);
+  const edgeFaces = new Map<number, number[]>();
+  for (let f = 0; f < nfaces; f++) {
+    const a = indices[f * 3], b = indices[f * 3 + 1], c = indices[f * 3 + 2];
+    for (const [u, v] of [[a, b], [b, c], [c, a]] as const) {
+      const k = edgeKey(u, v);
+      let list = edgeFaces.get(k);
+      if (!list) { list = []; edgeFaces.set(k, list); }
+      list.push(f);
+    }
+  }
+  const neighbors: number[][] = Array.from({ length: nfaces }, () => []);
+  for (const list of edgeFaces.values()) {
+    if (list.length !== 2) continue;
+    neighbors[list[0]].push(list[1]);
+    neighbors[list[1]].push(list[0]);
+  }
+
+  const sharesSameDirection = (f: number, g: number): boolean => {
+    const fa = indices[f * 3], fb = indices[f * 3 + 1], fc = indices[f * 3 + 2];
+    const ga = indices[g * 3], gb = indices[g * 3 + 1], gc = indices[g * 3 + 2];
+    const fEdges: Array<[number, number]> = [[fa, fb], [fb, fc], [fc, fa]];
+    const gEdges: Array<[number, number]> = [[ga, gb], [gb, gc], [gc, ga]];
+    for (const [u, v] of fEdges) {
+      const kf = edgeKey(u, v);
+      for (const [s, t] of gEdges) {
+        if (edgeKey(s, t) === kf) return u === s && v === t;
+      }
+    }
+    return false;
+  };
+
+  const flipFace = (f: number) => {
+    const t = indices[f * 3 + 1];
+    indices[f * 3 + 1] = indices[f * 3 + 2];
+    indices[f * 3 + 2] = t;
+    refreshFace(f);
+  };
+
+  const visited = new Uint8Array(nfaces);
+  let components = 0;
+  let flipped = 0;
+  const queue: number[] = [];
+  for (let seed0 = 0; seed0 < nfaces; seed0++) {
+    if (visited[seed0]) continue;
+    const members: number[] = [];
+    queue.length = 0;
+    queue.push(seed0);
+    visited[seed0] = 1;
+    while (queue.length) {
+      const f = queue.pop()!;
+      members.push(f);
+      for (const g of neighbors[f]) {
+        if (visited[g]) continue;
+        visited[g] = 1;
+        queue.push(g);
+      }
+    }
+    components++;
+    let seed = members[0];
+    let best = faceScore(seed);
+    for (const f of members) {
+      const s = faceScore(f);
+      if (s > best) { best = s; seed = f; }
+    }
+    // Re-walk from the outward seed, flipping neighbours that disagree.
+    const seen = new Uint8Array(nfaces);
+    queue.length = 0;
+    queue.push(seed);
+    seen[seed] = 1;
+    while (queue.length) {
+      const f = queue.pop()!;
+      for (const g of neighbors[f]) {
+        if (seen[g]) continue;
+        seen[g] = 1;
+        if (sharesSameDirection(f, g)) {
+          flipFace(g);
+          flipped++;
+        }
+        queue.push(g);
+      }
+    }
+  }
+  return { components, flipped };
+}
+
+const GLOBAL_CENTROID_DIAGONAL = 0.20;
+const LOCAL_CENTROID_RADIUS = 0.03;
+const DROP_INWARD_MIN_KEEP = 0.35;
+
+/**
+ * Keep only faces whose geometric normal points away from a local
+ * (or, for compact organs, global) centroid — the outer wall of a
+ * thin official shell. Inner-wall faces are dropped from the index
+ * list; vertices are not moved, and official openings are not filled.
+ * If the filter would keep fewer than 35% of faces it is skipped.
+ */
+export function dropInwardShellFaces(
+  positions: ArrayLike<number>,
+  indices: Uint16Array | Uint32Array,
+  localRadius = LOCAL_CENTROID_RADIUS,
+): Uint16Array | Uint32Array {
+  const nfaces = (indices.length / 3) | 0;
+  if (nfaces === 0) return indices;
+
+  const nv = (positions.length / 3) | 0;
+  let minx = Infinity, miny = Infinity, minz = Infinity;
+  let maxx = -Infinity, maxy = -Infinity, maxz = -Infinity;
+  let gx = 0, gy = 0, gz = 0;
+  for (let i = 0; i < nv; i++) {
+    const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2];
+    gx += x; gy += y; gz += z;
+    if (x < minx) minx = x; if (y < miny) miny = y; if (z < minz) minz = z;
+    if (x > maxx) maxx = x; if (y > maxy) maxy = y; if (z > maxz) maxz = z;
+  }
+  gx /= nv; gy /= nv; gz /= nv;
+  const diag = Math.hypot(maxx - minx, maxy - miny, maxz - minz);
+  const useLocal = diag >= GLOBAL_CENTROID_DIAGONAL;
+
+  const cell = localRadius;
+  const invCell = 1 / cell;
+  const grid = new Map<number, number[]>();
+  const pack = (ix: number, iy: number, iz: number) => ((ix + 512) << 20) | ((iy + 512) << 10) | (iz + 512);
+  if (useLocal) {
+    for (let i = 0; i < nv; i++) {
+      const ix = Math.floor(positions[i * 3] * invCell);
+      const iy = Math.floor(positions[i * 3 + 1] * invCell);
+      const iz = Math.floor(positions[i * 3 + 2] * invCell);
+      const k = pack(ix, iy, iz);
+      let list = grid.get(k);
+      if (!list) { list = []; grid.set(k, list); }
+      list.push(i);
+    }
+  }
+
+  const r2 = localRadius * localRadius;
+  const kept: number[] = [];
+  for (let f = 0; f < nfaces; f++) {
+    const ia = indices[f * 3], ib = indices[f * 3 + 1], ic = indices[f * 3 + 2];
+    const ax = positions[ia * 3], ay = positions[ia * 3 + 1], az = positions[ia * 3 + 2];
+    const bx = positions[ib * 3], by = positions[ib * 3 + 1], bz = positions[ib * 3 + 2];
+    const cx2 = positions[ic * 3], cy2 = positions[ic * 3 + 1], cz2 = positions[ic * 3 + 2];
+    const nx = (by - ay) * (cz2 - az) - (bz - az) * (cy2 - ay);
+    const ny = (bz - az) * (cx2 - ax) - (bx - ax) * (cz2 - az);
+    const nz = (bx - ax) * (cy2 - ay) - (by - ay) * (cx2 - ax);
+    const mx = (ax + bx + cx2) / 3;
+    const my = (ay + by + cy2) / 3;
+    const mz = (az + bz + cz2) / 3;
+    let cx = gx, cy = gy, cz = gz;
+    if (useLocal) {
+      const ix = Math.floor(mx * invCell);
+      const iy = Math.floor(my * invCell);
+      const iz = Math.floor(mz * invCell);
+      let sx = 0, sy = 0, sz = 0, n = 0;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            const list = grid.get(pack(ix + dx, iy + dy, iz + dz));
+            if (!list) continue;
+            for (const i of list) {
+              const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2];
+              const ddx = x - mx, ddy = y - my, ddz = z - mz;
+              if (ddx * ddx + ddy * ddy + ddz * ddz <= r2) {
+                sx += x; sy += y; sz += z; n++;
+              }
+            }
+          }
+        }
+      }
+      if (n >= 4) { cx = sx / n; cy = sy / n; cz = sz / n; }
+    }
+    if (nx * (mx - cx) + ny * (my - cy) + nz * (mz - cz) >= 0) {
+      kept.push(ia, ib, ic);
+    }
+  }
+  if (kept.length / 3 < nfaces * DROP_INWARD_MIN_KEEP) return indices;
+  const out = indices instanceof Uint32Array ? new Uint32Array(kept) : new Uint16Array(kept);
+  return out;
 }
 
 export function createOrganMaterial(id: string): THREE.MeshPhysicalMaterial {
@@ -273,10 +504,23 @@ export function attachHraOrgans(
       pos[i * 3 + 1] = v.y;
       pos[i * 3 + 2] = v.z;
     }
-    const idx = new Uint16Array(data.indices.buffer, data.indices.byteOffset + organ.i0 * 2, organ.indices);
+    const idx = new Uint16Array(data.indices.buffer, data.indices.byteOffset + organ.i0 * 2, organ.indices).slice();
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    geo.setIndex(new THREE.BufferAttribute(idx.slice(), 1));
+    // Official thin shells keep both walls in the packed mesh. The
+    // inner wall of a 1–3 mm shell reads as black speckle against
+    // the outer (A/B 17 vs 35). Re-orient then drop inward faces
+    // (index-only; vertices and official openings are unchanged).
+    if (layer !== "fat") {
+      orientShellFacesOutward(pos, idx);
+      // Only drop the inner wall of measured thin shells. A concave
+      // fossa on the liver (inward ~6%) is official surface, not a
+      // second wall — filtering it punched a hole in shot 141.
+      const dropInner = (THIN_SHELL_ORGAN_IDS as readonly string[]).includes(organ.id);
+      geo.setIndex(new THREE.BufferAttribute(dropInner ? dropInwardShellFaces(pos, idx) : idx, 1));
+    } else {
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    }
     // Official abdominal adipose is three thin "area" patches (HRA v1.10,
     // not watertight in the source). After packing they are closed shells
     // with median local thickness ~2 mm and a 10th-percentile of 0 mm —

@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { ANSUR_STATURE_MM } from "./body.ts";
 import { SKIN_BONES } from "./body-skin.ts";
 import { parseBodyPartsSkeleton, type SkeletonMeta } from "./bp3d-bones.ts";
-import { parseHraOrgans, createOrganMaterial, createOrganHighlightMaterial, inwardFaceFraction, THIN_SHELL_ORGAN_IDS, ORGAN_SHELL_MATERIAL, type OrgansMeta } from "./hra-organs.ts";
+import { parseHraOrgans, createOrganMaterial, createOrganHighlightMaterial, inwardFaceFraction, THIN_SHELL_ORGAN_IDS, ORGAN_SHELL_MATERIAL, orientShellFacesOutward, dropInwardShellFaces, type OrgansMeta } from "./hra-organs.ts";
 import * as THREE from "three";
 import { parseMakeHumanSkin } from "./mh-skin.ts";
 
@@ -242,5 +242,46 @@ describe("HuBMAP HRA female organs", () => {
       assert.equal(mat.polygonOffsetUnits, ORGAN_SHELL_MATERIAL.polygonOffsetUnits);
       mat.dispose();
     }
+  });
+
+  it("re-orients thin shells and drops the inner wall without moving official vertices", () => {
+    for (const id of ["heart", "small_intestine", "large_intestine", "kidney_l", "kidney_r", "bladder"]) {
+      const organ = parsed.catalog.find((o) => o.id === id);
+      assert.ok(organ, `missing ${id}`);
+      const pos = new Float32Array(organ.verts * 3);
+      for (let i = 0; i < organ.verts; i++) {
+        const s = (organ.v0 + i) * 3;
+        pos[i * 3] = parsed.positions[s];
+        pos[i * 3 + 1] = parsed.positions[s + 1];
+        pos[i * 3 + 2] = parsed.positions[s + 2];
+      }
+      const packed = new Uint16Array(organ.indices);
+      for (let i = 0; i < organ.indices; i++) packed[i] = parsed.indices[organ.i0 + i];
+      const before = packed.slice();
+      const posBefore = pos.slice();
+      orientShellFacesOutward(pos, packed);
+      const kept = dropInwardShellFaces(pos, packed);
+      assert.deepEqual(Array.from(pos), Array.from(posBefore), `${id} vertices moved`);
+      // Packed source is not mutated — we copied first; compare against the live packed buffer via before's source.
+      const src = new Uint16Array(organ.indices);
+      for (let i = 0; i < organ.indices; i++) src[i] = parsed.indices[organ.i0 + i];
+      assert.deepEqual(Array.from(src), Array.from(before), `${id} packed indices mutated`);
+      const frac = kept.length / 3 / (organ.indices / 3);
+      assert.ok(frac >= 0.35 && frac <= 0.90, `${id} kept ${frac.toFixed(3)} of faces, expected an outer wall`);
+      // Global-centroid inward is the right leftover check for compact
+      // organs (heart, kidney, bladder). A coiled intestine still has
+      // ~30–40% of its *outer* wall pointing at the organ centroid, so
+      // that metric is not used there — the keep fraction is.
+      if (id !== "small_intestine" && id !== "large_intestine") {
+        const keptInward = inwardFaceFraction(pos, 0, organ.verts, kept, 0, kept.length);
+        assert.ok(keptInward < 0.20, `${id} kept-wall inward fraction ${keptInward.toFixed(3)} still high`);
+      }
+    }
+    // Official packed inward fractions must stay as measured — the filter is display-only.
+    const heart = parsed.catalog.find((o) => o.id === "heart")!;
+    const packedFrac = inwardFaceFraction(
+      parsed.positions, heart.v0, heart.verts, parsed.indices, heart.i0, heart.indices,
+    );
+    assert.ok(packedFrac > 0.20, "packed heart inward fraction must remain the official thin-shell measurement");
   });
 });
