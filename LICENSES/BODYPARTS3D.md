@@ -299,3 +299,36 @@ not present in the BodyParts3D 4.0 or 3.0 99% sets (inscriptions are
 already part of the official rectus sheets; the xiphoid process is
 already packed with the skeleton). Those structures are not invented
 here.
+
+
+## Laryngeal cartilages
+
+The packed laryngeal cartilages in `public/cartilage/laryngeal.bin` come
+from the same BodyParts3D 4.0 99% IS-A set, licensed CC BY 4.0, with the
+attribution above: thyroid cartilage (`FMA 55099` / `FJ2808`), cricoid
+(`FMA 9615` / `FJ2440` and `FJ2769`), arytenoid (`FMA 55109` / `FJ2775`
+and `FJ2792`) and epiglottis (`FMA 55130` / `FJ2770`). They are stored
+as a git-friendly gzip+Base64 sidecar and attached as the start of a
+cartilage layer. Placement is the same crown-to-toe scale and regional
+female bone-field rigid Kabsch as the muscles and viscera, with a 2 mm
+numerical skin clearance (not a published cartilage-to-skin depth).
+
+A thyroid *gland* mesh is not present in the BodyParts3D 4.0 or 3.0 99%
+sets or in HuBMAP HRA v1.10, and is not invented here. The hyoid bone
+(`FMA 52749`) is a bone, not cartilage, and is not yet on the packed
+skeleton.
+
+## Hand lumbricals and interossei
+
+The official 'set of' hand lumbricals (`FMA 42398` / `42399`, `FJ1510` /
+`FJ1510M`), palmar interossei (`FMA 42402` / `42403`, `FJ1511` /
+`FJ1511M`) and dorsal interossei (`FMA 42404` / `42405`, `FJ1509` /
+`FJ1509M`) exist in the 4.0 99% zip but were not in the packed MUS2
+catalog. They are packed as a sidecar (`public/muscles/hand-intrinsics.bin`)
+so official-density MUS2 is not rebuilt, and are shown with the default
+muscle view. Placement is the same bone-field rigid Kabsch. A torso-style
+anteroposterior skin cap is not applied: the hanging hand shares XY with
+the hip and that cap would pull the official meshes onto the thigh. The
+fingertip laterality cap uses the already-cited Serup 1984 1.7 mm dorsal
+middle-phalanx skin thickness (22 women); in this pack it did not need
+to move any vertices.

@@ -101,4 +101,16 @@ const okLinea = decodeAsset({
   magic: "ORG1",
   label: "BodyParts3D linea alba",
 });
-if (!okSkin || !okBones || !okOrgans || !okMuscles || !okFat || !okViscera || !okLinea) process.exit(1);
+const okHands = decodeAsset({
+  b64Path: join(root, "public/muscles/hand-intrinsics.bin.b64"),
+  binPath: join(root, "public/muscles/hand-intrinsics.bin"),
+  magic: "ORG1",
+  label: "BodyParts3D hand lumbricals and interossei",
+});
+const okCartilage = decodeAsset({
+  b64Path: join(root, "public/cartilage/laryngeal.bin.b64"),
+  binPath: join(root, "public/cartilage/laryngeal.bin"),
+  magic: "ORG1",
+  label: "BodyParts3D laryngeal cartilages",
+});
+if (!okSkin || !okBones || !okOrgans || !okMuscles || !okFat || !okViscera || !okLinea || !okHands || !okCartilage) process.exit(1);

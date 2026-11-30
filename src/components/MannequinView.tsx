@@ -56,12 +56,14 @@ import { attachBodyPartsSkeleton, createBoneMaterial, loadBodyPartsSkeleton, set
 import { attachHraOrgans, createOrganHighlightMaterial, loadHraOrgans, setHighlightedOrgan, type RealOrganHandle } from "@/model/hra-organs";
 import { loadBp3dViscera } from "@/model/bp3d-viscera";
 import { attachBp3dLineaAlba, loadBp3dLineaAlba } from "@/model/bp3d-linea-alba";
+import { attachBp3dCartilage, loadBp3dCartilage } from "@/model/bp3d-cartilage";
+import { attachBp3dHandIntrinsics, loadBp3dHandIntrinsics } from "@/model/bp3d-hand-intrinsics";
 import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
 import type { MakeHumanSkinData } from "@/model/mh-skin";
 import type { OrgansData } from "@/model/hra-organs";
-import { isSuperficialDissection } from "@/model/muscle-layers.ts";
+import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
 
 const BONE = 0xd7d2c4;
 const JOINT = 0xc6f25c;
@@ -226,6 +228,7 @@ export function MannequinView() {
   const bonesOn = useModel((s) => s.layers.bones);
   const organsOn = useModel((s) => s.layers.organs);
   const fatOn = useModel((s) => s.layers.fat);
+  const cartilageOn = useModel((s) => s.layers.cartilage);
   const selectedOrgan = useModel((s) => s.selectedOrgan);
   const musclesOn = useModel((s) => s.layers.muscles);
   const selectedMuscle = useModel((s) => s.selectedMuscle);
@@ -866,6 +869,8 @@ export function MannequinView() {
     const realOrganHi = createOrganHighlightMaterial();
     let realMuscles: RealMuscleHandle | null = null;
     let realLineaAlba: RealOrganHandle | null = null;
+    let realHandIntrinsics: RealOrganHandle | null = null;
+    let realCartilage: RealOrganHandle | null = null;
     let hasRealMuscles = false;
     const realMuscleHi = createMuscleHighlightMaterial();
     let hasRealSkeleton = false;
@@ -1055,7 +1060,7 @@ export function MannequinView() {
       lining.scale.y = Math.max(liningMm / 7, 0.4);
 
       const internals =
-        state.layers.envelope || state.layers.bones || state.layers.muscles || state.layers.organs || state.layers.com;
+        state.layers.envelope || state.layers.bones || state.layers.muscles || state.layers.organs || state.layers.cartilage || state.layers.com;
       const ghost = state.layers.skin && internals;
       // Toggling `transparent` must recompile the shader; otherwise the skin
       // stays in the opaque pass and hides every organ behind the front wall.
@@ -1089,7 +1094,7 @@ export function MannequinView() {
         for (const mesh of realMuscles.meshes) {
           const muscle = mesh.userData.muscle as { id?: string; stem?: string } | undefined;
           const id = muscle?.id ?? mesh.name;
-          const keep = showAll || isSuperficialDissection(id, muscle?.stem) || id === selectedId;
+          const keep = showAll || isDefaultMuscleVisible(id, muscle?.stem) || id === selectedId;
           mesh.visible = Boolean(state.layers.muscles && keep);
         }
         tintMusclesByActivation(realMuscles.meshes, state.gaitPhase, selectedId);
@@ -1097,6 +1102,29 @@ export function MannequinView() {
       if (realLineaAlba) {
         for (const mesh of realLineaAlba.meshes) {
           mesh.visible = Boolean(state.layers.muscles);
+        }
+      }
+      if (realHandIntrinsics) {
+        const showAll = state.muscleDepth === "all";
+        const selectedId = state.selectedMuscle?.id ?? null;
+        for (const mesh of realHandIntrinsics.meshes) {
+          const muscle = mesh.userData.muscle as { id?: string; stem?: string } | undefined;
+          const id = muscle?.id ?? mesh.name;
+          const keep = showAll || isDefaultMuscleVisible(id, muscle?.stem) || id === selectedId;
+          mesh.visible = Boolean(state.layers.muscles && keep);
+        }
+      }
+      if (realCartilage) {
+        for (const mesh of realCartilage.meshes) {
+          mesh.visible = Boolean(state.layers.cartilage);
+        }
+      }
+      // HRA eyes live on the organs layer; also show them with muscles
+      // so the orbits are not empty when the organ toggle is off.
+      if (realOrgans && state.layers.muscles) {
+        for (const mesh of realOrgans.meshes) {
+          const id = mesh.userData.organ?.id as string | undefined;
+          if (id === "eye_l" || id === "eye_r") mesh.visible = true;
         }
       }
 
@@ -1259,6 +1287,22 @@ export function MannequinView() {
       } catch (err) {
         console.warn("BodyParts3D linea alba failed", err);
       }
+      try {
+        const handData = await loadBp3dHandIntrinsics();
+        if (!skinCancelled) {
+          realHandIntrinsics = attachBp3dHandIntrinsics(skinJoints, handData, realMuscleHi);
+        }
+      } catch (err) {
+        console.warn("BodyParts3D hand intrinsics failed", err);
+      }
+      try {
+        const cartilageData = await loadBp3dCartilage();
+        if (!skinCancelled) {
+          realCartilage = attachBp3dCartilage(skinJoints, cartilageData, realMuscleHi);
+        }
+      } catch (err) {
+        console.warn("BodyParts3D laryngeal cartilage failed", err);
+      }
       if (skinCancelled) {
         bodySkin?.dispose();
         realBones?.dispose();
@@ -1266,6 +1310,8 @@ export function MannequinView() {
         realFat?.dispose();
         realMuscles?.dispose();
         realLineaAlba?.dispose();
+        realHandIntrinsics?.dispose();
+        realCartilage?.dispose();
         return;
       }
       loop();
@@ -1375,6 +1421,8 @@ export function MannequinView() {
       realFat?.dispose();
       realMuscles?.dispose();
       realLineaAlba?.dispose();
+      realHandIntrinsics?.dispose();
+      realCartilage?.dispose();
       realOrganHi.dispose();
       realMuscleHi.dispose();
       controls.dispose();

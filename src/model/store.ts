@@ -11,6 +11,7 @@ export type Layers = {
   muscles: boolean;
   organs: boolean;
   fat: boolean;
+  cartilage: boolean;
   com: boolean;
   links: boolean;
   ligaments: boolean;
@@ -23,6 +24,7 @@ export const DEFAULT_LAYERS: Layers = {
   muscles: false,
   organs: false,
   fat: true,
+  cartilage: true,
   com: false,
   links: false,
   ligaments: false,
@@ -132,6 +134,7 @@ function load(): Persisted {
       layers.com = false;
     }
     if ((parsed.layersRev ?? 0) < 2) layers.ligaments = false;
+    if ((parsed.layersRev ?? 0) < 3 && !("cartilage" in savedLayers)) layers.cartilage = true;
     return {
       pose: { ...base.pose, ...(parsed.pose ?? {}) },
       overrides: parsed.overrides ?? {},
@@ -166,7 +169,7 @@ function save(state: Persisted) {
       muscleId: state.muscleId,
       stateId: state.stateId,
       layers: state.layers,
-      layersRev: 2,
+      layersRev: 3,
       skinMode: state.skinMode ?? "makehuman",
       muscleDepth: state.muscleDepth ?? "superficial",
     }),

@@ -157,6 +157,18 @@ export const THIN_SHELL_ORGAN_IDS = [
   "pancreas",
   "vagina",
   "trachea",
+  "eye_l",
+  "eye_r",
+] as const;
+
+/** Official HRA breast fat, mammary glands and suspensory ligaments are thin or zero-thickness shells (shot 144 speckles). */
+export const FAT_THIN_SHELL_IDS = [
+  "breast_fat_l",
+  "breast_fat_r",
+  "mammary_l",
+  "mammary_r",
+  "suspensory_ligament_breast_l",
+  "suspensory_ligament_breast_r",
 ] as const;
 
 /** Fraction of faces whose geometric normal points toward the centroid. */
@@ -425,16 +437,20 @@ export function dropInwardShellFaces(
 }
 
 export function createOrganMaterial(id: string): THREE.MeshPhysicalMaterial {
+  const isEye = id === "eye_l" || id === "eye_r";
   return new THREE.MeshPhysicalMaterial({
     color: ORGAN_COLORS[id] ?? 0xc8b8a8,
-    roughness: 0.5,
+    roughness: isEye ? 0.7 : 0.5,
     metalness: 0,
-    sheen: 0.22,
+    sheen: isEye ? 0.08 : 0.22,
     sheenColor: new THREE.Color(0xf0d8d0),
     sheenRoughness: 0.65,
-    clearcoat: 0.05,
+    clearcoat: isEye ? 0 : 0.05,
     clearcoatRoughness: 0.7,
-    side: THREE.DoubleSide,
+    // Official HRA eyes are a ~2 cm double-walled shell (inward ~35–40%).
+    // After the inner wall is dropped, FrontSide is the closed outer sclera
+    // and avoids the checkerboard z-fight of the two walls (shot 150).
+    side: isEye ? THREE.FrontSide : THREE.DoubleSide,
     transparent: false,
     opacity: 1,
     depthWrite: true,
@@ -519,7 +535,17 @@ export function attachHraOrgans(
       const dropInner = (THIN_SHELL_ORGAN_IDS as readonly string[]).includes(organ.id);
       geo.setIndex(new THREE.BufferAttribute(dropInner ? dropInwardShellFaces(pos, idx) : idx, 1));
     } else {
-      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      // Breast fat / mammary / suspensory ligaments are official thin
+      // shells (inward ~20–50%, many walls < 2 mm). The same inner-wall
+      // drop used for HRA viscera removes the dark speckle on the mound
+      // (shot 144) without inventing volume. Abdominal fat keeps its
+      // existing anterior-only path below.
+      const dropFatInner = (FAT_THIN_SHELL_IDS as readonly string[]).includes(organ.id);
+      if (dropFatInner) orientShellFacesOutward(pos, idx);
+      geo.setIndex(new THREE.BufferAttribute(
+        dropFatInner ? dropInwardShellFaces(pos, idx) : idx,
+        1,
+      ));
     }
     // Official abdominal adipose is three thin "area" patches (HRA v1.10,
     // not watertight in the source). After packing they are closed shells
@@ -564,7 +590,12 @@ export function attachHraOrgans(
             // pull toward the camera fixes the holes without inventing
             // volume. Breast fat stays slightly translucent so the
             // official glands remain visible on the mound.
-            side: layer === "fat" ? THREE.DoubleSide : THREE.FrontSide,
+            // Breast fat / mammary / suspensory: after the inner-wall drop,
+            // FrontSide hides any leftover back face that DoubleSide + 0.92
+            // opacity would still paint as dark speckle (shot 144 / 146).
+            side: (layer === "fat" && !(FAT_THIN_SHELL_IDS as readonly string[]).includes(organ.id))
+              ? THREE.DoubleSide
+              : THREE.FrontSide,
             transparent: layer === "fat" && organ.id !== "subcutaneous_abdominal_fat",
             opacity: layer === "fat" && organ.id !== "subcutaneous_abdominal_fat" ? 0.92 : 1,
             depthWrite: true,

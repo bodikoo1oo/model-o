@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { ANSUR_STATURE_MM } from "./body.ts";
 import { SKIN_BONES } from "./body-skin.ts";
-import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
+import { parseHraOrgans, FAT_THIN_SHELL_IDS, orientShellFacesOutward, dropInwardShellFaces, type OrgansMeta } from "./hra-organs.ts";
 import { parseMakeHumanSkin } from "./mh-skin.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -113,6 +113,33 @@ describe("HuBMAP HRA female fat and mammary", () => {
       // 8 mm seat margin plus a 4 mm clamp slack; allow 6 mm of raster/quantize leftover.
       assert.ok(zmax <= skinFront + 0.006, `${tissue.id} zmax ${zmax} pokes skin front ${skinFront}`);
       assert.ok(zmin > 0.04, `${tissue.id} zmin ${zmin} is still behind the mid-coronal plane`);
+    }
+  });
+});
+
+describe("HRA breast fat thin shells", () => {
+  it("drops the inner wall of official breast fat without moving vertices", () => {
+    const meta = JSON.parse(readFileSync(fatMeta, "utf8")) as OrgansMeta;
+    const buf = readFileSync(fatBin);
+    const parsed = parseHraOrgans(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), meta);
+    for (const id of FAT_THIN_SHELL_IDS) {
+      const organ = parsed.catalog.find((o) => o.id === id);
+      assert.ok(organ, `missing ${id}`);
+      const pos = new Float32Array(organ.verts * 3);
+      for (let i = 0; i < organ.verts; i++) {
+        const s = (organ.v0 + i) * 3;
+        pos[i * 3] = parsed.positions[s];
+        pos[i * 3 + 1] = parsed.positions[s + 1];
+        pos[i * 3 + 2] = parsed.positions[s + 2];
+      }
+      const packed = new Uint16Array(organ.indices);
+      for (let i = 0; i < organ.indices; i++) packed[i] = parsed.indices[organ.i0 + i];
+      const posBefore = pos.slice();
+      orientShellFacesOutward(pos, packed);
+      const kept = dropInwardShellFaces(pos, packed);
+      assert.deepEqual(Array.from(pos), Array.from(posBefore), `${id} vertices moved`);
+      const frac = kept.length / 3 / (organ.indices / 3);
+      assert.ok(frac >= 0.35 && frac <= 0.95, `${id} kept ${frac.toFixed(3)} of faces`);
     }
   });
 });

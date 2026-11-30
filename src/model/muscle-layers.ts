@@ -6,9 +6,13 @@
  * body. Right side: superficial; left side: deep" — plus the facial
  * expression and mastication muscles needed for a head close-up. Platysma
  * is anatomically a superficial sheet but is parked with the deep set so
- * it does not flap over the neck and jaw; extraocular muscles are deep
- * in the orbit. No tissue is invented: every name is a packed BodyParts3D
- * catalog stem.
+ * it does not flap over the neck and jaw. Extraocular muscles are deep
+ * in the orbit anatomically, but they are shown in the default muscle
+ * view so the sockets are not empty (HRA eyes are also shown with the
+ * muscle layer). Official hand lumbricals and interossei are packed as
+ * a sidecar and listed with the superficial set so the fingers are not
+ * just long tendons. No tissue is invented: every name is a packed
+ * BodyParts3D catalog stem.
  */
 export type MuscleDissectionLayer = "superficial" | "deep";
 
@@ -68,6 +72,9 @@ const SUPERFICIAL_STEMS = new Set<string>([
   "abductor_digiti_minimi_of_hand",
   "flexor_digiti_minimi_brevis_of_hand",
   "opponens_digiti_minimi_of_hand",
+  "lumbricals_of_hand",
+  "palmar_interossei_of_hand",
+  "dorsal_interossei_of_hand",
   // Hip, thigh, leg.
   "gluteus_maximus",
   "tensor_fasciae_latae",
@@ -113,6 +120,15 @@ export function muscleDissectionLayer(id: string, stem?: string): MuscleDissecti
 
 export function isSuperficialDissection(id: string, stem?: string): boolean {
   return muscleDissectionLayer(id, stem) === "superficial";
+}
+
+/** Deep anatomically, but shown in the default ("поверхневі") view so the orbits are not empty. */
+export const DEFAULT_VIEW_DEEP_STEMS = new Set<string>(["extraocular"]);
+
+export function isDefaultMuscleVisible(id: string, stem?: string): boolean {
+  const key = muscleStemKey(id, stem);
+  if (DEFAULT_VIEW_DEEP_STEMS.has(key)) return true;
+  return isSuperficialDissection(id, stem);
 }
 
 export const SUPERFICIAL_DISSECTION_STEMS = SUPERFICIAL_STEMS;

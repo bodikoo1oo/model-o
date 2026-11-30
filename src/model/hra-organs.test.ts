@@ -242,10 +242,14 @@ describe("HuBMAP HRA female organs", () => {
       assert.equal(mat.polygonOffsetUnits, ORGAN_SHELL_MATERIAL.polygonOffsetUnits);
       mat.dispose();
     }
+    const eye = createOrganMaterial("eye_l");
+    assert.equal(eye.side, THREE.FrontSide);
+    assert.ok(eye.roughness >= 0.65);
+    eye.dispose();
   });
 
   it("re-orients thin shells and drops the inner wall without moving official vertices", () => {
-    for (const id of ["heart", "small_intestine", "large_intestine", "kidney_l", "kidney_r", "bladder"]) {
+    for (const id of ["heart", "small_intestine", "large_intestine", "kidney_l", "kidney_r", "bladder", "eye_l", "eye_r"]) {
       const organ = parsed.catalog.find((o) => o.id === id);
       assert.ok(organ, `missing ${id}`);
       const pos = new Float32Array(organ.verts * 3);

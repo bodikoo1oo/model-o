@@ -184,6 +184,7 @@ function Home() {
                 ["envelope", "Циліндр I"],
                 ["bones", "Кістки"],
                 ["muscles", "М'язи"],
+                ["cartilage", "Хрящі"],
                 ["fat", "Жир і молочні залози"],
                 ["organs", "Органи"],
                 ["com", "Центри мас"],
@@ -225,7 +226,7 @@ function Home() {
               {anatomyFull ? "Закрити кадр" : "Повний кадр"}
             </button>
           </div>
-          {(layers.bones || layers.organs || layers.muscles) && (
+          {(layers.bones || layers.organs || layers.muscles || layers.cartilage) && (
             <p className="border-b border-border px-4 py-2 text-xs text-muted">
               {selectedMuscle
                 ? `${selectedMuscle.uk} · ${selectedMuscle.latin}`

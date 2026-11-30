@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { muscleDissectionLayer, isSuperficialDissection } from "./muscle-layers.ts";
+import { muscleDissectionLayer, isSuperficialDissection, isDefaultMuscleVisible } from "./muscle-layers.ts";
 import type { MusclesMeta } from "./bp3d-muscles.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -35,10 +35,9 @@ describe("muscle dissection layers", () => {
     }
   });
 
-  it("parks platysma, extraocular, intercostals and other deep sheets out of the default view", () => {
+  it("parks platysma, intercostals and other deep sheets out of the default view", () => {
     for (const id of [
       "platysma_l",
-      "extraocular_r",
       "external_intercostal_l",
       "internal_intercostal_r",
       "innermost_intercostal_l",
@@ -60,6 +59,16 @@ describe("muscle dissection layers", () => {
       assert.equal(muscleDissectionLayer(id), "deep", id);
       assert.equal(isSuperficialDissection(id), false, id);
     }
+  });
+
+  it("shows extraocular in the default muscle view so the orbits are not empty", () => {
+    assert.equal(muscleDissectionLayer("extraocular_l"), "deep");
+    assert.equal(isSuperficialDissection("extraocular_r", "extraocular"), false);
+    assert.equal(isDefaultMuscleVisible("extraocular_l", "extraocular"), true);
+    assert.equal(isDefaultMuscleVisible("extraocular_r"), true);
+    assert.equal(isDefaultMuscleVisible("platysma_l"), false);
+    assert.ok(isDefaultMuscleVisible("lumbricals_of_hand_l", "lumbricals_of_hand"));
+    assert.ok(isDefaultMuscleVisible("dorsal_interossei_of_hand_r", "dorsal_interossei_of_hand"));
   });
 
   it("classifies every packed catalog stem as superficial or deep", () => {

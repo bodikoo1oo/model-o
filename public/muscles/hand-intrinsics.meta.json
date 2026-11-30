@@ -1,0 +1,302 @@
+{
+  "source": "BodyParts3D / Anatomography version 4.0, 99% polygon-reduced IS-A set, Database Center for Life Science (DBCLS)",
+  "license": "CC-BY-4.0",
+  "attribution": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International",
+  "license_note": "LICENSES/BODYPARTS3D.md",
+  "source_url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip",
+  "license_url": "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html",
+  "scale": 0.9541116715460186,
+  "mus2_note": "Official-density MUS2 is not rebuilt. These six official 'set of' hand intrinsic meshes were missing from that catalog and are packed here as a sidecar.",
+  "verts": 16020,
+  "tris": 12504,
+  "organs": 6,
+  "index_format": "uint16-local",
+  "bytes": 267300,
+  "gzip_bytes": 139112,
+  "bbox": {
+    "miny": 0.621727466583252,
+    "maxy": 0.7169171571731567
+  },
+  "catalog": [
+    {
+      "id": "lumbricals_of_hand_r",
+      "uk": "праві червоподібні кисті",
+      "latin": "musculi lumbricales manus",
+      "english": "right lumbricals of hand",
+      "ontology": "FMA:42398",
+      "fma": "FMA42398",
+      "parts": [
+        "FJ1510"
+      ],
+      "joint": "wristR",
+      "jointIndex": 10,
+      "v0": 0,
+      "verts": 3008,
+      "i0": 0,
+      "indices": 8004,
+      "centroid": [
+        -0.20064001613869326,
+        0.6779113137217061,
+        0.04584300662074901
+      ],
+      "bbox": {
+        "min": [
+          -0.23115334514404218,
+          0.6271025236363488,
+          0.02299787944280407
+        ],
+        "max": [
+          -0.1577172103209853,
+          0.7169171294314618,
+          0.06760252556835011
+        ]
+      },
+      "seat": {
+        "kind": "bone_field_kabsch_then_skin_cap",
+        "slack_m": 0.0017,
+        "slack_note": "Serup 1984, Acta Derm. Venereol. 64: 35–40, 1.7 mm dorsal middle-phalanx skin thickness (22 women), already cited for the finger envelope. Used as an engineering cap versus MakeHuman skin, not a new measurement.",
+        "clamped_verts_ant": 0,
+        "clamped_verts_post": 0,
+        "clamped_verts_tip": 0,
+        "max_overshoot_mm": 0.0
+      }
+    },
+    {
+      "id": "lumbricals_of_hand_l",
+      "uk": "ліві червоподібні кисті",
+      "latin": "musculi lumbricales manus",
+      "english": "left lumbricals of hand",
+      "ontology": "FMA:42399",
+      "fma": "FMA42399",
+      "parts": [
+        "FJ1510M"
+      ],
+      "joint": "wristL",
+      "jointIndex": 7,
+      "v0": 3008,
+      "verts": 3012,
+      "i0": 8004,
+      "indices": 8004,
+      "centroid": [
+        0.19717037942870003,
+        0.6724818282997398,
+        0.04063873979465082
+      ],
+      "bbox": {
+        "min": [
+          0.1552089389516355,
+          0.6217274655066669,
+          0.017416451764543817
+        ],
+        "max": [
+          0.22718341412201504,
+          0.7121927154878566,
+          0.061354557441415714
+        ]
+      },
+      "seat": {
+        "kind": "bone_field_kabsch_then_skin_cap",
+        "slack_m": 0.0017,
+        "slack_note": "Serup 1984, Acta Derm. Venereol. 64: 35–40, 1.7 mm dorsal middle-phalanx skin thickness (22 women), already cited for the finger envelope. Used as an engineering cap versus MakeHuman skin, not a new measurement.",
+        "clamped_verts_ant": 0,
+        "clamped_verts_post": 0,
+        "clamped_verts_tip": 0,
+        "max_overshoot_mm": 0.0
+      }
+    },
+    {
+      "id": "palmar_interossei_of_hand_r",
+      "uk": "праві долонні міжкісткові",
+      "latin": "musculi interossei palmares",
+      "english": "right palmar interossei of hand",
+      "ontology": "FMA:42402",
+      "fma": "FMA42402",
+      "parts": [
+        "FJ1511"
+      ],
+      "joint": "wristR",
+      "jointIndex": 10,
+      "v0": 6020,
+      "verts": 1239,
+      "i0": 16008,
+      "indices": 2898,
+      "centroid": [
+        -0.1922009460212427,
+        0.6708438987903815,
+        0.03461483461869386
+      ],
+      "bbox": {
+        "min": [
+          -0.21183214400421935,
+          0.6395201640033681,
+          0.026985782976550077
+        ],
+        "max": [
+          -0.16583817764414444,
+          0.6945477368213518,
+          0.042366002890044
+        ]
+      },
+      "seat": {
+        "kind": "bone_field_kabsch_then_skin_cap",
+        "slack_m": 0.0017,
+        "slack_note": "Serup 1984, Acta Derm. Venereol. 64: 35–40, 1.7 mm dorsal middle-phalanx skin thickness (22 women), already cited for the finger envelope. Used as an engineering cap versus MakeHuman skin, not a new measurement.",
+        "clamped_verts_ant": 0,
+        "clamped_verts_post": 0,
+        "clamped_verts_tip": 0,
+        "max_overshoot_mm": 0.0
+      }
+    },
+    {
+      "id": "palmar_interossei_of_hand_l",
+      "uk": "ліві долонні міжкісткові",
+      "latin": "musculi interossei palmares",
+      "english": "left palmar interossei of hand",
+      "ontology": "FMA:42403",
+      "fma": "FMA42403",
+      "parts": [
+        "FJ1511M"
+      ],
+      "joint": "wristL",
+      "jointIndex": 7,
+      "v0": 7259,
+      "verts": 1243,
+      "i0": 18906,
+      "indices": 2898,
+      "centroid": [
+        0.1921021515427906,
+        0.6712313943854616,
+        0.03437332609890243
+      ],
+      "bbox": {
+        "min": [
+          0.16578057522720915,
+          0.6400694426636496,
+          0.025849789606770535
+        ],
+        "max": [
+          0.2117994354647705,
+          0.694792007050702,
+          0.04210225390750355
+        ]
+      },
+      "seat": {
+        "kind": "bone_field_kabsch_then_skin_cap",
+        "slack_m": 0.0017,
+        "slack_note": "Serup 1984, Acta Derm. Venereol. 64: 35–40, 1.7 mm dorsal middle-phalanx skin thickness (22 women), already cited for the finger envelope. Used as an engineering cap versus MakeHuman skin, not a new measurement.",
+        "clamped_verts_ant": 0,
+        "clamped_verts_post": 0,
+        "clamped_verts_tip": 0,
+        "max_overshoot_mm": 0.0
+      }
+    },
+    {
+      "id": "dorsal_interossei_of_hand_r",
+      "uk": "праві тильні міжкісткові",
+      "latin": "musculi interossei dorsales",
+      "english": "right dorsal interossei of hand",
+      "ontology": "FMA:42404",
+      "fma": "FMA42404",
+      "parts": [
+        "FJ1509"
+      ],
+      "joint": "wristR",
+      "jointIndex": 10,
+      "v0": 8502,
+      "verts": 3762,
+      "i0": 21804,
+      "indices": 7854,
+      "centroid": [
+        -0.19556733177538158,
+        0.6747404113509016,
+        0.02850485174925794
+      ],
+      "bbox": {
+        "min": [
+          -0.22889123480581788,
+          0.6417486368830838,
+          0.023700581475233407
+        ],
+        "max": [
+          -0.16860779616740232,
+          0.7083769159508323,
+          0.044914339189878694
+        ]
+      },
+      "seat": {
+        "kind": "bone_field_kabsch_then_skin_cap",
+        "slack_m": 0.0017,
+        "slack_note": "Serup 1984, Acta Derm. Venereol. 64: 35–40, 1.7 mm dorsal middle-phalanx skin thickness (22 women), already cited for the finger envelope. Used as an engineering cap versus MakeHuman skin, not a new measurement.",
+        "clamped_verts_ant": 0,
+        "clamped_verts_post": 0,
+        "clamped_verts_tip": 0,
+        "max_overshoot_mm": 0.0
+      }
+    },
+    {
+      "id": "dorsal_interossei_of_hand_l",
+      "uk": "ліві тильні міжкісткові",
+      "latin": "musculi interossei dorsales",
+      "english": "left dorsal interossei of hand",
+      "ontology": "FMA:42405",
+      "fma": "FMA42405",
+      "parts": [
+        "FJ1509M"
+      ],
+      "joint": "wristL",
+      "jointIndex": 7,
+      "v0": 12264,
+      "verts": 3756,
+      "i0": 29658,
+      "indices": 7854,
+      "centroid": [
+        0.1970683218787051,
+        0.673882415082473,
+        0.027734555146837345
+      ],
+      "bbox": {
+        "min": [
+          0.17024714665129279,
+          0.6414218435589547,
+          0.023167916614165285
+        ],
+        "max": [
+          0.23026038996288514,
+          0.7086739644785637,
+          0.04037026422152368
+        ]
+      },
+      "seat": {
+        "kind": "bone_field_kabsch_then_skin_cap",
+        "slack_m": 0.0017,
+        "slack_note": "Serup 1984, Acta Derm. Venereol. 64: 35–40, 1.7 mm dorsal middle-phalanx skin thickness (22 women), already cited for the finger envelope. Used as an engineering cap versus MakeHuman skin, not a new measurement.",
+        "clamped_verts_ant": 0,
+        "clamped_verts_post": 0,
+        "clamped_verts_tip": 0,
+        "max_overshoot_mm": 0.0
+      }
+    }
+  ],
+  "joints": [
+    "pelvis",
+    "lumbar",
+    "thoracic",
+    "neck",
+    "head",
+    "shoulderL",
+    "elbowL",
+    "wristL",
+    "shoulderR",
+    "elbowR",
+    "wristR",
+    "hipL",
+    "kneeL",
+    "ankleL",
+    "ballL",
+    "hipR",
+    "kneeR",
+    "ankleR",
+    "ballR"
+  ],
+  "ansur_stature_m": 1.62843
+}

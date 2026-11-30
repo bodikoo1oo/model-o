@@ -1,0 +1,218 @@
+{
+  "source": "BodyParts3D / Anatomography version 4.0, 99% polygon-reduced IS-A set, Database Center for Life Science (DBCLS)",
+  "license": "CC-BY-4.0",
+  "attribution": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International",
+  "license_note": "LICENSES/BODYPARTS3D.md",
+  "source_url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip",
+  "license_url": "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html",
+  "scale": 0.9541116715460186,
+  "missing_in_source": [
+    "thyroid_gland"
+  ],
+  "missing_in_source_note": "A thyroid gland mesh is not present in the BodyParts3D 4.0 or 3.0 99% sets or in HuBMAP HRA v1.10. This pack is the official laryngeal cartilages (thyroid, cricoid, arytenoid, epiglottis) only. The gland is not invented.",
+  "hyoid_note": "The hyoid bone (FMA 52749 / FJ2772, FJ3201) is a bone, not cartilage, and is not in this pack. It is not yet on the packed skeleton.",
+  "verts": 6792,
+  "tris": 10692,
+  "organs": 4,
+  "index_format": "uint16-local",
+  "bytes": 145692,
+  "gzip_bytes": 90410,
+  "bbox": {
+    "miny": 1.3923145532608032,
+    "maxy": 1.4394899606704712
+  },
+  "catalog": [
+    {
+      "id": "thyroid_cartilage",
+      "uk": "щитоподібний хрящ",
+      "latin": "cartilago thyroidea",
+      "english": "thyroid cartilage",
+      "ontology": "FMA:55099",
+      "fma": "FMA55099",
+      "parts": [
+        "FJ2808"
+      ],
+      "joint": "neck",
+      "jointIndex": 3,
+      "v0": 0,
+      "verts": 1360,
+      "i0": 0,
+      "indices": 7830,
+      "centroid": [
+        -0.0003752858127846725,
+        1.4125951091734368,
+        0.09456086334057846
+      ],
+      "bbox": {
+        "min": [
+          -0.0190683143294797,
+          1.3971294234313867,
+          0.0828209025880452
+        ],
+        "max": [
+          0.01781626156323969,
+          1.4347871340438492,
+          0.1133133382254784
+        ]
+      },
+      "seat": {
+        "kind": "bone_field_kabsch_then_skin_cap",
+        "slack_m": 0.002,
+        "slack_note": "2 mm numerical clearance versus local MakeHuman skin, not a published cartilage-to-skin depth",
+        "clamped_verts_ant": 0,
+        "clamped_verts_post": 0,
+        "max_overshoot_mm": 0.0
+      }
+    },
+    {
+      "id": "cricoid_cartilage",
+      "uk": "перснеподібний хрящ",
+      "latin": "cartilago cricoidea",
+      "english": "cricoid cartilage",
+      "ontology": "FMA:9615",
+      "fma": "FMA9615",
+      "parts": [
+        "FJ2440",
+        "FJ2769"
+      ],
+      "joint": "neck",
+      "jointIndex": 3,
+      "v0": 1360,
+      "verts": 1874,
+      "i0": 7830,
+      "indices": 10212,
+      "centroid": [
+        -0.00024183891870766335,
+        1.3990361619609215,
+        0.09133607692460856
+      ],
+      "bbox": {
+        "min": [
+          -0.011340930930144669,
+          1.3923145718996295,
+          0.08330813379517016
+        ],
+        "max": [
+          0.010627353509123989,
+          1.4090017196200069,
+          0.10132170227036175
+        ]
+      },
+      "seat": {
+        "kind": "bone_field_kabsch_then_skin_cap",
+        "slack_m": 0.002,
+        "slack_note": "2 mm numerical clearance versus local MakeHuman skin, not a published cartilage-to-skin depth",
+        "clamped_verts_ant": 0,
+        "clamped_verts_post": 0,
+        "max_overshoot_mm": 0.0
+      }
+    },
+    {
+      "id": "arytenoid_cartilage",
+      "uk": "черпакуватий хрящ",
+      "latin": "cartilago arytenoidea",
+      "english": "arytenoid cartilage",
+      "ontology": "FMA:55109",
+      "fma": "FMA55109",
+      "parts": [
+        "FJ2775",
+        "FJ2792"
+      ],
+      "joint": "neck",
+      "jointIndex": 3,
+      "v0": 3234,
+      "verts": 566,
+      "i0": 18042,
+      "indices": 3228,
+      "centroid": [
+        -0.00046458303838163605,
+        1.4107323470226114,
+        0.08963767657638708
+      ],
+      "bbox": {
+        "min": [
+          -0.007655945292156373,
+          1.4070363179412155,
+          0.08648966138642611
+        ],
+        "max": [
+          0.006385785408340852,
+          1.4159097461670684,
+          0.09303707645555825
+        ]
+      },
+      "seat": {
+        "kind": "bone_field_kabsch_then_skin_cap",
+        "slack_m": 0.002,
+        "slack_note": "2 mm numerical clearance versus local MakeHuman skin, not a published cartilage-to-skin depth",
+        "clamped_verts_ant": 0,
+        "clamped_verts_post": 0,
+        "max_overshoot_mm": 0.0
+      }
+    },
+    {
+      "id": "epiglottis",
+      "uk": "надгортанник",
+      "latin": "epiglottis",
+      "english": "epiglottis",
+      "ontology": "FMA:55130",
+      "fma": "FMA55130",
+      "parts": [
+        "FJ2770"
+      ],
+      "joint": "neck",
+      "jointIndex": 3,
+      "v0": 3800,
+      "verts": 2992,
+      "i0": 21270,
+      "indices": 10806,
+      "centroid": [
+        -0.000643055617453292,
+        1.4274179693609614,
+        0.10580710374586642
+      ],
+      "bbox": {
+        "min": [
+          -0.008199662731253755,
+          1.411338361686314,
+          0.10322134305187308
+        ],
+        "max": [
+          0.006900551436894861,
+          1.4394899775713126,
+          0.11055376303711138
+        ]
+      },
+      "seat": {
+        "kind": "bone_field_kabsch_then_skin_cap",
+        "slack_m": 0.002,
+        "slack_note": "2 mm numerical clearance versus local MakeHuman skin, not a published cartilage-to-skin depth",
+        "clamped_verts_ant": 0,
+        "clamped_verts_post": 0,
+        "max_overshoot_mm": 0.0
+      }
+    }
+  ],
+  "joints": [
+    "pelvis",
+    "lumbar",
+    "thoracic",
+    "neck",
+    "head",
+    "shoulderL",
+    "elbowL",
+    "wristL",
+    "shoulderR",
+    "elbowR",
+    "wristR",
+    "hipL",
+    "kneeL",
+    "ankleL",
+    "ballL",
+    "hipR",
+    "kneeR",
+    "ankleR",
+    "ballR"
+  ],
+  "ansur_stature_m": 1.62843
+}
