@@ -45,4 +45,10 @@ const okOrgans = decodeAsset({
   magic: "ORG1",
   label: "HuBMAP HRA organs",
 });
-if (!okSkin || !okBones || !okOrgans) process.exit(1);
+const okMuscles = decodeAsset({
+  b64Path: join(root, "public/muscles/muscles.bin.b64"),
+  binPath: join(root, "public/muscles/muscles.bin"),
+  magic: "MUS1",
+  label: "BodyParts3D muscles",
+});
+if (!okSkin || !okBones || !okOrgans || !okMuscles) process.exit(1);

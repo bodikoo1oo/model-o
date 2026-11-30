@@ -61,6 +61,15 @@ export type SelectedOrgan = {
   joint: string;
 };
 
+export type SelectedMuscle = {
+  uk: string;
+  latin: string;
+  english: string;
+  id: string;
+  catalogId: string;
+  joint: string;
+};
+
 
 type ModelState = Persisted & {
   hydrated: boolean;
@@ -84,6 +93,10 @@ type ModelState = Persisted & {
   setSelectedBone: (bone: SelectedBone | null) => void;
   selectedOrgan: SelectedOrgan | null;
   setSelectedOrgan: (organ: SelectedOrgan | null) => void;
+  selectedMuscle: SelectedMuscle | null;
+  setSelectedMuscle: (muscle: SelectedMuscle | null) => void;
+  gaitPhase: number | null;
+  setGaitPhase: (phase: number | null) => void;
   resetPose: () => void;
   applyPose: (pose: Record<string, number>, stateId?: string) => void;
   slotValue: (id: string) => string;
@@ -208,6 +221,10 @@ export const useModel = create<ModelState>((set, get) => ({
   setSelectedBone: (selectedBone) => set({ selectedBone }),
   selectedOrgan: null,
   setSelectedOrgan: (selectedOrgan) => set({ selectedOrgan }),
+  selectedMuscle: null,
+  setSelectedMuscle: (selectedMuscle) => set({ selectedMuscle }),
+  gaitPhase: null,
+  setGaitPhase: (gaitPhase) => set({ gaitPhase }),
   setLayer: (id, on) => {
     const layers = { ...get().layers, [id]: on };
     set({ layers });

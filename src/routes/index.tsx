@@ -42,6 +42,7 @@ function Home() {
   const setSkinMode = useModel((s) => s.setSkinMode);
   const selectedBone = useModel((s) => s.selectedBone);
   const selectedOrgan = useModel((s) => s.selectedOrgan);
+  const selectedMuscle = useModel((s) => s.selectedMuscle);
   const applyState = useModel((s) => s.applyState);
   const resetPose = useModel((s) => s.resetPose);
   const stateId = useModel((s) => s.stateId);
@@ -71,8 +72,10 @@ function Home() {
     const start = performance.now();
     let raf = 0;
     const tick = (now: number) => {
-      const step = stepGait((now - start) / 1000, { periodS: 1.2 });
+      const periodS = 1.2;
+      const step = stepGait((now - start) / 1000, { periodS });
       useModel.getState().applyPose(step.pose, `gait_${step.phase}`);
+      useModel.getState().setGaitPhase(step.cycleT / periodS);
       raf = window.requestAnimationFrame(tick);
     };
     raf = window.requestAnimationFrame(tick);
@@ -83,6 +86,7 @@ function Home() {
     if (!walking) {
       walkerRef.current = null;
       setWalkSnap(null);
+      useModel.getState().setGaitPhase(null);
       return;
     }
     const walker = createWalker({ statureMm, massKg: massKgBody });
@@ -97,6 +101,7 @@ function Home() {
       const speed = inp.walkHalt ? 0 : inp.walkSpeed === "habit" ? undefined : inp.walkSpeed;
       const snap = walker.step(dt, { speed, turnRate: inp.walkTurn });
       useModel.getState().applyPose(snap.pose, snap.mode === "stand" ? "neutral" : "gait_walk");
+      useModel.getState().setGaitPhase(snap.mode === "stand" ? null : snap.phase);
       useModel.getState().setWorldRoot({ x: snap.com.x, z: snap.com.z, heading: snap.heading, active: true });
       setWalkSnap(snap);
       raf = window.requestAnimationFrame(tick);
@@ -200,17 +205,15 @@ function Home() {
               {skinMode === "procedural" ? "Процедурна оболонка" : "Сітка MakeHuman"}
             </button>
           </div>
-          {(layers.bones || layers.organs) && (
+          {(layers.bones || layers.organs || layers.muscles) && (
             <p className="border-b border-border px-4 py-2 text-xs text-muted">
-              {selectedOrgan
+              {selectedMuscle
+                ? `${selectedMuscle.uk} · ${selectedMuscle.latin}`
+                : selectedOrgan
                 ? `${selectedOrgan.uk} · ${selectedOrgan.latin}`
                 : selectedBone
                   ? `${selectedBone.uk} · ${selectedBone.latin}`
-                  : layers.organs && layers.bones
-                    ? "Натисніть кістку або орган, щоб побачити українську та латинську назву."
-                    : layers.organs
-                      ? "Натисніть орган, щоб побачити українську та латинську назву."
-                      : "Натисніть кістку, щоб побачити українську та латинську назву."}
+                  : "Натисніть м'яз, кістку або орган, щоб побачити українську та латинську назву."}
             </p>
           )}
           <p className="px-3 pb-2 text-xs text-muted">

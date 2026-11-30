@@ -156,3 +156,62 @@ scaled to the published female osteology above.
 - de Leva P. (1996). Adjustments to Zatsiorsky–Seluyanov’s segment inertia parameters. *J Biomech* 29(9):1223–1230.
 - Ghorpade et al. (2026), women, n=60: clavicle length (catalog `len_clavicle`).
 - Turkish CT, women, n=100: pelvic osteology in `PELVIS_BONE` (`src/model/body.ts`).
+
+## Muscles
+
+The anatomical muscle meshes in `public/muscles/` come from the same
+BodyParts3D 4.0 99% IS-A release and the same CC BY 4.0 license and
+attribution as the skeleton above. The official 136 MB archive is not
+vendored; a decimated, grouped, and fitted subset is stored as:
+
+- `public/muscles/muscles.bin.b64` — committed (gzip+Base64)
+- `public/muscles/muscles.bin` — decoded on `npm` prepare / predev / prebuild / pretest
+- `public/muscles/muscles.meta.json` — catalog, scale, and per-muscle names
+
+Muscle parts (heads of biceps, parts of deltoid, trapezius, and pectoralis
+major, and so on) are merged into one selectable muscle per side, except
+where `src/model/limb-muscles.ts` already lists the heads separately
+(long/short head of biceps femoris; medial/lateral gastrocnemius).
+
+The meshes use the same measured TARO crown-to-toe scale as the skeleton
+and then follow the regional female bone fit, including the cited
+soft-tissue skin seating of the bones, by a displacement field sampled
+from the pre/post bone vertices (de Leva 1996 lengths, ANSUR II
+breadths, and the sternal / facial / heel / finger margins documented
+above — see `scripts/bp3d_regional_fit.py`). No new measurements are
+invented for that warp. After it:
+
+- Charles 2019 (MRI+DTI, women n=5, age 23–35, right limb) belly lengths
+  already catalogued in `limb-muscles.ts` are applied along each muscle's
+  principal axis when the ratio is plausible.
+- Vidt 2012 (MRI, women n=8, mean age 74.4 y, stature 161.9 cm) muscle
+  volumes are applied isotropically about the centroid when the mesh is a
+  closed volume and the ratio is plausible.
+
+Ward 2009 PCSA is mixed-sex and is not used as a morph: physiological
+PCSA is not the geometric cross-section of these surface meshes. Vertices
+that still sit outside the MakeHuman skin are pulled back with a 2 mm
+numerical clearance (not a cited muscle-to-skin depth): a local
+nearest-normal clamp, then geometric caps on local anterior z, posterior
+z, and same-side laterality. A y-sliced radial envelope is not used,
+because it would drag a glute toward a sparse torso slice or a hanging
+hand toward the thigh at the same height.
+
+The 4.0 99% set also omits thin tendons, including the calcaneal
+(Achilles) tendon, so the gastrocnemius and soleus bellies stop short of
+the calcaneus. Those tendons are not invented here. Origins and
+insertions that *are* present are checked against conventional textbook
+attachments (Gray's Anatomy; Moore, Clinically Oriented Anatomy) — not
+measured sites, and no millimetre offsets are invented.
+
+The 4.0 99% set does not include latissimus dorsi, rectus abdominis,
+transversus abdominis, internal oblique, quadratus lumborum, multifidus,
+or the muscles of facial expression and mastication. Those are not
+invented here. Schematic trunk lines for the missing fascicles (rectus
+abdominis, internal oblique, quadratus lumborum, multifidus) stay visible
+when the muscles layer is on.
+
+Gait tint uses the conventional on/off windows from Perry, *Gait
+Analysis* (1992), on the ipsilateral cycle (right side shifted by half a
+cycle). The windows are clinical charts, not measured amplitudes and not
+a female-only sample; no muscle force is invented.

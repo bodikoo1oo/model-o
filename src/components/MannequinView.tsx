@@ -50,6 +50,7 @@ import { createSkinnedBody, type BodySkinHandle } from "@/model/body-skin";
 import { createMakeHumanSkin, loadMakeHumanSkin, MH_APOSE_ABD_DEG } from "@/model/mh-skin";
 import { attachBodyPartsSkeleton, createBoneMaterial, loadBodyPartsSkeleton, setHighlightedBone, type RealBoneHandle } from "@/model/bp3d-bones";
 import { attachHraOrgans, createOrganHighlightMaterial, loadHraOrgans, setHighlightedOrgan, type RealOrganHandle } from "@/model/hra-organs";
+import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 
 const BONE = 0xd7d2c4;
 const JOINT = 0xc6f25c;
@@ -214,6 +215,8 @@ export function MannequinView() {
   const bonesOn = useModel((s) => s.layers.bones);
   const organsOn = useModel((s) => s.layers.organs);
   const selectedOrgan = useModel((s) => s.selectedOrgan);
+  const musclesOn = useModel((s) => s.layers.muscles);
+  const selectedMuscle = useModel((s) => s.selectedMuscle);
 
   useEffect(() => {
     const canvas = host.current;
@@ -236,6 +239,7 @@ export function MannequinView() {
     controls.minDistance = 0.7;
     controls.maxDistance = 16;
     controls.update();
+
 
     scene.add(new THREE.HemisphereLight(0xfff1ea, 0x3a342f, 1.15));
     const key = new THREE.DirectionalLight(0xfff4e8, 1.05);
@@ -847,6 +851,9 @@ export function MannequinView() {
     let realOrgans: RealOrganHandle | null = null;
     let hasRealOrgans = false;
     const realOrganHi = createOrganHighlightMaterial();
+    let realMuscles: RealMuscleHandle | null = null;
+    let hasRealMuscles = false;
+    const realMuscleHi = createMuscleHighlightMaterial();
     let hasRealSkeleton = false;
     const realBoneMat = createBoneMaterial();
     const realBoneHi = createBoneMaterial();
@@ -856,6 +863,7 @@ export function MannequinView() {
     scene.traverse((obj) => {
       if (obj.userData.layer === "bones" && !obj.userData.realBone) obj.userData.schematic = true;
       if (obj.userData.layer === "organs" && !obj.userData.realOrgan) obj.userData.schematic = true;
+      if (obj.userData.layer === "muscles" && !obj.userData.realMuscle) obj.userData.schematic = true;
     });
 
     const world = new THREE.Vector3();
@@ -919,6 +927,10 @@ export function MannequinView() {
         geo,
         new THREE.LineBasicMaterial({ color: MUSCLE, transparent: true, opacity: 0.9 }),
       );
+      line.userData.layer = "muscles";
+      line.userData.schematic = true;
+      // Keep lines for trunk muscles that BodyParts3D 4.0 does not include.
+      if (/^(RA_|QL_|IO_|MF_)/.test(muscle.id)) line.userData.keepSchematic = true;
       muscleGroup.add(line);
       return { muscle, positions, line };
     });
@@ -1028,10 +1040,14 @@ export function MannequinView() {
         if (!layer) return;
         const hideSchematic =
           (hasRealSkeleton && layer === "bones" && obj.userData.schematic) ||
-          (hasRealOrgans && layer === "organs" && obj.userData.schematic);
+          (hasRealOrgans && layer === "organs" && obj.userData.schematic) ||
+          (hasRealMuscles && layer === "muscles" && obj.userData.schematic && !obj.userData.keepSchematic);
         obj.visible = state.layers[layer] && !hideSchematic;
       });
       muscleGroup.visible = state.layers.muscles;
+      if (realMuscles) {
+        tintMusclesByActivation(realMuscles.meshes, state.gaitPhase, state.selectedMuscle?.id ?? null);
+      }
 
       pelvis.updateMatrixWorld(true);
       for (const item of muscleLines) {
@@ -1138,10 +1154,20 @@ export function MannequinView() {
       } catch (err) {
         console.warn("HuBMAP HRA organs failed, keeping schematic organs", err);
       }
+      try {
+        const muscleData = await loadBodyPartsMuscles();
+        if (!skinCancelled) {
+          realMuscles = attachBodyPartsMuscles(skinJoints, muscleData, realMuscleHi);
+          hasRealMuscles = true;
+        }
+      } catch (err) {
+        console.warn("BodyParts3D muscles failed, keeping schematic muscle lines", err);
+      }
       if (skinCancelled) {
         bodySkin?.dispose();
         realBones?.dispose();
         realOrgans?.dispose();
+        realMuscles?.dispose();
         return;
       }
       loop();
@@ -1161,7 +1187,8 @@ export function MannequinView() {
       const state = useModel.getState();
       const wantBones = Boolean(realBones && state.layers.bones);
       const wantOrgans = Boolean(realOrgans && state.layers.organs);
-      if (!wantBones && !wantOrgans) return;
+      const wantMuscles = Boolean(realMuscles && state.layers.muscles);
+      if (!wantBones && !wantOrgans && !wantMuscles) return;
       const rect = canvas.getBoundingClientRect();
       pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1169,6 +1196,7 @@ export function MannequinView() {
       const targets: THREE.Object3D[] = [];
       if (wantBones && realBones) targets.push(...realBones.meshes);
       if (wantOrgans && realOrgans) targets.push(...realOrgans.meshes);
+      if (wantMuscles && realMuscles) targets.push(...realMuscles.meshes);
       const hits = raycaster.intersectObjects(targets, false);
       if (hits.length) {
         const obj = hits[0].object;
@@ -1176,7 +1204,9 @@ export function MannequinView() {
           const bone = obj.userData.bone;
           setHighlightedBone(realBones.meshes, bone.fj);
           if (realOrgans) setHighlightedOrgan(realOrgans.meshes, null);
+          if (realMuscles) setHighlightedMuscle(realMuscles.meshes, null);
           state.setSelectedOrgan(null);
+          state.setSelectedMuscle(null);
           state.setSelectedBone({
             uk: bone.uk,
             latin: bone.latin,
@@ -1189,7 +1219,9 @@ export function MannequinView() {
           const organ = obj.userData.organ;
           setHighlightedOrgan(realOrgans.meshes, organ.id);
           if (realBones) setHighlightedBone(realBones.meshes, null);
+          if (realMuscles) setHighlightedMuscle(realMuscles.meshes, null);
           state.setSelectedBone(null);
+          state.setSelectedMuscle(null);
           state.setSelectedOrgan({
             uk: organ.uk,
             latin: organ.latin,
@@ -1198,12 +1230,29 @@ export function MannequinView() {
             id: organ.id,
             joint: organ.joint,
           });
+        } else if (obj.userData.muscle && realMuscles) {
+          const muscle = obj.userData.muscle;
+          setHighlightedMuscle(realMuscles.meshes, muscle.id);
+          if (realBones) setHighlightedBone(realBones.meshes, null);
+          if (realOrgans) setHighlightedOrgan(realOrgans.meshes, null);
+          state.setSelectedBone(null);
+          state.setSelectedOrgan(null);
+          state.setSelectedMuscle({
+            uk: muscle.uk,
+            latin: muscle.latin,
+            english: muscle.english,
+            id: muscle.id,
+            catalogId: muscle.catalogId,
+            joint: muscle.joint,
+          });
         }
       } else {
         if (realBones) setHighlightedBone(realBones.meshes, null);
         if (realOrgans) setHighlightedOrgan(realOrgans.meshes, null);
+        if (realMuscles) setHighlightedMuscle(realMuscles.meshes, null);
         state.setSelectedBone(null);
         state.setSelectedOrgan(null);
+        state.setSelectedMuscle(null);
       }
     };
     canvas.addEventListener("pointerdown", onPointerDown);
@@ -1218,7 +1267,9 @@ export function MannequinView() {
       bodySkin?.dispose();
       realBones?.dispose();
       realOrgans?.dispose();
+      realMuscles?.dispose();
       realOrganHi.dispose();
+      realMuscleHi.dispose();
       controls.dispose();
       skinMat.dispose();
       nacMat.dispose();
@@ -1235,11 +1286,11 @@ export function MannequinView() {
     <div className="relative h-full min-h-72 w-full">
       {!live && <FigureMark />}
       <canvas ref={host} className={`absolute inset-0 block h-full w-full ${live ? "opacity-100" : "opacity-0"}`} />
-      {live && ((bonesOn && selectedBone) || (organsOn && selectedOrgan)) && (
+      {live && ((bonesOn && selectedBone) || (organsOn && selectedOrgan) || (musclesOn && selectedMuscle)) && (
         <div className="pointer-events-none absolute bottom-3 left-3 max-w-[min(100%,20rem)] rounded-md border border-border bg-surface/90 px-3 py-2 shadow-sm">
-          <p className="text-sm">{selectedOrgan ? selectedOrgan.uk : selectedBone?.uk}</p>
+          <p className="text-sm">{selectedMuscle ? selectedMuscle.uk : selectedOrgan ? selectedOrgan.uk : selectedBone?.uk}</p>
           <p className="font-mono text-xs text-muted">
-            {selectedOrgan ? selectedOrgan.latin : selectedBone?.latin}
+            {selectedMuscle ? selectedMuscle.latin : selectedOrgan ? selectedOrgan.latin : selectedBone?.latin}
             {selectedOrgan?.ontology
               ? ` · ${selectedOrgan.ontology}`
               : selectedBone?.fma

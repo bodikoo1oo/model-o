@@ -14,3 +14,7 @@ public/bones/skeleton.bin
 # Generated from public/organs/organs.bin.b64 by scripts/decode-mh-skin.mjs
 public/organs/organs.bin
 public/organs/organs.bin.gz
+
+# Generated from public/muscles/muscles.bin.b64 by scripts/decode-mh-skin.mjs
+public/muscles/muscles.bin
+public/muscles/muscles.bin.gz
