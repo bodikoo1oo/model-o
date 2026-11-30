@@ -55,6 +55,7 @@ import { createMakeHumanSkin, loadMakeHumanSkin, MH_APOSE_ABD_DEG } from "@/mode
 import { attachBodyPartsSkeleton, createBoneMaterial, loadBodyPartsSkeleton, setHighlightedBone, type RealBoneHandle } from "@/model/bp3d-bones";
 import { attachHraOrgans, createOrganHighlightMaterial, loadHraOrgans, setHighlightedOrgan, type RealOrganHandle } from "@/model/hra-organs";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
+import { isSuperficialDissection } from "@/model/muscle-layers.ts";
 
 const BONE = 0xd7d2c4;
 const JOINT = 0xc6f25c;
@@ -1059,7 +1060,15 @@ export function MannequinView() {
       });
       muscleGroup.visible = state.layers.muscles;
       if (realMuscles) {
-        tintMusclesByActivation(realMuscles.meshes, state.gaitPhase, state.selectedMuscle?.id ?? null);
+        const showAll = state.muscleDepth === "all";
+        const selectedId = state.selectedMuscle?.id ?? null;
+        for (const mesh of realMuscles.meshes) {
+          const muscle = mesh.userData.muscle as { id?: string; stem?: string } | undefined;
+          const id = muscle?.id ?? mesh.name;
+          const keep = showAll || isSuperficialDissection(id, muscle?.stem) || id === selectedId;
+          mesh.visible = Boolean(state.layers.muscles && keep);
+        }
+        tintMusclesByActivation(realMuscles.meshes, state.gaitPhase, selectedId);
       }
 
       pelvis.updateMatrixWorld(true);

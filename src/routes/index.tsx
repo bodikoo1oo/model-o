@@ -40,6 +40,8 @@ function Home() {
   const setLayer = useModel((s) => s.setLayer);
   const skinMode = useModel((s) => s.skinMode);
   const setSkinMode = useModel((s) => s.setSkinMode);
+  const muscleDepth = useModel((s) => s.muscleDepth);
+  const setMuscleDepth = useModel((s) => s.setMuscleDepth);
   const selectedBone = useModel((s) => s.selectedBone);
   const selectedOrgan = useModel((s) => s.selectedOrgan);
   const selectedMuscle = useModel((s) => s.selectedMuscle);
@@ -204,6 +206,14 @@ function Home() {
               title="Перемкнути на процедурну оболонку (об’єм з обхватів) або сітку MakeHuman"
             >
               {skinMode === "procedural" ? "Процедурна оболонка" : "Сітка MakeHuman"}
+            </button>
+            <button
+              type="button"
+              className={`min-h-11 rounded-md px-3 text-sm ${muscleDepth === "superficial" ? "bg-primary text-primary-ink" : "text-muted"}`}
+              onClick={() => setMuscleDepth(muscleDepth === "superficial" ? "all" : "superficial")}
+              title="Поверхневий розтин як у OpenStax 1105, або всі запаковані шари (включно з platysma і глибокими м'язами)"
+            >
+              {muscleDepth === "superficial" ? "Поверхневі" : "Усі шари"}
             </button>
             <button
               type="button"

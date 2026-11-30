@@ -37,11 +37,15 @@ type Persisted = {
   layers: Layers;
   layersRev?: number;
   skinMode?: "makehuman" | "procedural";
+  muscleDepth: MuscleDepth;
 };
 
 export type WorldRoot = { x: number; z: number; heading: number; active: boolean };
 
 export type SkinMode = "makehuman" | "procedural";
+
+/** Default atlas view vs every packed sheet (including platysma and deep layers). */
+export type MuscleDepth = "superficial" | "all";
 
 export type SelectedBone = {
   uk: string;
@@ -89,6 +93,7 @@ type ModelState = Persisted & {
   setLayer: (id: keyof Layers, on: boolean) => void;
   skinMode: SkinMode;
   setSkinMode: (mode: SkinMode) => void;
+  setMuscleDepth: (depth: MuscleDepth) => void;
   selectedBone: SelectedBone | null;
   setSelectedBone: (bone: SelectedBone | null) => void;
   selectedOrgan: SelectedOrgan | null;
@@ -135,6 +140,7 @@ function load(): Persisted {
       stateId: parsed.stateId || "neutral",
       layers,
       skinMode: parsed.skinMode === "procedural" ? "procedural" : "makehuman",
+      muscleDepth: parsed.muscleDepth === "all" ? "all" : "superficial",
     };
   } catch {
     return base;
@@ -142,7 +148,7 @@ function load(): Persisted {
 }
 
 function blank(): Persisted {
-  return { pose: restPose(), overrides: {}, lhDay: -16, mensesDay: 2, ovDay: -11, muscleId: "RA_PU", stateId: "neutral", layers: { ...DEFAULT_LAYERS }, skinMode: "makehuman" };
+  return { pose: restPose(), overrides: {}, lhDay: -16, mensesDay: 2, ovDay: -11, muscleId: "RA_PU", stateId: "neutral", layers: { ...DEFAULT_LAYERS }, skinMode: "makehuman", muscleDepth: "superficial" };
 }
 
 function save(state: Persisted) {
@@ -160,6 +166,7 @@ function save(state: Persisted) {
       layers: state.layers,
       layersRev: 2,
       skinMode: state.skinMode ?? "makehuman",
+      muscleDepth: state.muscleDepth ?? "superficial",
     }),
   );
 }
@@ -216,6 +223,11 @@ export const useModel = create<ModelState>((set, get) => ({
   setSkinMode: (skinMode) => {
     set({ skinMode });
     save({ ...get(), skinMode });
+  },
+  muscleDepth: "superficial",
+  setMuscleDepth: (muscleDepth) => {
+    set({ muscleDepth });
+    save({ ...get(), muscleDepth });
   },
   selectedBone: null,
   setSelectedBone: (selectedBone) => set({ selectedBone }),
