@@ -68,6 +68,7 @@ import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
   wrapLarynxWithInfrahyoids, loadHeadFollow, type HeadFollow } from "@/model/head-follow";
 import type { MakeHumanSkinData } from "@/model/mh-skin";
 import { finishLegMuscles, loadLegSidecars, reseatLegMuscles, seatLegSkeleton, type LegPipeline } from "@/model/leg-seat-pipeline";
+import { attachLegSkinBacking, biasLegTendons, buildLegSkinBacking } from "@/model/leg-skin-backing";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
 
@@ -1333,6 +1334,7 @@ export function MannequinView() {
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
+          biasLegTendons(realMuscles.meshes);
           hasRealMuscles = true;
           if (mhSkinData) try {
             const derived = buildDerivedSat({
@@ -1342,6 +1344,12 @@ export function MannequinView() {
               officialFat: fatDataForSeat,
             });
             const derivedHandle = attachDerivedSat(scene, skinJoints, derived, realOrganHi);
+            const legBacking = attachLegSkinBacking(scene, skinJoints, buildLegSkinBacking(mhSkinData, derived.thickness));
+            const derivedDispose = derivedHandle.dispose;
+            derivedHandle.dispose = () => {
+              derivedDispose();
+              legBacking.dispose();
+            };
             if (realFat) {
               const prev = realFat.dispose;
               realFat.meshes.push(...derivedHandle.meshes);

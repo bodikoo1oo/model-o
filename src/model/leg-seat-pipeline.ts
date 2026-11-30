@@ -1,7 +1,9 @@
 /**
  * Display-time leg pipeline (one call site per stage in MannequinView):
  *  1. skeleton: restore the official fibula (fibula-seat.json), fit the
- *     shank + foot seat to the MH skin, apply it to the leg bones;
+ *     foot, thigh (about the femoral head) and shank seat to the MH skin,
+ *     apply it to the leg bones, then seat toe rays and the tapered
+ *     residual so no leg bone is within 1 mm of the skin (leg-bone-seat.ts);
  *  2. packed muscles: rigid per-muscle fibula reseat (leg-reseat.json);
  *  3. after the generic envelope: leg muscles restart from packed +
  *     seat and get the cited-SAT clearance field.
@@ -24,8 +26,9 @@ import {
   type LegPoseSeat,
   type LegSeatLog,
 } from "./leg-pose-seat.ts";
+import { fitLegHips, legSkinIndices, seatLegBonesUnderSkin, type LegBoneSeatLog } from "./leg-bone-seat.ts";
 
-export type LegPipeline = { seat: LegPoseSeat; fibula: FibulaSeat; reseat: LegReseat };
+export type LegPipeline = { seat: LegPoseSeat; fibula: FibulaSeat; reseat: LegReseat; bones: LegBoneSeatLog };
 
 export function seatLegSkeleton(
   skin: MakeHumanSkinData,
@@ -35,7 +38,11 @@ export function seatLegSkeleton(
 ): { skeleton: SkeletonData; legs: LegPipeline } {
   const fixed = applyFibulaSeatToSkeleton(skel, fibula);
   const seat = computeLegPoseSeat(skin, fixed);
-  return { skeleton: applyLegPoseSeatToSkeleton(fixed, seat), legs: { seat, fibula, reseat } };
+  const indices = legSkinIndices(skin);
+  const hipDeg = fitLegHips(fixed, seat, indices);
+  const posed = applyLegPoseSeatToSkeleton(fixed, seat);
+  const seated = seatLegBonesUnderSkin(posed, skin, indices, hipDeg);
+  return { skeleton: seated.skeleton, legs: { seat, fibula, reseat, bones: seated.log } };
 }
 
 export async function loadLegSidecars(): Promise<{ fibula: FibulaSeat; reseat: LegReseat }> {

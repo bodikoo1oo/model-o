@@ -19,6 +19,9 @@
  *    Muscles that cross the knee take the rotation with a smoothstep
  *    weight over KNEE_BLEND_M below the pivot, the same kind of
  *    display blend used at the wrist and cervical spine.
+ *    The thigh (femur + patella, and the shank after it) also takes one
+ *    rigid rotation about the femoral head centre, fitted in
+ *    leg-bone-seat.ts; muscles take it over HIP_BLEND_M below the head.
  *  - Leg muscles (hip/knee/ankle/ball-parented) restart from their
  *    packed positions (+ that pose), so they stay on the bones.
  *  - Clearance: a smooth inward field (cone-tapered, never a per-vertex
@@ -42,7 +45,7 @@ import type { SkeletonData } from "./bp3d-bones.ts";
 import { SKIN_BONES } from "./body-skin.ts";
 import { AKYER_THIGH_SAT_M, AKYER_CALF_SAT_M } from "./derived-sat.ts";
 import { CROTCH_HEIGHT_MM, KNEE_HEIGHT_MIDPATELLA_MM, MALLEOLUS_MM } from "./body.ts";
-import { buildSkinSurfaceIndex, signedSkinDistance, type SkinSurfaceIndex } from "./skin-surface-distance.ts";
+import { buildSkinSurfaceIndex, signedSkinDistance, type SkinHit, type SkinSurfaceIndex } from "./skin-surface-distance.ts";
 
 export const KNEE_Y_M = KNEE_HEIGHT_MIDPATELLA_MM / 1000;
 export const CROTCH_Y_M = CROTCH_HEIGHT_MM / 1000;
@@ -79,7 +82,15 @@ export type FootSeat = {
   skin_length_mm: number;
   taro_length_mm: number;
 };
+/** Rigid thigh rotation about the femoral head centre (leg-bone-seat.ts fits it). */
+export type HipSeat = {
+  pivot: [number, number, number];
+  axis: [number, number, number];
+  angle: number;
+};
 export type LegSideSeat = {
+  hip: HipSeat;
+  /** Tibia top after the hip rotation (shank pivot). */
   pivot: [number, number, number];
   /** Unit rotation axis and angle (rad) of the shank (tibia, fibula). */
   axis: [number, number, number];
@@ -123,7 +134,7 @@ function legJointSet(side: Side) {
   return new Set(["hip", "knee", "ankle", "ball"].map((s) => J(s + side)));
 }
 
-function rotateAbout(
+export function rotateAbout(
   x: number, y: number, z: number,
   pivot: readonly number[], axis: readonly number[], angle: number,
 ): [number, number, number] {
@@ -139,6 +150,9 @@ function rotateAbout(
     pivot[2]! + vz * c + cz * s + kz * dot * (1 - c),
   ];
 }
+
+/** Muscles take the thigh rotation over this span below the femoral head centre. */
+export const HIP_BLEND_M = 0.10;
 
 /** 1 at and below pivot − blend, 0 at and above the pivot, smoothstep in between. */
 export function shankWeight(y: number, pivotY: number, blend = KNEE_BLEND_M): number {
@@ -177,6 +191,23 @@ export function mapFoot(f: FootSeat, x: number, y: number, z: number): [number, 
   const rx = x - f.src[0], rz = (z - f.src[2]) * f.sz;
   const c = Math.cos(f.yaw), s = Math.sin(f.yaw);
   return [f.dst[0] + c * rx + s * rz, y - f.src[1] + f.dst[1], f.dst[2] - s * rx + c * rz];
+}
+
+/** Rotation about `pivot` that turns the pivot→talus direction onto pivot→dst. */
+export function shankRotation(
+  pivot: readonly number[], talus: readonly number[], dst: readonly number[],
+): { axis: [number, number, number]; angle: number } {
+  const d0 = [talus[0]! - pivot[0]!, talus[1]! - pivot[1]!, talus[2]! - pivot[2]!];
+  const d1 = [dst[0]! - pivot[0]!, dst[1]! - pivot[1]!, dst[2]! - pivot[2]!];
+  const l0 = Math.hypot(d0[0]!, d0[1]!, d0[2]!), l1 = Math.hypot(d1[0]!, d1[1]!, d1[2]!);
+  let ax = (d0[1]! * d1[2]! - d0[2]! * d1[1]!) / (l0 * l1);
+  let ay = (d0[2]! * d1[0]! - d0[0]! * d1[2]!) / (l0 * l1);
+  let az = (d0[0]! * d1[1]! - d0[1]! * d1[0]!) / (l0 * l1);
+  const sn = Math.hypot(ax, ay, az);
+  const cs = (d0[0]! * d1[0]! + d0[1]! * d1[1]! + d0[2]! * d1[2]!) / (l0 * l1);
+  const angle = Math.atan2(sn, cs);
+  if (sn > 1e-12) { ax /= sn; ay /= sn; az /= sn; } else { ax = 1; ay = 0; az = 0; }
+  return { axis: [ax, ay, az], angle };
 }
 
 /**
@@ -254,21 +285,12 @@ export function computeLegPoseSeat(skin: MakeHumanSkinData, skel: SkeletonData):
       skin_length_mm: (sMax - sMin) * 1000,
       taro_length_mm: (bMax - bMin) * 1000,
     };
-    // Shank: rotate about the knee so the TARO ankle lands on the seated ankle.
-    const d0 = [src[0] - pivot[0], src[1] - pivot[1], src[2] - pivot[2]];
-    const d1 = [dst[0] - pivot[0], dst[1] - pivot[1], dst[2] - pivot[2]];
-    const l0 = Math.hypot(d0[0]!, d0[1]!, d0[2]!), l1 = Math.hypot(d1[0]!, d1[1]!, d1[2]!);
-    let ax = (d0[1]! * d1[2]! - d0[2]! * d1[1]!) / (l0 * l1);
-    let ay = (d0[2]! * d1[0]! - d0[0]! * d1[2]!) / (l0 * l1);
-    let az = (d0[0]! * d1[1]! - d0[1]! * d1[0]!) / (l0 * l1);
-    const sn = Math.hypot(ax, ay, az);
-    const cs = (d0[0]! * d1[0]! + d0[1]! * d1[1]! + d0[2]! * d1[2]!) / (l0 * l1);
-    const angle = Math.atan2(sn, cs);
-    if (sn > 1e-12) { ax /= sn; ay /= sn; az /= sn; } else { ax = 1; ay = 0; az = 0; }
+    const shank = shankRotation(pivot, src, dst);
     out[side] = {
+      hip: { pivot: [0, 0, 0], axis: [1, 0, 0], angle: 0 },
       pivot,
-      axis: [ax, ay, az],
-      angle,
+      axis: shank.axis,
+      angle: shank.angle,
       foot,
       yA0: src[1],
       yA1: src[1] + ANKLE_BLEND_M,
@@ -280,20 +302,36 @@ export function computeLegPoseSeat(skin: MakeHumanSkinData, skel: SkeletonData):
 /** Muscles crossing the ankle blend from the foot map to the shank rotation over this span. */
 export const ANKLE_BLEND_M = 0.05;
 
-/** Tibia and fibula rotate rigidly with the shank; tarsals, metatarsals and
- *  phalanges take the foot map; femur and patella stay. */
+/** Which rigid piece of the leg seat a bone belongs to. */
+export function legBonePiece(joint: string, english: string): { side: Side; piece: "thigh" | "shank" | "foot" } | null {
+  const m = /^(hip|knee|ankle|ball)(L|R)$/.exec(joint);
+  if (!m) return null;
+  const side = m[2] as Side;
+  if (m[1] === "hip") return /femur/i.test(english) ? { side, piece: "thigh" } : null;
+  if (m[1] === "knee") return { side, piece: /patella/i.test(english) ? "thigh" : "shank" };
+  return { side, piece: "foot" };
+}
+
+/** Packed bone point → seated point for one rigid piece. */
+export function poseLegBonePoint(s: LegSideSeat, piece: "thigh" | "shank" | "foot", x: number, y: number, z: number): [number, number, number] {
+  if (piece === "foot") return mapFoot(s.foot, x, y, z);
+  const h = rotateAbout(x, y, z, s.hip.pivot, s.hip.axis, s.hip.angle);
+  if (piece === "thigh") return h;
+  return rotateAbout(h[0], h[1], h[2], s.pivot, s.axis, s.angle);
+}
+
+/** Femur and patella take the thigh rotation, tibia and fibula the thigh
+ *  then shank rotation; tarsals, metatarsals and phalanges the foot map.
+ *  The hip bone (pelvis) is not moved. */
 export function applyLegPoseSeatToSkeleton(skel: SkeletonData, seat: LegPoseSeat): SkeletonData {
   const pos = new Float32Array(skel.positions);
   for (const b of skel.catalog) {
-    const m = /^(knee|ankle|ball)(L|R)$/.exec(b.joint);
-    if (!m || /patella/i.test(b.english)) continue;
-    const s = seat[m[2] as Side];
-    const foot = m[1] !== "knee";
+    const pc = legBonePiece(b.joint, b.english);
+    if (!pc) continue;
+    const s = seat[pc.side];
     for (let i = 0; i < b.verts; i++) {
       const o = (b.v0 + i) * 3;
-      const r = foot
-        ? mapFoot(s.foot, pos[o]!, pos[o + 1]!, pos[o + 2]!)
-        : rotateAbout(pos[o]!, pos[o + 1]!, pos[o + 2]!, s.pivot, s.axis, s.angle);
+      const r = poseLegBonePoint(s, pc.piece, pos[o]!, pos[o + 1]!, pos[o + 2]!);
       pos[o] = r[0]; pos[o + 1] = r[1]; pos[o + 2] = r[2];
     }
   }
@@ -302,8 +340,10 @@ export function applyLegPoseSeatToSkeleton(skel: SkeletonData, seat: LegPoseSeat
 
 /** Packed point → seated point for a leg-side muscle vertex. */
 export function poseLegPoint(seat: LegSideSeat, x: number, y: number, z: number): [number, number, number] {
-  const wk = shankWeight(y, seat.pivot[1]);
-  const r = rotateAbout(x, y, z, seat.pivot, seat.axis, seat.angle * wk);
+  const wh = shankWeight(y, seat.hip.pivot[1], HIP_BLEND_M);
+  const h = rotateAbout(x, y, z, seat.hip.pivot, seat.hip.axis, seat.hip.angle * wh);
+  const wk = shankWeight(h[1], seat.pivot[1]);
+  const r = rotateAbout(h[0], h[1], h[2], seat.pivot, seat.axis, seat.angle * wk);
   const wf = 1 - smooth01((y - seat.yA0) / (seat.yA1 - seat.yA0));
   if (wf <= 0) return r;
   const f = mapFoot(seat.foot, x, y, z);
@@ -342,14 +382,52 @@ export type LegSeatLog = {
   /** Verts of leg muscles still outside skin − 1 mm after the seat. */
   outside_after: Record<Side, number>;
   max_push_mm: Record<Side, number>;
+  /** Verts still at the skin after the smooth passes, moved individually. */
+  snapped: Record<Side, number>;
 };
 
+/** Side skin index plus a whole-body (no arms, no head) index used to
+ *  confirm a far "outside" reading. The nearest-vertex shortcut for deep
+ *  points flipped the sign inside the pelvis (gluteus maximus at the
+ *  sacrum read 72 mm "outside" and the first pass pushed the gluteals
+ *  up to 75 mm); open boundaries left by excluding the other leg
+ *  (natal cleft, crotch) can do the same. */
+export type LegSkinIndex = SkinSurfaceIndex & { body: SkinSurfaceIndex };
+
+const bodyIndexCache = new WeakMap<MakeHumanSkinData, SkinSurfaceIndex>();
+function bodySkinIndex(skin: MakeHumanSkinData): SkinSurfaceIndex {
+  let b = bodyIndexCache.get(skin);
+  if (!b) {
+    const prim = primaryJoints(skin);
+    const excl = new Set(["shoulderL", "elbowL", "wristL", "shoulderR", "elbowR", "wristR", "head", "neck"].map(J));
+    b = buildSkinSurfaceIndex(skin, (i) => !excl.has(prim[i]!));
+    bodyIndexCache.set(skin, b);
+  }
+  return b;
+}
+
 /** Same-side skin: own leg + trunk, never the other leg, the arms or the head. */
-export function sideSkinIndex(skin: MakeHumanSkinData, side: Side): SkinSurfaceIndex {
+export function sideSkinIndex(skin: MakeHumanSkinData, side: Side): LegSkinIndex {
   const prim = primaryJoints(skin);
   const other = legJointSet(side === "L" ? "R" : "L");
   const excl = new Set([...other, ...["shoulderL", "elbowL", "wristL", "shoulderR", "elbowR", "wristR", "head", "neck"].map(J)]);
-  return buildSkinSurfaceIndex(skin, (i) => !excl.has(prim[i]!));
+  return Object.assign(buildSkinSurfaceIndex(skin, (i) => !excl.has(prim[i]!)), { body: bodySkinIndex(skin) });
+}
+
+/** Signed distance to the side skin; a reading over 10 mm outside is
+ *  re-measured exactly, then against the whole-body skin, and the
+ *  smaller one is kept. */
+export function legSkinDistance(
+  index: LegSkinIndex, x: number, y: number, z: number, maxRing = 3, exactWithin = Infinity,
+): SkinHit | null {
+  let h = signedSkinDistance(index, x, y, z, maxRing, exactWithin);
+  if (!h || h.d <= 0.01) return h;
+  // The vertex-normal shortcut (beyond exactWithin) can flip the sign for
+  // deep points: re-measure exactly, then against the whole body.
+  if (exactWithin !== Infinity) h = signedSkinDistance(index, x, y, z, maxRing) ?? h;
+  if (h.d <= 0.01) return h;
+  const b = signedSkinDistance(index.body, x, y, z, maxRing);
+  return b && b.d < h.d ? b : h;
 }
 
 /**
@@ -378,7 +456,7 @@ export function seatLegMusclesUnderSkin(
   skin: MakeHumanSkinData,
   seat: LegPoseSeat,
 ): LegSeatLog {
-  const log: LegSeatLog = { seat, outside_after: { L: 0, R: 0 }, max_push_mm: { L: 0, R: 0 } };
+  const log: LegSeatLog = { seat, outside_after: { L: 0, R: 0 }, max_push_mm: { L: 0, R: 0 }, snapped: { L: 0, R: 0 } };
   for (const side of ["L", "R"] as const) {
     const s = seat[side];
     const ids = legMuscleVerts(packed.catalog, side);
@@ -402,7 +480,7 @@ export function seatLegMusclesUnderSkin(
       let any = false;
       for (let k = 0; k < n; k++) {
         if (!active[k] || !moved[k]) continue;
-        const h = signedSkinDistance(index, px[k]!, py[k]!, pz[k]!, 3, EXACT_WITHIN_M);
+        const h = legSkinDistance(index, px[k]!, py[k]!, pz[k]!, 3, EXACT_WITHIN_M);
         if (!h) { nx[k] = ny[k] = nz[k] = 0; continue; }
         nx[k] = h.nx; ny[k] = h.ny; nz[k] = h.nz;
         need[k] = Math.max(0, h.d + legClearance(py[k]!, pz[k]!, h.ny, s));
@@ -420,6 +498,16 @@ export function seatLegMusclesUnderSkin(
         pz[k] = pz[k]! - nz[k]! * p;
       }
     }
+    // Last resort for the few thin toe / tendon tips the smooth passes
+    // leave at the skin: move just those verts to the render clearance.
+    for (let k = 0; k < n; k++) {
+      if (!active[k]) continue;
+      const h = legSkinDistance(index, px[k]!, py[k]!, pz[k]!, 3);
+      if (!h || h.d <= -0.001) continue;
+      const p = h.d + LEG_RENDER_CLEARANCE_M;
+      px[k] = px[k]! - h.nx * p; py[k] = py[k]! - h.ny * p; pz[k] = pz[k]! - h.nz * p;
+      log.snapped[side] += 1;
+    }
     for (let k = 0; k < n; k++) {
       const o = ids[k]! * 3;
       out[o] = px[k]!; out[o + 1] = py[k]!; out[o + 2] = pz[k]!;
@@ -427,7 +515,7 @@ export function seatLegMusclesUnderSkin(
     for (let k = 0; k < n; k++) {
       if (!active[k]) continue;
       const o = ids[k]! * 3;
-      const h = signedSkinDistance(index, out[o]!, out[o + 1]!, out[o + 2]!, 3);
+      const h = legSkinDistance(index, out[o]!, out[o + 1]!, out[o + 2]!, 3);
       if (h && h.d > -0.001) log.outside_after[side] += 1;
     }
   }

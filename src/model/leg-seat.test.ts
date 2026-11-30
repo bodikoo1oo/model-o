@@ -21,6 +21,12 @@ import {
   type LegSeatLog,
 } from "./leg-pose-seat.ts";
 import { finishLegMuscles, reseatLegMuscles, seatLegSkeleton, type LegPipeline } from "./leg-seat-pipeline.ts";
+import { AMATO_PRETIBIAL_M, AMATO_SUPRAMALLEOLAR_M, BONE_MIN_CLEARANCE_M } from "./leg-bone-seat.ts";
+import { legBonePiece, poseLegPoint, sideSkinIndex, HIP_BLEND_M } from "./leg-pose-seat.ts";
+import { signedSkinDistance } from "./skin-surface-distance.ts";
+import { buildLegSkinBacking, biasLegTendons, LEG_TENDON_RE } from "./leg-skin-backing.ts";
+import { createMuscleMaterial } from "./bp3d-muscles.ts";
+import * as THREE from "three";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "../../public");
@@ -131,16 +137,29 @@ describe("leg muscle reseat sidecar", () => {
 });
 
 describe("leg pose seat + clearance", () => {
-  it("almost no leg-muscle vertex is left at/through the skin", () => {
+  it("no leg-muscle vertex is left at/through the skin; few need the per-vertex fallback", () => {
     let n = 0;
     for (const m of packed.catalog) if (isLegSeatMuscle(m, "L") || isLegSeatMuscle(m, "R")) n += m.verts;
-    const bad = log.outside_after.L + log.outside_after.R;
-    assert.ok(bad <= 60, `outside after: L ${log.outside_after.L} R ${log.outside_after.R} of ${n}`);
-    assert.ok(bad / n < 0.001);
+    assert.equal(log.outside_after.L + log.outside_after.R, 0, JSON.stringify(log.outside_after));
+    const snapped = log.snapped.L + log.snapped.R;
+    assert.ok(snapped <= 60 && snapped / n < 0.001, `snapped ${snapped} of ${n}`);
   });
 
-  it("no single push exceeds 80 mm (smooth field, not a collapse)", () => {
-    assert.ok(log.max_push_mm.L < 80 && log.max_push_mm.R < 80, JSON.stringify(log.max_push_mm));
+  it("gluteals are not collapsed by a flipped deep-point sign (was 75 mm)", () => {
+    for (const side of ["L", "R"] as const) {
+      const m = reseated.catalog.find((e) => e.id === `gluteus_maximus_${side.toLowerCase()}`)!;
+      let mx = 0;
+      for (let i = 0; i < m.verts; i++) {
+        const o = (m.v0 + i) * 3;
+        const p = poseLegPoint(legs.seat[side], reseated.positions[o]!, reseated.positions[o + 1]!, reseated.positions[o + 2]!);
+        mx = Math.max(mx, Math.hypot(out.positions[o]! - p[0], out.positions[o + 1]! - p[1], out.positions[o + 2]! - p[2]));
+      }
+      assert.ok(mx < 0.03, `${m.id} moved ${(mx * 1000).toFixed(1)} mm`);
+    }
+  });
+
+  it("no single muscle push exceeds 60 mm (smooth field, not a collapse)", () => {
+    assert.ok(log.max_push_mm.L < 60 && log.max_push_mm.R < 60, JSON.stringify(log.max_push_mm));
   });
 
   it("non-leg muscles are untouched", () => {
@@ -186,6 +205,88 @@ describe("leg pose seat + clearance", () => {
 
   it("muscle seat is fast enough for page load", () => {
     assert.ok(seatMs < 15000, `${seatMs.toFixed(0)} ms`);
+  });
+});
+
+describe("leg bone seat", () => {
+  it("every leg bone vertex is at least 1 mm inside the skin (exact distance)", () => {
+    for (const side of ["L", "R"] as const) {
+      const index = sideSkinIndex(skin, side);
+      let bad = 0, worst = -Infinity;
+      for (const b of seatedSkel.catalog) {
+        const pc = legBonePiece(b.joint, b.english);
+        if (!pc || pc.side !== side) continue;
+        for (let i = 0; i < b.verts; i++) {
+          const o = (b.v0 + i) * 3;
+          const h = signedSkinDistance(index, seatedSkel.positions[o]!, seatedSkel.positions[o + 1]!, seatedSkel.positions[o + 2]!, 4);
+          if (!h) continue;
+          if (h.d > -BONE_MIN_CLEARANCE_M + 1e-5) bad++;
+          worst = Math.max(worst, h.d);
+        }
+      }
+      assert.equal(bad, 0, `${side}: ${bad} bone verts within 1 mm, worst ${(worst * 1000).toFixed(2)} mm`);
+    }
+    assert.equal(legs.bones.inside_floor_violations.L + legs.bones.inside_floor_violations.R, 0);
+  });
+
+  it("thigh rotation is small, about the femoral head, and the head stays put", () => {
+    for (const side of ["L", "R"] as const) {
+      const d = legs.bones.hip_deg[side];
+      assert.ok(Math.abs(d.flexion) <= 15 && Math.abs(d.abduction) <= 15, JSON.stringify(d));
+      const name = side === "L" ? "left femur" : "right femur";
+      const b0 = bone(raw, name), b1 = bone(seatedSkel, name);
+      let top = -Infinity, k = -1;
+      for (let i = 0; i < b0.verts; i++) if (raw.positions[(b0.v0 + i) * 3 + 1]! > top) { top = raw.positions[(b0.v0 + i) * 3 + 1]!; k = i; }
+      const o0 = (b0.v0 + k) * 3, o1 = (b1.v0 + k) * 3;
+      const moved = Math.hypot(raw.positions[o0]! - seatedSkel.positions[o1]!, raw.positions[o0 + 1]! - seatedSkel.positions[o1 + 1]!, raw.positions[o0 + 2]! - seatedSkel.positions[o1 + 2]!);
+      assert.ok(moved < 0.006, `${name} head top moved ${(moved * 1000).toFixed(1)} mm`);
+    }
+    assert.ok(HIP_BLEND_M > 0);
+  });
+
+  it("residual bone shape change is bounded and the toe rays were fitted", () => {
+    assert.ok(legs.bones.max_push_mm.L < 15 && legs.bones.max_push_mm.R < 15, JSON.stringify(legs.bones.max_push_mm));
+    assert.ok(legs.bones.toe_rays >= 8);
+  });
+
+  it("most anterior-tibia / supramalleolar verts reach the cited soft-tissue depth", () => {
+    for (const side of ["L", "R"] as const) {
+      const c = legs.bones.cited_met[side];
+      assert.ok(c.of > 50 && c.met / c.of >= 0.7, `${side}: ${c.met}/${c.of}`);
+    }
+    assert.ok(Math.abs(AMATO_PRETIBIAL_M - 0.008375) < 1e-9);
+    assert.ok(Math.abs(AMATO_SUPRAMALLEOLAR_M - 0.006345) < 1e-9);
+  });
+});
+
+describe("leg skin backing and tendon bias", () => {
+  it("covers exactly the leg triangles the derived SAT leaves open or ends on", () => {
+    const n = skin.positions.length / 3;
+    const none = buildLegSkinBacking(skin, new Float32Array(n));
+    const full = buildLegSkinBacking(skin, new Float32Array(n).fill(0.005));
+    assert.ok(none.triangles > 1000, `${none.triangles}`);
+    assert.equal(full.triangles, 0);
+    // one zero corner is enough to be backed
+    const t = new Float32Array(n).fill(0.005);
+    const a = skin.indices[0]!;
+    t[a] = 0;
+    const one = buildLegSkinBacking(skin, t);
+    assert.ok(one.triangles >= 0 && one.triangles <= 12);
+    // legs only: nothing above the iliac crest region, nothing in the arms
+    let ymax = -Infinity;
+    for (let k = 0; k < none.positions.length / 3; k++) ymax = Math.max(ymax, none.positions[k * 3 + 1]!);
+    assert.ok(ymax < CROTCH_Y_M + 0.3, `backing reaches y ${ymax}`);
+  });
+
+  it("calcaneal tendon is depth-biased behind the triceps surae sheets", () => {
+    const tendon = new THREE.Mesh(new THREE.BufferGeometry(), createMuscleMaterial("calcaneal_tendon", "calcaneal_tendon_l"));
+    tendon.userData.muscle = { id: "calcaneal_tendon_l" };
+    const soleus = new THREE.Mesh(new THREE.BufferGeometry(), createMuscleMaterial("soleus", "soleus_l"));
+    soleus.userData.muscle = { id: "soleus_l" };
+    assert.equal(biasLegTendons([tendon, soleus]), 1);
+    const tm = tendon.material as THREE.MeshPhysicalMaterial, sm = soleus.material as THREE.MeshPhysicalMaterial;
+    assert.ok(tm.polygonOffsetFactor > sm.polygonOffsetFactor && tm.polygonOffsetUnits > sm.polygonOffsetUnits);
+    assert.ok(LEG_TENDON_RE.test("calcaneal_tendon_r") && !LEG_TENDON_RE.test("soleus_r"));
   });
 });
 
