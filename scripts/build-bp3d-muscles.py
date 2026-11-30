@@ -10,8 +10,9 @@ https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html
 The reference is an adult male (TARO MRI). Muscles are placed with the
 same crown-to-toe scale as the skeleton (mesh Z-extent → ANSUR II female
 mean stature 1628.43 mm, Gordon et al. 2014) and then follow the regional
-female bone fit by a displacement field sampled from the pre/post bone
-verts (de Leva 1996 lengths, ANSUR II breadths — see bp3d_regional_fit.py).
+female bone fit by a *rigid* seat: a displacement field is sampled from
+the pre/post bone verts, but each muscle is aligned to those targets with
+a single rotation+translation so the official shape is not crumpled.
 No new measurements are invented for that warp.
 
 Where a published female architecture value already exists in
@@ -25,8 +26,11 @@ mesh supports it:
   change and the ratio is plausible.
 
 Ward 2009 PCSA is mixed-sex and is not used as a morph (physiological
-PCSA is not the mesh cross-section). A final clamp keeps vertices that
-sit outside the MakeHuman skin inside that envelope.
+PCSA is not the mesh cross-section). Muscles that still sit outside the
+MakeHuman skin are fitted with a shape-preserving step (rigid offset,
+then uniform shrink, then a smooth Laplacian on leftover verts). Per-vertex
+clamping is not used — if a muscle cannot fit without crushing, leftover
+poke is recorded and the source shape is kept.
 
 The 4.0 99% IS-A set omits several trunk, back, facial and mastication
 muscles. Official BodyParts3D 3.0 99% meshes (same database, currently
@@ -77,6 +81,16 @@ spec.loader.exec_module(bones_mod)
 ANSUR_STATURE = 1.62843
 SKIN_BONES = bones_mod.SKIN_BONES
 cluster_decimate = bones_mod.cluster_decimate
+
+from shape_preserving import (
+    shape_preserving_skin_fit,
+    kabsch_rigid,
+    cluster_decimate_oriented,
+    mesh_quality,
+    kabsch_align_clouds,
+    render_mesh_png,
+    MARGIN_M,
+)
 load_obj_bytes = bones_mod.load_obj_bytes
 
 # Female volumes (ml) from Vidt 2012, already catalogued in limb-muscles.ts.
@@ -1149,8 +1163,7 @@ def align_v3_to_v4_source(z3, z4, parts4, children4, elem4):
         "median_residual_mm": float(np.median(err)),
         "max_residual_mm": float(err.max()),
         "method": (
-            "Kabsch + uniform scale on shared bone centroids, then "
-            "inverse-distance residual, then the 4.0 regional female displacement field"
+            "Kabsch + uniform scale on shared bone centroids (no per-vertex residual warp), then a rigid seat on the 4.0 regional female displacement field"
         ),
     }
     return scale, R, t, pal, resid, stats
@@ -1180,7 +1193,9 @@ def load_v3_fills(zip_v3, parts_v3, zip_v4, parts4, children4, elem4, xform):
                 skipped.append(f"{fma} {name} (empty mesh)")
                 continue
             val = (scale * (v @ R.T)) + t
-            val = val + idw_delta(pal, resid, val)
+            # The 3.0/4.0 bone residual (mean ~16 mm) is a placement
+            # tolerance, not applied as a per-vertex warp — that residual
+            # field folded thin facial sheets.
             raw[fma] = (fma, name, xform(val), fcs)
     return raw, stats, skipped
 
@@ -1193,7 +1208,9 @@ def main():
     ap.add_argument("--inclusion", type=Path, default=Path("/tmp/bp3d/isa_inclusion_relation_list.txt"))
     ap.add_argument("--skin", type=Path, default=ROOT / "public/skin/female-ansur.bin")
     ap.add_argument("--out", type=Path, default=ROOT / "public/muscles/muscles.bin")
-    ap.add_argument("--cell", type=float, default=0.007, help="decimation cell, metres")
+    ap.add_argument("--cell", type=float, default=0.004, help="decimation cell, metres")
+    ap.add_argument("--dump-stages", type=str, default="", help="comma-separated muscle ids to dump as stage OBJs/PNGs")
+    ap.add_argument("--dump-dir", type=Path, default=Path("/workspace/model-o-shots/muscle-stages"))
     ap.add_argument("--zip-v3", type=Path, default=V3_ZIP_DEFAULT)
     ap.add_argument("--parts-v3", type=Path, default=V3_PARTS_DEFAULT)
     args = ap.parse_args()
@@ -1265,10 +1282,21 @@ def main():
     else:
         print(f"3.0 fill zip or parts list not found ({args.zip_v3}, {args.parts_v3}); packing 4.0 only")
 
+    dump_ids = {x.strip() for x in (args.dump_stages or "").split(",") if x.strip()}
+    dump_dir = args.dump_dir
+
     # Apply bone displacement, then group.
     groups = {}  # id -> dict
     for fj, (fma, name, v, fcs) in raw.items():
-        v = v + sample_delta(grid, gw, gmin, gcell, v)
+        pre_warp = v
+        target = v + sample_delta(grid, gw, gmin, gcell, v)
+        if len(v) >= 3:
+            # The bone displacement field includes per-vertex skin clamps
+            # and would shred a muscle if applied pointwise. Keep the
+            # official shape and seat it with a single rigid transform.
+            _, _, v = kabsch_rigid(v, target)
+        else:
+            v = target
         stem, side = stem_from_name(name, fj)
         if stem.lower() in GENERIC or any(x in name.lower() for x in SKIP_NAME):
             continue
@@ -1280,9 +1308,10 @@ def main():
         oid = f"{oid_stem}_{side}" if side else oid_stem
         g = groups.setdefault(oid, {
             "stem": stem, "side": side, "id": oid, "fmas": [], "fjs": [],
-            "verts": [], "faces": [],
+            "verts": [], "faces": [], "pre_warp": [],
         })
         off = sum(len(x) for x in g["verts"])
+        g["pre_warp"].append(pre_warp)
         g["verts"].append(v)
         g["faces"].append(fcs + off)
         g["fmas"].append(fma)
@@ -1304,6 +1333,7 @@ def main():
     vol_log = {}
     len_log = {}
     clamp_log = {}
+    quality_log = {}
     catalog = []
     all_v, all_i = [], []
     v_off = i_off = 0
@@ -1364,30 +1394,101 @@ def main():
                         "reason": "open-mesh or implausible volume; left at the fitted size",
                     }
 
-        cell = args.cell
-        if any(k in g["stem"] for k in (
+        def _dump(tag, vv, ff, color=(0x8C, 0x4A, 0x42)):
+            if oid not in dump_ids or len(vv) < 3 or len(ff) < 1:
+                return
+            from pathlib import Path as _P
+            ddir = _P(dump_dir) / oid
+            ddir.mkdir(parents=True, exist_ok=True)
+            obj = ddir / f"{tag}.obj"
+            with obj.open("w") as fh:
+                for x, y, z in vv:
+                    fh.write(f"v {x:.6f} {y:.6f} {z:.6f}\n")
+                for a, b, c in ff:
+                    fh.write(f"f {int(a)+1} {int(b)+1} {int(c)+1}\n")
+            c = vv.mean(0)
+            rad = float(np.linalg.norm(vv - c, axis=1).max())
+            # Front (looking toward -Z) and a slight three-quarter for faces.
+            eye = c + np.array([0.0, rad * 0.1, rad * 2.6])
+            render_mesh_png(
+                ddir / f"{tag}.png",
+                [(vv, ff, color)],
+                size=800, eye=eye, look=c,
+                title=f"{oid}  {tag}  {len(vv)}v {len(ff)}f",
+            )
+
+        if g.get("pre_warp"):
+            pw = np.vstack(g["pre_warp"])
+            _dump("0-pre-warp", pw, fcs, color=(0xA0, 0x90, 0x80))
+            if oid in dump_ids:
+                raw_field = pw + sample_delta(grid, gw, gmin, gcell, pw)
+                _dump("1a-raw-field", raw_field, fcs, color=(0x70, 0x70, 0x68))
+        _dump("1-rigid-seat", v, fcs, color=(0xA0, 0x70, 0x60))
+
+        source_pre_fit = v.copy()
+        source_faces = fcs.copy()
+        source_shape = np.vstack(g["pre_warp"]) if g.get("pre_warp") else v.copy()
+        joint = assign_muscle_joint(g["stem"], g["side"])
+        limb = joint.startswith(("shoulder", "elbow", "wrist", "hip", "knee", "ankle", "ball"))
+        max_dist = 0.080 if limb else 0.055
+        v, fit_log = shape_preserving_skin_fit(v, fcs, all_q, margin=MARGIN_M, max_dist=max_dist)
+        ymin = float(v[:, 1].min())
+        if -0.020 < ymin < 0:
+            v = v.copy()
+            v[:, 1] = v[:, 1] - ymin
+            fit_log["floor_lift_mm"] = round(-ymin * 1000, 2)
+        elif ymin <= -0.020:
+            fit_log["floor_leftover_mm"] = round(ymin * 1000, 2)
+        clamp_log[oid] = fit_log
+        _dump("2-shape-fit", v, fcs, color=(0x8C, 0x4A, 0x42))
+
+        if oid in dump_ids:
+            # Reference only: what the old per-vertex clamp would have done
+            # to this same post-warp mesh. Not used in the packed output.
+            old_v, n_old, p_old = clamp_muscle_to_skin(
+                source_pre_fit.copy(), joint, all_q, queries, sv
+            )
+            old_v[:, 1] = np.maximum(old_v[:, 1], 0.0)
+            _dump("2b-old-vertex-clamp", old_v, source_faces, color=(0x70, 0x70, 0x68))
+            fit_log["old_clamp_verts"] = int(n_old)
+            fit_log["old_clamp_max_pull_mm"] = round(p_old * 1000, 2)
+
+        face = any(k in g["stem"] for k in (
             "extraocular", "lumbrical", "interosse", "pollicis brevis",
             "digiti minimi", "vocalis", "arytenoid",
             "orbicularis", "zygomaticus", "mentalis", "risorius", "procerus",
             "nasalis", "corrugator", "frontalis", "occipitalis", "buccinator",
             "pterygoid", "masseter", "temporalis", "levator labii",
             "levator anguli", "depressor",
-        )):
-            cell = min(cell, 0.0035)
-        if any(k in g["stem"] for k in ("gluteus maximus", "latissimus", "trapezius", "pectoralis major", "deltoid")):
-            cell = max(cell, 0.008)
-        v, fcs = cluster_decimate(v, fcs, cell)
+        ))
+        # The 99% official meshes are already reduced. Only cluster if
+        # a part would overflow a uint16 index.
+        cell = min(args.cell, 0.002) if face else args.cell
+        if len(v) > 65534:
+            v, fcs = cluster_decimate_oriented(v, fcs, cell)
         if len(v) < 3 or len(fcs) < 1:
             print(f"  drop {oid}: too small after decimation")
             continue
-        joint = assign_muscle_joint(g["stem"], g["side"])
-        v, nclamp, pull = clamp_muscle_to_skin(v, joint, all_q, queries, sv)
-        v[:, 1] = np.maximum(v[:, 1], 0.0)
-        clamp_log[oid] = {"clamped": nclamp, "max_pull_mm": round(pull * 1000, 2)}
         if len(v) > 65534:
-            v, fcs = cluster_decimate(v, fcs, cell * 1.5)
+            v, fcs = cluster_decimate_oriented(v, fcs, max(cell, 0.004) * 1.5)
         if len(v) > 65534:
             raise SystemExit(f"{oid} still has {len(v)} verts")
+        _dump("3-packed", v, fcs, color=(0x8C, 0x4A, 0x42))
+
+        q = mesh_quality(v, fcs)
+        try:
+            # Compare packed shape to the stature-scaled official mesh
+            # (before the bone field), after rigid+scale alignment.
+            _, resid = kabsch_align_clouds(v, source_shape, k=48)
+        except Exception as exc:
+            resid = {"mean": float("inf"), "hausdorff": float("inf"), "error": str(exc)}
+        quality_log[oid] = {
+            **q,
+            "mean_to_source_mm": round(resid.get("mean", float("inf")) * 1000, 3) if resid.get("mean", 0) < 1e8 else None,
+            "hausdorff_to_source_mm": round(resid.get("hausdorff", float("inf")) * 1000, 3) if resid.get("hausdorff", 0) < 1e8 else None,
+            "fit": fit_log,
+            "joint": joint,
+        }
 
         all_v.append(v)
         all_i.append(fcs + v_off)
@@ -1410,7 +1511,8 @@ def main():
         })
         v_off += len(v)
         i_off += len(fcs) * 3
-        print(f"  packed {oid}: {len(v)} verts, {len(fcs)} tris, joint={joint}, clamped={nclamp}")
+        leftover = int((fit_log or {}).get("leftover", 0))
+        print(f"  packed {oid}: {len(v)} verts, {len(fcs)} tris, joint={joint}, fit={fit_log.get('method')} leftover={leftover}")
 
     V = np.vstack(all_v)
     I = np.concatenate(all_i).reshape(-1)
@@ -1474,6 +1576,8 @@ def main():
         "volume_fit": vol_log,
         "length_fit": len_log,
         "clamp_verts": clamp_log,
+        "shape_quality": quality_log,
+        "fit": "shape-preserving (rigid offset, uniform shrink, Laplacian); no per-vertex skin clamp",
         "missing_in_source": [
             cid for cid in V3_WANTED_CATALOG
             if cid not in {c["catalogId"] for c in catalog}
@@ -1484,6 +1588,27 @@ def main():
     print(f"packed {len(catalog)} muscles, {len(V)} verts, {len(I)//3} tris")
     print(f"y {V[:,1].min():.4f} .. {V[:,1].max():.4f}")
     print(f"wrote {args.out} ({len(buf)} bytes), {gz_path} ({len(gz)} bytes), {b64} ({b64.stat().st_size} bytes)")
+
+    qpath = args.out.with_name("shape-quality.json")
+    leftover = [k for k, v in quality_log.items() if (v.get("fit") or {}).get("leftover", 0) > 0]
+    haus = [v.get("hausdorff_to_source_mm") for v in quality_log.values() if v.get("hausdorff_to_source_mm") is not None]
+    folds = [k for k, v in quality_log.items() if v.get("fold_edges", 0) > 0 or v.get("spike_edges", 0) > 0]
+    qdoc = {
+        "kind": "muscle-shape-quality",
+        "source_alignment": "packed vs post-warp pre-fit source after rigid+uniform-scale Kabsch",
+        "thresholds_mm": {"mean": 5.0, "hausdorff": 15.0},
+        "muscles": len(quality_log),
+        "leftover_fit": leftover,
+        "fold_or_spike": folds,
+        "hausdorff_max_mm": max(haus) if haus else None,
+        "hausdorff_mean_mm": (sum(haus) / len(haus)) if haus else None,
+        "per_muscle": quality_log,
+    }
+    qpath.write_text(json.dumps(qdoc, ensure_ascii=False, indent=2) + "\n")
+    print(f"shape quality: leftover poke {len(leftover)}/{len(quality_log)}  "
+          f"fold/spike {len(folds)}  "
+          f"hausdorff mean {qdoc['hausdorff_mean_mm']:.2f} mm max {qdoc['hausdorff_max_mm']:.2f} mm")
+    print(f"wrote {qpath}")
 
 
 if __name__ == "__main__":
