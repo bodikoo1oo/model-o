@@ -6,7 +6,9 @@
  * (shots a05 / p04). Reshaping the vertices at display time crumpled
  * the sparse, stretched triangles there (shot p03), so positions are
  * left exactly as fitted and only the normals are relaxed: the crease
- * reads as a soft fold instead of a cut. The silhouette is unchanged.
+ * reads as a soft fold instead of a cut. This pass leaves the silhouette
+ * unchanged; the iliac flank step itself is faired geometrically, in a
+ * narrow fold-guarded band, by hip-fairing.ts before this runs.
  */
 import type { MakeHumanSkinData } from "./mh-skin.ts";
 

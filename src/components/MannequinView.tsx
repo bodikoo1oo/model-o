@@ -69,9 +69,11 @@ import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
 import type { MakeHumanSkinData } from "@/model/mh-skin";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
-import { isFatInnerId, viewLook } from "@/model/view-look.ts";
+import { bareSkinWeights, isFatInnerId, viewLook } from "@/model/view-look.ts";
 import { wrapSkinOverOfficialBreast } from "@/model/breast-envelope.ts";
 import { softenPelvicNormals } from "@/model/skin-shading.ts";
+import { fairHipStep } from "@/model/hip-fairing.ts";
+import { createFloorGrid } from "@/components/floor-grid.ts";
 import {
   applySurfaceLook,
   assignFatMaterial,
@@ -79,6 +81,8 @@ import {
   createGhostPair,
   createSkinMaterial,
   excludeGhostsFromGtao,
+  setBareSkin,
+  setGhostBare,
   setupStudioLook,
 } from "@/components/render-look.ts";
 
@@ -312,7 +316,9 @@ export function MannequinView() {
     ground.position.y = -0.002;
     ground.receiveShadow = true;
     scene.add(ground);
-    scene.add(new THREE.GridHelper(40, 80, 0x31402c, 0x232b20));
+    // Anti-aliased, distance-faded grid (GridHelper aliased into floor stripes).
+    const floorGrid = createFloorGrid(40);
+    scene.add(floorGrid.mesh);
     const shadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.22, 40),
       new THREE.MeshBasicMaterial({ color: 0x060806, transparent: true, opacity: 0.45, depthWrite: false }),
@@ -1084,6 +1090,7 @@ export function MannequinView() {
       }
       nacMat.opacity = nacGhost ? 0.25 : 1;
       nacMat.depthWrite = !nacGhost;
+      setGhostBare(skinGhost, look.bareSkinGhost);
       if (bodySkin) applySurfaceLook(bodySkin.mesh, look.skin, skinMat, skinGhost, 3);
 
       scene.traverse((obj) => {
@@ -1244,6 +1251,7 @@ export function MannequinView() {
       controls.target.copy(follow);
       shadow.position.x = threeX;
       shadow.position.z = threeZ;
+      floorGrid.setCenter(threeX, threeZ);
       key.position.set(threeX + 1.6, 3.8, threeZ + 2.8);
       keyTarget.position.set(threeX, 0.85, threeZ);
       fill.position.set(threeX - 1.4, 1.8, threeZ + 1.6);
@@ -1275,8 +1283,10 @@ export function MannequinView() {
           // Skin wraps the official HRA breast tissue (+1.45 mm, Huang 2008)
           // before anything else is seated against it.
           const wrapped = breastFat ? wrapSkinOverOfficialBreast(rawSkin, breastFat).skin : rawSkin;
-          // Normals only: positions stay as fitted for every seat below.
-          const data = softenPelvicNormals(wrapped);
+          // Fair the flank step left by the buttock-girth fit (band-limited,
+          // normal-projected Taubin; fitted ANSUR station girths move < 1 %),
+          // then soften the pelvic normals.
+          const data = softenPelvicNormals(fairHipStep(wrapped).skin);
           mhSkinData = data;
           bodySkin = createMakeHumanSkin(scene, skinJoints, data, skinMat);
         }
@@ -1359,6 +1369,8 @@ export function MannequinView() {
               officialFat: fatDataForSeat,
             });
             const derivedHandle = attachDerivedSat(scene, skinJoints, derived, realOrganHi);
+            // Ghost skin fades to a faint rim where no subcutis is drawn under it.
+            if (bodySkin) setBareSkin(bodySkin.mesh.geometry, bareSkinWeights(derived.regions, mhSkinData.indices));
             assignFatMaterial(derivedHandle.meshes, fatMat);
             if (realFat) {
               const prev = realFat.dispose;
@@ -1582,6 +1594,7 @@ export function MannequinView() {
       ligamentMat.dispose();
       composer.dispose();
       disposeStudio();
+      floorGrid.dispose();
       renderer.dispose();
     };
   }, []);

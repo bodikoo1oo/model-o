@@ -22,6 +22,11 @@ export type ViewLook = {
    *  occluder for muscle views (it poked through the scalp and floated
    *  over the neck fat, shots b00/a02). */
   hideBonesUnderOpaqueSkin: boolean;
+  /** Skin is a ghost over fat alone: where no subcutis is drawn under it
+   *  (GHOST_BARE regions) only a faint rim is left. With muscles, bones or
+   *  organs on, those regions do have something under the skin, so the
+   *  full ghost stays. */
+  bareSkinGhost: boolean;
 };
 
 const INNER_THAN_SKIN: (keyof Layers)[] = ["fat", "envelope", "bones", "muscles", "organs", "cartilage", "com"];
@@ -31,7 +36,12 @@ export function viewLook(layers: Layers): ViewLook {
   const anyOn = (ids: (keyof Layers)[]) => ids.some((id) => Boolean(layers[id]));
   const skin: SurfaceLook = !layers.skin ? "hidden" : anyOn(INNER_THAN_SKIN) ? "ghost" : "opaque";
   const fat: SurfaceLook = !layers.fat ? "hidden" : anyOn(INNER_THAN_FAT) ? "ghost" : "opaque";
-  return { skin, fat, hideBonesUnderOpaqueSkin: !layers.bones && !layers.muscles };
+  return {
+    skin,
+    fat,
+    hideBonesUnderOpaqueSkin: !layers.bones && !layers.muscles,
+    bareSkinGhost: skin === "ghost" && fat !== "hidden" && !anyOn(INNER_THAN_FAT),
+  };
 }
 
 /** Fresnel ghost: alpha = mix(min, max, (1 − |N·V|)^power). Not tissue, only a see-through look. */
@@ -39,6 +49,38 @@ export const GHOST = {
   skin: { min: 0.035, max: 0.55, power: 2.6, color: 0xe2b49c },
   fat: { min: 0.1, max: 0.7, power: 2.2, color: 0xe9cc8e },
 } as const;
+
+/** Ghost skin where no layer is drawn under it (the derived SAT has no
+ *  region on the scalp/face, forearms, hands or feet): a faint rim only.
+ *  The full ghost there read as a dark silhouette over the background
+ *  in the skin + fat view (shot b10-skinfat-front): any lit, translucent
+ *  skin tone over the near-black background is dark. Here the rim is
+ *  thinner (power 4), mostly unlit light skin tone, and the face clear. */
+export const GHOST_BARE = { min: 0.0, max: 0.2, power: 4.0, color: 0xead6c8, lightMix: 0.65 } as const;
+
+/** Per skin vertex 1 = bare (SAT region "none"), 0 = has subcutis under it;
+ *  relaxed over the mesh so the ghost fades between the two, not at an edge. */
+export function bareSkinWeights(regions: readonly string[], indices: ArrayLike<number>, passes = 4): Float32Array {
+  const n = regions.length;
+  let w = new Float32Array(n);
+  for (let i = 0; i < n; i++) w[i] = regions[i] === "none" ? 1 : 0;
+  const nb: number[][] = Array.from({ length: n }, () => []);
+  for (let t = 0; t + 2 < indices.length; t += 3) {
+    const a = indices[t]!, b = indices[t + 1]!, c = indices[t + 2]!;
+    if (a >= n || b >= n || c >= n) continue;
+    nb[a]!.push(b, c); nb[b]!.push(a, c); nb[c]!.push(a, b);
+  }
+  for (let p = 0; p < passes; p++) {
+    const next = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let sum = w[i]!, k = 1;
+      for (const j of nb[i]!) { sum += w[j]!; k++; }
+      next[i] = sum / k;
+    }
+    w = next;
+  }
+  return w;
+}
 
 export function fresnelAlpha(nDotV: number, g: { min: number; max: number; power: number }): number {
   const f = Math.pow(1 - Math.min(1, Math.abs(nDotV)), g.power);

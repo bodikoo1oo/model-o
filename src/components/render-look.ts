@@ -7,7 +7,7 @@
  */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { GHOST, isFatInnerId, type SurfaceLook } from "../model/view-look.ts";
+import { GHOST, GHOST_BARE, isFatInnerId, type SurfaceLook } from "../model/view-look.ts";
 
 /** Light wrap for a soft, skin-like terminator (cheap SSS stand-in). */
 export const SKIN_WRAP = 0.32;
@@ -97,14 +97,28 @@ export function createGhostPair(kind: keyof typeof GHOST): GhostPair {
     depthFunc: THREE.LessEqualDepth,
     side: THREE.FrontSide,
   });
+  const bare = kind === "skin";
+  color.userData.bareOn = { value: 0 };
   color.onBeforeCompile = (shader) => {
     shader.uniforms.uGhost = { value: new THREE.Vector3(g.min, g.max, g.power) };
+    shader.uniforms.uGhostBare = { value: new THREE.Vector4(GHOST_BARE.min, GHOST_BARE.max, GHOST_BARE.power, GHOST_BARE.lightMix) };
+    shader.uniforms.uGhostBareColor = { value: new THREE.Color(GHOST_BARE.color) };
+    shader.uniforms.uGhostBareOn = color.userData.bareOn;
+    if (bare) {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute float aBare;\nvarying float vBare;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvBare = aBare;");
+    }
     shader.fragmentShader = shader.fragmentShader
-      .replace("void main() {", "uniform vec3 uGhost;\nvoid main() {")
+      .replace("void main() {", `uniform vec3 uGhost;\nuniform vec4 uGhostBare;\nuniform vec3 uGhostBareColor;\nuniform float uGhostBareOn;\n${bare ? "varying float vBare;\n" : ""}void main() {`)
       .replace(
         "#include <opaque_fragment>",
         `float ghostF = pow( 1.0 - min( 1.0, abs( dot( normalize( normal ), normalize( vViewPosition ) ) ) ), uGhost.z );
 	diffuseColor.a = mix( uGhost.x, uGhost.y, ghostF );
+	${bare ? `float bareF = pow( 1.0 - min( 1.0, abs( dot( normalize( normal ), normalize( vViewPosition ) ) ) ), uGhostBare.z );
+	float bareW = vBare * uGhostBareOn;
+	diffuseColor.a = mix( diffuseColor.a, mix( uGhostBare.x, uGhostBare.y, bareF ), bareW );
+	outgoingLight = mix( outgoingLight, uGhostBareColor, bareW * uGhostBare.w );` : ""}
 	#include <opaque_fragment>`,
       );
   };
@@ -112,9 +126,25 @@ export function createGhostPair(kind: keyof typeof GHOST): GhostPair {
   return [prepass, color];
 }
 
+/** Switch the faint bare-skin rim on (skin ghost over fat alone) or off. */
+export function setGhostBare(ghost: GhostPair, on: boolean) {
+  (ghost[1].userData.bareOn as { value: number }).value = on ? 1 : 0;
+}
+
+/** Mark which skin vertices have no subcutis under them (see GHOST_BARE). */
+export function setBareSkin(geo: THREE.BufferGeometry, weights: Float32Array) {
+  if (geo.getAttribute("position").count !== weights.length) return false;
+  geo.setAttribute("aBare", new THREE.BufferAttribute(weights, 1));
+  return true;
+}
+
 function ensureGhostGroups(geo: THREE.BufferGeometry) {
   if (geo.userData.ghostGroups) return;
   const count = geo.index ? geo.index.count : geo.getAttribute("position").count;
+  // Skin ghost reads aBare; 0 (full ghost) until the SAT regions are known.
+  if (!geo.getAttribute("aBare")) {
+    geo.setAttribute("aBare", new THREE.BufferAttribute(new Float32Array(geo.getAttribute("position").count), 1));
+  }
   geo.clearGroups();
   geo.addGroup(0, count, 0);
   geo.addGroup(0, count, 1);
