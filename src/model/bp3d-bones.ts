@@ -22,6 +22,12 @@ export type BoneCatalogEntry = {
   indices: number;
 };
 
+export type HeadApSeat = {
+  dz_mm: number;
+  glabella_margin_mm?: number;
+  note?: string;
+};
+
 export type SkeletonMeta = {
   license: string;
   attribution: string;
@@ -33,6 +39,10 @@ export type SkeletonMeta = {
   bones: number;
   catalog: BoneCatalogEntry[];
   joints: string[];
+  regional_fit?: {
+    head_ap_seat?: HeadApSeat;
+    [k: string]: unknown;
+  };
 };
 
 export type SkeletonData = {

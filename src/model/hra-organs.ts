@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { SKIN_BONES, type SkinBoneName, type SkinJoints } from "./body-skin.ts";
 import { applyEyeTranslation, computeEyeSeats, type EyeSeatOpts } from "./hra-eye-seat.ts";
+import { brainFollowTranslation } from "./head-follow.ts";
 
 export const HRA_ORGANS_URL = "/organs/organs.bin";
 export const HRA_ORGANS_META_URL = "/organs/organs.meta.json";
@@ -515,6 +516,10 @@ export function attachHraOrgans(
   if (layer !== "fat" && opts.eyeSeat?.bones) {
     const { seats } = computeEyeSeats(data, opts.eyeSeat.bones, opts.eyeSeat);
     for (const s of seats) eyeTrans.set(s.id, s.translation);
+    const brain = data.catalog.find((c) => c.id === "brain");
+    if (brain) {
+      eyeTrans.set("brain", brainFollowTranslation(opts.eyeSeat.bones, brain.centroid));
+    }
   }
 
   for (const organ of data.catalog) {

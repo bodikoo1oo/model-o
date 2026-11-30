@@ -61,6 +61,7 @@ import { attachBp3dHandIntrinsics, loadBp3dHandIntrinsics } from "@/model/bp3d-h
 import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
+import { followHeadMuscles, loadHeadFollow, type HeadFollow } from "@/model/head-follow";
 import type { MakeHumanSkinData } from "@/model/mh-skin";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
@@ -1273,10 +1274,17 @@ export function MannequinView() {
       }
       try {
         const muscleData = await loadBodyPartsMuscles();
+        let headFollow: HeadFollow | null = null;
+        try {
+          headFollow = await loadHeadFollow();
+        } catch (err) {
+          console.warn("head-follow sidecar failed, muscles stay on the packed field", err);
+        }
         if (!skinCancelled) {
+          const followed = headFollow ? followHeadMuscles(muscleData, headFollow) : muscleData;
           const seated = mhSkinData
-            ? seatMusclesInsideEnvelope(muscleData, mhSkinData, fatDataForSeat).muscles
-            : muscleData;
+            ? seatMusclesInsideEnvelope(followed, mhSkinData, fatDataForSeat).muscles
+            : followed;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
           hasRealMuscles = true;
         }

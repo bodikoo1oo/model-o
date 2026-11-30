@@ -1,0 +1,5365 @@
+{
+  "source": "per-FJ similarity from the pre-head-fit BPS1 pack to the current pack",
+  "official_mus2": "unchanged; this sidecar is applied at display time",
+  "head_ap_seat_dz_m": -0.02583,
+  "bones": [
+    {
+      "fj": "FJ3176",
+      "english": "atlas",
+      "joint": "neck",
+      "old_c": [
+        -0.000138,
+        1.470992,
+        0.065378
+      ],
+      "new_c": [
+        -0.000413,
+        1.470227,
+        0.041784
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        -0.275,
+        -0.765,
+        -23.594
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3177",
+      "english": "axis",
+      "joint": "neck",
+      "old_c": [
+        -0.000762,
+        1.453621,
+        0.065018
+      ],
+      "new_c": [
+        -0.000351,
+        1.452928,
+        0.04064
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.411,
+        -0.692,
+        -24.378
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3178",
+      "english": "body of sternum",
+      "joint": "thoracic",
+      "old_c": [
+        0.000279,
+        1.240989,
+        0.111228
+      ],
+      "new_c": [
+        0.000279,
+        1.240989,
+        0.111228
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3182",
+      "english": "distal phalanx of left big toe",
+      "joint": "ballL",
+      "old_c": [
+        0.176419,
+        0.007672,
+        0.15589
+      ],
+      "new_c": [
+        0.176419,
+        0.007672,
+        0.15589
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3181",
+      "english": "distal phalanx of left fourth toe",
+      "joint": "ballL",
+      "old_c": [
+        0.215297,
+        0.008146,
+        0.129402
+      ],
+      "new_c": [
+        0.215297,
+        0.008146,
+        0.129402
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3183",
+      "english": "distal phalanx of left index finger",
+      "joint": "wristL",
+      "old_c": [
+        0.22193,
+        0.600296,
+        0.045467
+      ],
+      "new_c": [
+        0.22193,
+        0.600296,
+        0.045467
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3184",
+      "english": "distal phalanx of left little finger",
+      "joint": "wristL",
+      "old_c": [
+        0.149226,
+        0.61173,
+        0.049237
+      ],
+      "new_c": [
+        0.149226,
+        0.61173,
+        0.049237
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3185",
+      "english": "distal phalanx of left little toe",
+      "joint": "ballL",
+      "old_c": [
+        0.218508,
+        0.010012,
+        0.110099
+      ],
+      "new_c": [
+        0.218508,
+        0.010012,
+        0.110099
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3186",
+      "english": "distal phalanx of left middle finger",
+      "joint": "wristL",
+      "old_c": [
+        0.194773,
+        0.592314,
+        0.05371
+      ],
+      "new_c": [
+        0.194773,
+        0.592314,
+        0.05371
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3187",
+      "english": "distal phalanx of left ring finger",
+      "joint": "wristL",
+      "old_c": [
+        0.171624,
+        0.599907,
+        0.056048
+      ],
+      "new_c": [
+        0.171624,
+        0.599907,
+        0.056048
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3179",
+      "english": "distal phalanx of left second toe",
+      "joint": "ballL",
+      "old_c": [
+        0.19931,
+        0.007214,
+        0.161274
+      ],
+      "new_c": [
+        0.19931,
+        0.007214,
+        0.161274
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3180",
+      "english": "distal phalanx of left third toe",
+      "joint": "ballL",
+      "old_c": [
+        0.210193,
+        0.008367,
+        0.150243
+      ],
+      "new_c": [
+        0.210193,
+        0.008367,
+        0.150243
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3188",
+      "english": "distal phalanx of left thumb",
+      "joint": "wristL",
+      "old_c": [
+        0.224388,
+        0.660399,
+        0.050582
+      ],
+      "new_c": [
+        0.224388,
+        0.660399,
+        0.050582
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3192",
+      "english": "distal phalanx of right big toe",
+      "joint": "ballR",
+      "old_c": [
+        -0.177104,
+        0.007656,
+        0.154714
+      ],
+      "new_c": [
+        -0.177104,
+        0.007656,
+        0.154714
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3191",
+      "english": "distal phalanx of right fourth toe",
+      "joint": "ballR",
+      "old_c": [
+        -0.21521,
+        0.008176,
+        0.129392
+      ],
+      "new_c": [
+        -0.21521,
+        0.008176,
+        0.129392
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3193",
+      "english": "distal phalanx of right index finger",
+      "joint": "wristR",
+      "old_c": [
+        -0.22148,
+        0.600234,
+        0.045604
+      ],
+      "new_c": [
+        -0.22148,
+        0.600234,
+        0.045604
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3194",
+      "english": "distal phalanx of right little finger",
+      "joint": "wristR",
+      "old_c": [
+        -0.148933,
+        0.612258,
+        0.048037
+      ],
+      "new_c": [
+        -0.148933,
+        0.612258,
+        0.048037
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3195",
+      "english": "distal phalanx of right little toe",
+      "joint": "ballR",
+      "old_c": [
+        -0.21919,
+        0.009909,
+        0.11047
+      ],
+      "new_c": [
+        -0.21919,
+        0.009909,
+        0.11047
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3196",
+      "english": "distal phalanx of right middle finger",
+      "joint": "wristR",
+      "old_c": [
+        -0.194554,
+        0.591481,
+        0.054847
+      ],
+      "new_c": [
+        -0.194554,
+        0.591481,
+        0.054847
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3197",
+      "english": "distal phalanx of right ring finger",
+      "joint": "wristR",
+      "old_c": [
+        -0.171306,
+        0.599277,
+        0.056534
+      ],
+      "new_c": [
+        -0.171306,
+        0.599277,
+        0.056534
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3189",
+      "english": "distal phalanx of right second toe",
+      "joint": "ballR",
+      "old_c": [
+        -0.199874,
+        0.007176,
+        0.161057
+      ],
+      "new_c": [
+        -0.199874,
+        0.007176,
+        0.161057
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3190",
+      "english": "distal phalanx of right third toe",
+      "joint": "ballR",
+      "old_c": [
+        -0.210168,
+        0.00899,
+        0.149195
+      ],
+      "new_c": [
+        -0.210168,
+        0.00899,
+        0.149195
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3198",
+      "english": "distal phalanx of right thumb",
+      "joint": "wristR",
+      "old_c": [
+        -0.223001,
+        0.661515,
+        0.051934
+      ],
+      "new_c": [
+        -0.223001,
+        0.661515,
+        0.051934
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3174",
+      "english": "eighth thoracic vertebra",
+      "joint": "thoracic",
+      "old_c": [
+        -8.4e-05,
+        1.203129,
+        0.031481
+      ],
+      "new_c": [
+        -8.4e-05,
+        1.203129,
+        0.031481
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3155",
+      "english": "eleventh thoracic vertebra",
+      "joint": "thoracic",
+      "old_c": [
+        -0.000411,
+        1.123271,
+        0.047519
+      ],
+      "new_c": [
+        -0.000411,
+        1.123271,
+        0.047519
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3199",
+      "english": "ethmoid",
+      "joint": "head",
+      "old_c": [
+        -0.000545,
+        1.510124,
+        0.135077
+      ],
+      "new_c": [
+        -0.000352,
+        1.510079,
+        0.109473
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.194,
+        -0.045,
+        -25.604
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3167",
+      "english": "fifth cervical vertebra",
+      "joint": "neck",
+      "old_c": [
+        -0.000729,
+        1.410207,
+        0.065401
+      ],
+      "new_c": [
+        -0.000774,
+        1.410437,
+        0.059871
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        -0.044,
+        0.231,
+        -5.53
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3168",
+      "english": "fifth lumbar vertebra",
+      "joint": "lumbar",
+      "old_c": [
+        -0.001187,
+        0.956605,
+        0.056244
+      ],
+      "new_c": [
+        -0.001187,
+        0.956605,
+        0.056244
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3169",
+      "english": "fifth thoracic vertebra",
+      "joint": "thoracic",
+      "old_c": [
+        -0.001097,
+        1.28359,
+        0.028666
+      ],
+      "new_c": [
+        -0.001097,
+        1.28359,
+        0.028666
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3157",
+      "english": "first lumbar vertebra",
+      "joint": "lumbar",
+      "old_c": [
+        -0.000601,
+        1.066056,
+        0.062466
+      ],
+      "new_c": [
+        -0.000601,
+        1.066056,
+        0.062466
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3158",
+      "english": "first thoracic vertebra",
+      "joint": "thoracic",
+      "old_c": [
+        -0.00077,
+        1.366518,
+        0.058021
+      ],
+      "new_c": [
+        -0.00077,
+        1.366518,
+        0.058021
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3164",
+      "english": "fourth cervical vertebra",
+      "joint": "neck",
+      "old_c": [
+        -0.000223,
+        1.425341,
+        0.067824
+      ],
+      "new_c": [
+        -0.001165,
+        1.425867,
+        0.05506
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        -0.942,
+        0.525,
+        -12.764
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3165",
+      "english": "fourth lumbar vertebra",
+      "joint": "lumbar",
+      "old_c": [
+        9e-05,
+        0.985579,
+        0.064701
+      ],
+      "new_c": [
+        9e-05,
+        0.985579,
+        0.064701
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3166",
+      "english": "fourth thoracic vertebra",
+      "joint": "thoracic",
+      "old_c": [
+        -0.001211,
+        1.30807,
+        0.034945
+      ],
+      "new_c": [
+        -0.001211,
+        1.30807,
+        0.034945
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3200",
+      "english": "frontal bone",
+      "joint": "head",
+      "old_c": [
+        -0.000563,
+        1.560089,
+        0.121853
+      ],
+      "new_c": [
+        8.1e-05,
+        1.559582,
+        0.111148
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.644,
+        -0.507,
+        -10.704
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ2772",
+      "english": "hyoid bone",
+      "joint": "neck",
+      "old_c": [
+        -0.001491,
+        1.432119,
+        0.110654
+      ],
+      "new_c": [
+        -0.000817,
+        1.432114,
+        0.085165
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.674,
+        -0.005,
+        -25.489
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3201",
+      "english": "hyoid bone",
+      "joint": "neck",
+      "old_c": [
+        -0.001491,
+        1.432119,
+        0.110654
+      ],
+      "new_c": [
+        -0.000817,
+        1.432114,
+        0.085165
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.674,
+        -0.005,
+        -25.489
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3256",
+      "english": "left calcaneus",
+      "joint": "ankleL",
+      "old_c": [
+        0.143219,
+        0.03215,
+        -0.019415
+      ],
+      "new_c": [
+        0.143219,
+        0.03215,
+        -0.019415
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3257",
+      "english": "left capitate",
+      "joint": "wristL",
+      "old_c": [
+        0.187075,
+        0.715732,
+        0.003954
+      ],
+      "new_c": [
+        0.187075,
+        0.715732,
+        0.003954
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3237",
+      "english": "left clavicle",
+      "joint": "thoracic",
+      "old_c": [
+        0.079018,
+        1.287078,
+        0.078898
+      ],
+      "new_c": [
+        0.079018,
+        1.287078,
+        0.078898
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3258",
+      "english": "left cuboid bone",
+      "joint": "ankleL",
+      "old_c": [
+        0.164866,
+        0.031576,
+        0.015151
+      ],
+      "new_c": [
+        0.164866,
+        0.031576,
+        0.015151
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3235",
+      "english": "left eighth rib",
+      "joint": "thoracic",
+      "old_c": [
+        0.086657,
+        1.165311,
+        0.052589
+      ],
+      "new_c": [
+        0.086657,
+        1.165311,
+        0.052589
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3226",
+      "english": "left eleventh rib",
+      "joint": "thoracic",
+      "old_c": [
+        0.06646,
+        1.086859,
+        0.0421
+      ],
+      "new_c": [
+        0.06646,
+        1.086859,
+        0.0421
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3259",
+      "english": "left femur",
+      "joint": "hipL",
+      "old_c": [
+        0.146065,
+        0.647092,
+        9.3e-05
+      ],
+      "new_c": [
+        0.146065,
+        0.647092,
+        9.3e-05
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3260",
+      "english": "left fibula",
+      "joint": "kneeL",
+      "old_c": [
+        0.13578,
+        0.262808,
+        0.001675
+      ],
+      "new_c": [
+        0.13578,
+        0.262808,
+        0.001675
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3252",
+      "english": "left fifth metacarpal bone",
+      "joint": "wristL",
+      "old_c": [
+        0.18518,
+        0.68348,
+        0.040749
+      ],
+      "new_c": [
+        0.18518,
+        0.68348,
+        0.040749
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3253",
+      "english": "left fifth metatarsal bone",
+      "joint": "ballL",
+      "old_c": [
+        0.187651,
+        0.016145,
+        0.038067
+      ],
+      "new_c": [
+        0.187651,
+        0.016145,
+        0.038067
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3232",
+      "english": "left fifth rib",
+      "joint": "thoracic",
+      "old_c": [
+        0.087951,
+        1.246622,
+        0.051031
+      ],
+      "new_c": [
+        0.087951,
+        1.246622,
+        0.051031
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3240",
+      "english": "left first metacarpal bone",
+      "joint": "wristL",
+      "old_c": [
+        0.212224,
+        0.702596,
+        0.035874
+      ],
+      "new_c": [
+        0.212224,
+        0.702596,
+        0.035874
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3241",
+      "english": "left first metatarsal bone",
+      "joint": "ballL",
+      "old_c": [
+        0.155326,
+        0.022949,
+        0.087227
+      ],
+      "new_c": [
+        0.155326,
+        0.022949,
+        0.087227
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3228",
+      "english": "left first rib",
+      "joint": "thoracic",
+      "old_c": [
+        0.045572,
+        1.347591,
+        0.049657
+      ],
+      "new_c": [
+        0.045572,
+        1.347591,
+        0.049657
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3249",
+      "english": "left fourth metacarpal bone",
+      "joint": "wristL",
+      "old_c": [
+        0.188556,
+        0.678931,
+        0.032746
+      ],
+      "new_c": [
+        0.188556,
+        0.678931,
+        0.032746
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3250",
+      "english": "left fourth metatarsal bone",
+      "joint": "ballL",
+      "old_c": [
+        0.183565,
+        0.020759,
+        0.05554
+      ],
+      "new_c": [
+        0.183565,
+        0.020759,
+        0.05554
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3231",
+      "english": "left fourth rib",
+      "joint": "thoracic",
+      "old_c": [
+        0.079017,
+        1.275365,
+        0.052865
+      ],
+      "new_c": [
+        0.079017,
+        1.275365,
+        0.052865
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3261",
+      "english": "left hamate",
+      "joint": "wristL",
+      "old_c": [
+        0.17808,
+        0.71212,
+        0.006618
+      ],
+      "new_c": [
+        0.17808,
+        0.71212,
+        0.006618
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3288",
+      "english": "left hip bone",
+      "joint": "pelvis",
+      "old_c": [
+        0.064872,
+        0.830915,
+        -0.003723
+      ],
+      "new_c": [
+        0.064872,
+        0.830915,
+        -0.003723
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3262",
+      "english": "left humerus",
+      "joint": "shoulderL",
+      "old_c": [
+        0.182584,
+        1.110515,
+        -0.00039
+      ],
+      "new_c": [
+        0.182584,
+        1.110515,
+        -0.00039
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3263",
+      "english": "left inferior nasal concha",
+      "joint": "head",
+      "old_c": [
+        0.008931,
+        1.488277,
+        0.145973
+      ],
+      "new_c": [
+        0.008978,
+        1.488703,
+        0.11983
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.048,
+        0.426,
+        -26.143
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3264",
+      "english": "left intermediate cuneiform bone",
+      "joint": "ankleL",
+      "old_c": [
+        0.155578,
+        0.046003,
+        0.038468
+      ],
+      "new_c": [
+        0.155578,
+        0.046003,
+        0.038468
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3265",
+      "english": "left lacrimal bone",
+      "joint": "head",
+      "old_c": [
+        0.011077,
+        1.509488,
+        0.150681
+      ],
+      "new_c": [
+        0.011024,
+        1.508997,
+        0.125044
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        -0.053,
+        -0.491,
+        -25.637
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3267",
+      "english": "left lateral cuneiform bone",
+      "joint": "ankleL",
+      "old_c": [
+        0.16261,
+        0.040347,
+        0.030782
+      ],
+      "new_c": [
+        0.16261,
+        0.040347,
+        0.030782
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3268",
+      "english": "left lunate",
+      "joint": "wristL",
+      "old_c": [
+        0.179832,
+        0.724409,
+        0.005558
+      ],
+      "new_c": [
+        0.179832,
+        0.724409,
+        0.005558
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3269",
+      "english": "left maxilla",
+      "joint": "head",
+      "old_c": [
+        0.011944,
+        1.486031,
+        0.131765
+      ],
+      "new_c": [
+        0.016567,
+        1.48559,
+        0.121335
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        4.623,
+        -0.441,
+        -10.43
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3271",
+      "english": "left medial cuneiform bone",
+      "joint": "ankleL",
+      "old_c": [
+        0.149113,
+        0.039329,
+        0.04756
+      ],
+      "new_c": [
+        0.149113,
+        0.039329,
+        0.04756
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3272",
+      "english": "left nasal bone",
+      "joint": "head",
+      "old_c": [
+        0.000168,
+        1.513933,
+        0.13964
+      ],
+      "new_c": [
+        0.000926,
+        1.514252,
+        0.140343
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.758,
+        0.319,
+        0.703
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3236",
+      "english": "left ninth rib",
+      "joint": "thoracic",
+      "old_c": [
+        0.083936,
+        1.136125,
+        0.048492
+      ],
+      "new_c": [
+        0.083936,
+        1.136125,
+        0.048492
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3273",
+      "english": "left palatine bone",
+      "joint": "head",
+      "old_c": [
+        0.011546,
+        1.489616,
+        0.123981
+      ],
+      "new_c": [
+        0.011694,
+        1.489651,
+        0.098126
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.148,
+        0.035,
+        -25.856
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3274",
+      "english": "left parietal bone",
+      "joint": "head",
+      "old_c": [
+        0.038058,
+        1.57991,
+        0.053215
+      ],
+      "new_c": [
+        0.03788,
+        1.57971,
+        0.026624
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        -0.179,
+        -0.2,
+        -26.591
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3275",
+      "english": "left patella",
+      "joint": "kneeL",
+      "old_c": [
+        0.136655,
+        0.478497,
+        0.03
+      ],
+      "new_c": [
+        0.136655,
+        0.478497,
+        0.03
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3276",
+      "english": "left pisiform",
+      "joint": "wristL",
+      "old_c": [
+        0.170627,
+        0.717996,
+        0.016807
+      ],
+      "new_c": [
+        0.170627,
+        0.717996,
+        0.016807
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3277",
+      "english": "left radius",
+      "joint": "elbowL",
+      "old_c": [
+        0.180643,
+        0.851418,
+        0.002057
+      ],
+      "new_c": [
+        0.180643,
+        0.851418,
+        0.002057
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3278",
+      "english": "left scaphoid",
+      "joint": "wristL",
+      "old_c": [
+        0.191558,
+        0.726493,
+        0.003274
+      ],
+      "new_c": [
+        0.191558,
+        0.726493,
+        0.003274
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3279",
+      "english": "left scapula",
+      "joint": "thoracic",
+      "old_c": [
+        0.138541,
+        1.186716,
+        -0.029568
+      ],
+      "new_c": [
+        0.138541,
+        1.186716,
+        -0.029568
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3243",
+      "english": "left second metacarpal bone",
+      "joint": "wristL",
+      "old_c": [
+        0.205933,
+        0.672751,
+        0.026599
+      ],
+      "new_c": [
+        0.205933,
+        0.672751,
+        0.026599
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3244",
+      "english": "left second metatarsal bone",
+      "joint": "ballL",
+      "old_c": [
+        0.16978,
+        0.027018,
+        0.078083
+      ],
+      "new_c": [
+        0.16978,
+        0.027018,
+        0.078083
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3229",
+      "english": "left second rib",
+      "joint": "thoracic",
+      "old_c": [
+        0.061161,
+        1.32765,
+        0.051337
+      ],
+      "new_c": [
+        0.061161,
+        1.32765,
+        0.051337
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3234",
+      "english": "left seventh rib",
+      "joint": "thoracic",
+      "old_c": [
+        0.092119,
+        1.19232,
+        0.060064
+      ],
+      "new_c": [
+        0.092119,
+        1.19232,
+        0.060064
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3233",
+      "english": "left sixth rib",
+      "joint": "thoracic",
+      "old_c": [
+        0.092385,
+        1.219683,
+        0.069268
+      ],
+      "new_c": [
+        0.092385,
+        1.219683,
+        0.069268
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3280",
+      "english": "left talus",
+      "joint": "ankleL",
+      "old_c": [
+        0.140758,
+        0.053335,
+        -0.001841
+      ],
+      "new_c": [
+        0.140758,
+        0.053335,
+        -0.001841
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3281",
+      "english": "left temporal bone",
+      "joint": "head",
+      "old_c": [
+        0.045974,
+        1.507925,
+        0.07766
+      ],
+      "new_c": [
+        0.045977,
+        1.50811,
+        0.052114
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.003,
+        0.185,
+        -25.546
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3225",
+      "english": "left tenth rib",
+      "joint": "thoracic",
+      "old_c": [
+        0.078253,
+        1.108228,
+        0.046168
+      ],
+      "new_c": [
+        0.078253,
+        1.108228,
+        0.046168
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3246",
+      "english": "left third metacarpal bone",
+      "joint": "wristL",
+      "old_c": [
+        0.196758,
+        0.678056,
+        0.029755
+      ],
+      "new_c": [
+        0.196758,
+        0.678056,
+        0.029755
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3247",
+      "english": "left third metatarsal bone",
+      "joint": "ballL",
+      "old_c": [
+        0.178586,
+        0.025068,
+        0.068587
+      ],
+      "new_c": [
+        0.178586,
+        0.025068,
+        0.068587
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3230",
+      "english": "left third rib",
+      "joint": "thoracic",
+      "old_c": [
+        0.071069,
+        1.303156,
+        0.05115
+      ],
+      "new_c": [
+        0.071069,
+        1.303156,
+        0.05115
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3282",
+      "english": "left tibia",
+      "joint": "kneeL",
+      "old_c": [
+        0.140617,
+        0.30608,
+        -0.001229
+      ],
+      "new_c": [
+        0.140617,
+        0.30608,
+        -0.001229
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3283",
+      "english": "left trapezium",
+      "joint": "wristL",
+      "old_c": [
+        0.200509,
+        0.718831,
+        0.01148
+      ],
+      "new_c": [
+        0.200509,
+        0.718831,
+        0.01148
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3284",
+      "english": "left trapezoid",
+      "joint": "wristL",
+      "old_c": [
+        0.195628,
+        0.713017,
+        0.005595
+      ],
+      "new_c": [
+        0.195628,
+        0.713017,
+        0.005595
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3285",
+      "english": "left triquetral",
+      "joint": "wristL",
+      "old_c": [
+        0.172401,
+        0.716964,
+        0.008105
+      ],
+      "new_c": [
+        0.172401,
+        0.716964,
+        0.008105
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3227",
+      "english": "left twelfth rib",
+      "joint": "thoracic",
+      "old_c": [
+        0.051995,
+        1.071319,
+        0.04206
+      ],
+      "new_c": [
+        0.051995,
+        1.071319,
+        0.04206
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3286",
+      "english": "left ulna",
+      "joint": "elbowL",
+      "old_c": [
+        0.183121,
+        0.883283,
+        0.004117
+      ],
+      "new_c": [
+        0.183121,
+        0.883283,
+        0.004117
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3287",
+      "english": "left zygomatic bone",
+      "joint": "head",
+      "old_c": [
+        0.032042,
+        1.503997,
+        0.122626
+      ],
+      "new_c": [
+        0.044913,
+        1.504746,
+        0.110397
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        12.871,
+        0.749,
+        -12.229
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3289",
+      "english": "mandible",
+      "joint": "head",
+      "old_c": [
+        -0.001405,
+        1.463849,
+        0.113069
+      ],
+      "new_c": [
+        -0.000105,
+        1.459317,
+        0.098509
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        1.3,
+        -4.532,
+        -14.559
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3290",
+      "english": "manubrium",
+      "joint": "thoracic",
+      "old_c": [
+        1.3e-05,
+        1.309726,
+        0.077348
+      ],
+      "new_c": [
+        1.3e-05,
+        1.309726,
+        0.077348
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3295",
+      "english": "middle phalanx of left fourth toe",
+      "joint": "ballL",
+      "old_c": [
+        0.213785,
+        0.00769,
+        0.121116
+      ],
+      "new_c": [
+        0.213785,
+        0.00769,
+        0.121116
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3296",
+      "english": "middle phalanx of left index finger",
+      "joint": "wristL",
+      "old_c": [
+        0.21862,
+        0.611775,
+        0.03138
+      ],
+      "new_c": [
+        0.21862,
+        0.611775,
+        0.03138
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3297",
+      "english": "middle phalanx of left little finger",
+      "joint": "wristL",
+      "old_c": [
+        0.151682,
+        0.624849,
+        0.038763
+      ],
+      "new_c": [
+        0.151682,
+        0.624849,
+        0.038763
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3298",
+      "english": "middle phalanx of left little toe",
+      "joint": "ballL",
+      "old_c": [
+        0.215547,
+        0.010409,
+        0.102879
+      ],
+      "new_c": [
+        0.215547,
+        0.010409,
+        0.102879
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3299",
+      "english": "middle phalanx of left middle finger",
+      "joint": "wristL",
+      "old_c": [
+        0.193851,
+        0.606296,
+        0.0392
+      ],
+      "new_c": [
+        0.193851,
+        0.606296,
+        0.0392
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3291",
+      "english": "middle phalanx of left ring finger",
+      "joint": "wristL",
+      "old_c": [
+        0.172629,
+        0.611232,
+        0.04053
+      ],
+      "new_c": [
+        0.172629,
+        0.611232,
+        0.04053
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3293",
+      "english": "middle phalanx of left second toe",
+      "joint": "ballL",
+      "old_c": [
+        0.194114,
+        0.007751,
+        0.146995
+      ],
+      "new_c": [
+        0.194114,
+        0.007751,
+        0.146995
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3294",
+      "english": "middle phalanx of left third toe",
+      "joint": "ballL",
+      "old_c": [
+        0.205086,
+        0.0071,
+        0.136394
+      ],
+      "new_c": [
+        0.205086,
+        0.0071,
+        0.136394
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3302",
+      "english": "middle phalanx of right fourth toe",
+      "joint": "ballR",
+      "old_c": [
+        -0.214053,
+        0.007432,
+        0.120452
+      ],
+      "new_c": [
+        -0.214053,
+        0.007432,
+        0.120452
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3303",
+      "english": "middle phalanx of right index finger",
+      "joint": "wristR",
+      "old_c": [
+        -0.218714,
+        0.610734,
+        0.032224
+      ],
+      "new_c": [
+        -0.218714,
+        0.610734,
+        0.032224
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3304",
+      "english": "middle phalanx of right little finger",
+      "joint": "wristR",
+      "old_c": [
+        -0.150894,
+        0.625045,
+        0.038129
+      ],
+      "new_c": [
+        -0.150894,
+        0.625045,
+        0.038129
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3305",
+      "english": "middle phalanx of right little toe",
+      "joint": "ballR",
+      "old_c": [
+        -0.215813,
+        0.010448,
+        0.102351
+      ],
+      "new_c": [
+        -0.215813,
+        0.010448,
+        0.102351
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3306",
+      "english": "middle phalanx of right middle finger",
+      "joint": "wristR",
+      "old_c": [
+        -0.193676,
+        0.605966,
+        0.039221
+      ],
+      "new_c": [
+        -0.193676,
+        0.605966,
+        0.039221
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3292",
+      "english": "middle phalanx of right ring finger",
+      "joint": "wristR",
+      "old_c": [
+        -0.172134,
+        0.610814,
+        0.040386
+      ],
+      "new_c": [
+        -0.172134,
+        0.610814,
+        0.040386
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3300",
+      "english": "middle phalanx of right second toe",
+      "joint": "ballR",
+      "old_c": [
+        -0.195679,
+        0.008056,
+        0.148734
+      ],
+      "new_c": [
+        -0.195679,
+        0.008056,
+        0.148734
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3301",
+      "english": "middle phalanx of right third toe",
+      "joint": "ballR",
+      "old_c": [
+        -0.205692,
+        0.007201,
+        0.136467
+      ],
+      "new_c": [
+        -0.205692,
+        0.007201,
+        0.136467
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3307",
+      "english": "navicular bone of left foot",
+      "joint": "ankleL",
+      "old_c": [
+        0.145436,
+        0.047853,
+        0.027153
+      ],
+      "new_c": [
+        0.145436,
+        0.047853,
+        0.027153
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3308",
+      "english": "navicular bone of right foot",
+      "joint": "ankleR",
+      "old_c": [
+        -0.148265,
+        0.04884,
+        0.026546
+      ],
+      "new_c": [
+        -0.148265,
+        0.04884,
+        0.026546
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3175",
+      "english": "ninth thoracic vertebra",
+      "joint": "thoracic",
+      "old_c": [
+        -0.000727,
+        1.17786,
+        0.035635
+      ],
+      "new_c": [
+        -0.000727,
+        1.17786,
+        0.035635
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3309",
+      "english": "occipital bone",
+      "joint": "head",
+      "old_c": [
+        -0.000542,
+        1.508369,
+        0.029427
+      ],
+      "new_c": [
+        -0.000196,
+        1.508001,
+        0.00402
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.346,
+        -0.368,
+        -25.407
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3329",
+      "english": "proximal phalanx of left big toe",
+      "joint": "ballL",
+      "old_c": [
+        0.164834,
+        0.008983,
+        0.130923
+      ],
+      "new_c": [
+        0.164834,
+        0.008983,
+        0.130923
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3312",
+      "english": "proximal phalanx of left fourth toe",
+      "joint": "ballL",
+      "old_c": [
+        0.205492,
+        0.007958,
+        0.101137
+      ],
+      "new_c": [
+        0.205492,
+        0.007958,
+        0.101137
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3313",
+      "english": "proximal phalanx of left index finger",
+      "joint": "wristL",
+      "old_c": [
+        0.212214,
+        0.63475,
+        0.016959
+      ],
+      "new_c": [
+        0.212214,
+        0.63475,
+        0.016959
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3314",
+      "english": "proximal phalanx of left little finger",
+      "joint": "wristL",
+      "old_c": [
+        0.162154,
+        0.645362,
+        0.033437
+      ],
+      "new_c": [
+        0.162154,
+        0.645362,
+        0.033437
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3315",
+      "english": "proximal phalanx of left little toe",
+      "joint": "ballL",
+      "old_c": [
+        0.21216,
+        0.009897,
+        0.08775
+      ],
+      "new_c": [
+        0.21216,
+        0.009897,
+        0.08775
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3316",
+      "english": "proximal phalanx of left middle finger",
+      "joint": "wristL",
+      "old_c": [
+        0.191843,
+        0.633882,
+        0.021907
+      ],
+      "new_c": [
+        0.191843,
+        0.633882,
+        0.021907
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3317",
+      "english": "proximal phalanx of left ring finger",
+      "joint": "wristL",
+      "old_c": [
+        0.173526,
+        0.639906,
+        0.021755
+      ],
+      "new_c": [
+        0.173526,
+        0.639906,
+        0.021755
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3328",
+      "english": "proximal phalanx of left second toe",
+      "joint": "ballL",
+      "old_c": [
+        0.18567,
+        0.009433,
+        0.126061
+      ],
+      "new_c": [
+        0.18567,
+        0.009433,
+        0.126061
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3311",
+      "english": "proximal phalanx of left third toe",
+      "joint": "ballL",
+      "old_c": [
+        0.196695,
+        0.007218,
+        0.116567
+      ],
+      "new_c": [
+        0.196695,
+        0.007218,
+        0.116567
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3318",
+      "english": "proximal phalanx of left thumb",
+      "joint": "wristL",
+      "old_c": [
+        0.213405,
+        0.68397,
+        0.052414
+      ],
+      "new_c": [
+        0.213405,
+        0.68397,
+        0.052414
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3310",
+      "english": "proximal phalanx of right big toe",
+      "joint": "ballR",
+      "old_c": [
+        -0.166113,
+        0.00904,
+        0.131315
+      ],
+      "new_c": [
+        -0.166113,
+        0.00904,
+        0.131315
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3321",
+      "english": "proximal phalanx of right fourth toe",
+      "joint": "ballR",
+      "old_c": [
+        -0.205916,
+        0.008306,
+        0.100573
+      ],
+      "new_c": [
+        -0.205916,
+        0.008306,
+        0.100573
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3322",
+      "english": "proximal phalanx of right index finger",
+      "joint": "wristR",
+      "old_c": [
+        -0.211997,
+        0.633538,
+        0.017555
+      ],
+      "new_c": [
+        -0.211997,
+        0.633538,
+        0.017555
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3323",
+      "english": "proximal phalanx of right little finger",
+      "joint": "wristR",
+      "old_c": [
+        -0.161173,
+        0.645579,
+        0.033511
+      ],
+      "new_c": [
+        -0.161173,
+        0.645579,
+        0.033511
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3324",
+      "english": "proximal phalanx of right little toe",
+      "joint": "ballR",
+      "old_c": [
+        -0.212303,
+        0.009745,
+        0.086586
+      ],
+      "new_c": [
+        -0.212303,
+        0.009745,
+        0.086586
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3325",
+      "english": "proximal phalanx of right middle finger",
+      "joint": "wristR",
+      "old_c": [
+        -0.191128,
+        0.633267,
+        0.022269
+      ],
+      "new_c": [
+        -0.191128,
+        0.633267,
+        0.022269
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3326",
+      "english": "proximal phalanx of right ring finger",
+      "joint": "wristR",
+      "old_c": [
+        -0.172559,
+        0.638182,
+        0.022392
+      ],
+      "new_c": [
+        -0.172559,
+        0.638182,
+        0.022392
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3319",
+      "english": "proximal phalanx of right second toe",
+      "joint": "ballR",
+      "old_c": [
+        -0.185704,
+        0.009219,
+        0.125474
+      ],
+      "new_c": [
+        -0.185704,
+        0.009219,
+        0.125474
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3320",
+      "english": "proximal phalanx of right third toe",
+      "joint": "ballR",
+      "old_c": [
+        -0.197557,
+        0.00761,
+        0.115262
+      ],
+      "new_c": [
+        -0.197557,
+        0.00761,
+        0.115262
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3327",
+      "english": "proximal phalanx of right thumb",
+      "joint": "wristR",
+      "old_c": [
+        -0.213512,
+        0.683092,
+        0.052387
+      ],
+      "new_c": [
+        -0.213512,
+        0.683092,
+        0.052387
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3360",
+      "english": "right calcaneus",
+      "joint": "ankleR",
+      "old_c": [
+        -0.144066,
+        0.031685,
+        -0.019515
+      ],
+      "new_c": [
+        -0.144066,
+        0.031685,
+        -0.019515
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3361",
+      "english": "right capitate",
+      "joint": "wristR",
+      "old_c": [
+        -0.186616,
+        0.71614,
+        0.004675
+      ],
+      "new_c": [
+        -0.186616,
+        0.71614,
+        0.004675
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3362",
+      "english": "right clavicle",
+      "joint": "thoracic",
+      "old_c": [
+        -0.078618,
+        1.287281,
+        0.078761
+      ],
+      "new_c": [
+        -0.078618,
+        1.287281,
+        0.078761
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3364",
+      "english": "right cuboid bone",
+      "joint": "ankleR",
+      "old_c": [
+        -0.165223,
+        0.030337,
+        0.015374
+      ],
+      "new_c": [
+        -0.165223,
+        0.030337,
+        0.015374
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3347",
+      "english": "right eighth rib",
+      "joint": "thoracic",
+      "old_c": [
+        -0.08823,
+        1.164926,
+        0.052886
+      ],
+      "new_c": [
+        -0.08823,
+        1.164926,
+        0.052886
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3331",
+      "english": "right eleventh rib",
+      "joint": "thoracic",
+      "old_c": [
+        -0.068999,
+        1.085456,
+        0.04257
+      ],
+      "new_c": [
+        -0.068999,
+        1.085456,
+        0.04257
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3365",
+      "english": "right femur",
+      "joint": "hipR",
+      "old_c": [
+        -0.146013,
+        0.643211,
+        0.00021
+      ],
+      "new_c": [
+        -0.146013,
+        0.643211,
+        0.00021
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3366",
+      "english": "right fibula",
+      "joint": "kneeR",
+      "old_c": [
+        -0.135543,
+        0.260222,
+        0.001557
+      ],
+      "new_c": [
+        -0.135543,
+        0.260222,
+        0.001557
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3358",
+      "english": "right fifth metacarpal bone",
+      "joint": "wristR",
+      "old_c": [
+        -0.184606,
+        0.682817,
+        0.041082
+      ],
+      "new_c": [
+        -0.184606,
+        0.682817,
+        0.041082
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3359",
+      "english": "right fifth metatarsal bone",
+      "joint": "ballR",
+      "old_c": [
+        -0.189182,
+        0.015675,
+        0.039065
+      ],
+      "new_c": [
+        -0.189182,
+        0.015675,
+        0.039065
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3342",
+      "english": "right fifth rib",
+      "joint": "thoracic",
+      "old_c": [
+        -0.089358,
+        1.245931,
+        0.051652
+      ],
+      "new_c": [
+        -0.089358,
+        1.245931,
+        0.051652
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3350",
+      "english": "right first metacarpal bone",
+      "joint": "wristR",
+      "old_c": [
+        -0.21221,
+        0.701296,
+        0.037575
+      ],
+      "new_c": [
+        -0.21221,
+        0.701296,
+        0.037575
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3351",
+      "english": "right first metatarsal bone",
+      "joint": "ballR",
+      "old_c": [
+        -0.155444,
+        0.023529,
+        0.086429
+      ],
+      "new_c": [
+        -0.155444,
+        0.023529,
+        0.086429
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3334",
+      "english": "right first rib",
+      "joint": "thoracic",
+      "old_c": [
+        -0.046573,
+        1.348075,
+        0.049424
+      ],
+      "new_c": [
+        -0.046573,
+        1.348075,
+        0.049424
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3356",
+      "english": "right fourth metacarpal bone",
+      "joint": "wristR",
+      "old_c": [
+        -0.187986,
+        0.678507,
+        0.033132
+      ],
+      "new_c": [
+        -0.187986,
+        0.678507,
+        0.033132
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3357",
+      "english": "right fourth metatarsal bone",
+      "joint": "ballR",
+      "old_c": [
+        -0.184616,
+        0.020846,
+        0.055703
+      ],
+      "new_c": [
+        -0.184616,
+        0.020846,
+        0.055703
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3340",
+      "english": "right fourth rib",
+      "joint": "thoracic",
+      "old_c": [
+        -0.080911,
+        1.275092,
+        0.05302
+      ],
+      "new_c": [
+        -0.080911,
+        1.275092,
+        0.05302
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3367",
+      "english": "right hamate",
+      "joint": "wristR",
+      "old_c": [
+        -0.177477,
+        0.712179,
+        0.005775
+      ],
+      "new_c": [
+        -0.177477,
+        0.712179,
+        0.005775
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3152",
+      "english": "right hip bone",
+      "joint": "pelvis",
+      "old_c": [
+        -0.065112,
+        0.829796,
+        -0.003271
+      ],
+      "new_c": [
+        -0.065112,
+        0.829796,
+        -0.003271
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3368",
+      "english": "right humerus",
+      "joint": "shoulderR",
+      "old_c": [
+        -0.182537,
+        1.107388,
+        -0.00109
+      ],
+      "new_c": [
+        -0.182537,
+        1.107388,
+        -0.00109
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3369",
+      "english": "right inferior nasal concha",
+      "joint": "head",
+      "old_c": [
+        -0.01101,
+        1.486459,
+        0.142596
+      ],
+      "new_c": [
+        -0.010897,
+        1.486583,
+        0.116086
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.113,
+        0.124,
+        -26.51
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3370",
+      "english": "right intermediate cuneiform bone",
+      "joint": "ankleR",
+      "old_c": [
+        -0.156348,
+        0.046271,
+        0.038311
+      ],
+      "new_c": [
+        -0.156348,
+        0.046271,
+        0.038311
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3371",
+      "english": "right lacrimal bone",
+      "joint": "head",
+      "old_c": [
+        -0.011283,
+        1.51217,
+        0.15053
+      ],
+      "new_c": [
+        -0.011388,
+        1.511784,
+        0.124371
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        -0.105,
+        -0.386,
+        -26.159
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3373",
+      "english": "right lateral cuneiform bone",
+      "joint": "ankleR",
+      "old_c": [
+        -0.163118,
+        0.039969,
+        0.030731
+      ],
+      "new_c": [
+        -0.163118,
+        0.039969,
+        0.030731
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3374",
+      "english": "right lunate",
+      "joint": "wristR",
+      "old_c": [
+        -0.178187,
+        0.724364,
+        0.003995
+      ],
+      "new_c": [
+        -0.178187,
+        0.724364,
+        0.003995
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3375",
+      "english": "right maxilla",
+      "joint": "head",
+      "old_c": [
+        -0.012851,
+        1.486407,
+        0.131761
+      ],
+      "new_c": [
+        -0.018264,
+        1.485152,
+        0.121394
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        -5.412,
+        -1.254,
+        -10.367
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3377",
+      "english": "right medial cuneiform bone",
+      "joint": "ankleR",
+      "old_c": [
+        -0.149823,
+        0.039237,
+        0.046601
+      ],
+      "new_c": [
+        -0.149823,
+        0.039237,
+        0.046601
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3378",
+      "english": "right nasal bone",
+      "joint": "head",
+      "old_c": [
+        -0.001304,
+        1.50982,
+        0.141421
+      ],
+      "new_c": [
+        -0.002939,
+        1.513551,
+        0.140442
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        -1.634,
+        3.731,
+        -0.98
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3348",
+      "english": "right ninth rib",
+      "joint": "thoracic",
+      "old_c": [
+        -0.085765,
+        1.135698,
+        0.04891
+      ],
+      "new_c": [
+        -0.085765,
+        1.135698,
+        0.04891
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3379",
+      "english": "right palatine bone",
+      "joint": "head",
+      "old_c": [
+        -0.013146,
+        1.489296,
+        0.124274
+      ],
+      "new_c": [
+        -0.013279,
+        1.489195,
+        0.099037
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        -0.132,
+        -0.101,
+        -25.238
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3380",
+      "english": "right parietal bone",
+      "joint": "head",
+      "old_c": [
+        -0.040825,
+        1.579792,
+        0.053003
+      ],
+      "new_c": [
+        -0.040652,
+        1.580147,
+        0.026704
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.173,
+        0.355,
+        -26.299
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3381",
+      "english": "right patella",
+      "joint": "kneeR",
+      "old_c": [
+        -0.136655,
+        0.478497,
+        0.03
+      ],
+      "new_c": [
+        -0.136655,
+        0.478497,
+        0.03
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3382",
+      "english": "right pisiform",
+      "joint": "wristR",
+      "old_c": [
+        -0.170322,
+        0.716815,
+        0.01766
+      ],
+      "new_c": [
+        -0.170322,
+        0.716815,
+        0.01766
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3349",
+      "english": "right radius",
+      "joint": "elbowR",
+      "old_c": [
+        -0.179928,
+        0.841821,
+        0.001008
+      ],
+      "new_c": [
+        -0.179928,
+        0.841821,
+        0.001008
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3383",
+      "english": "right scaphoid",
+      "joint": "wristR",
+      "old_c": [
+        -0.192361,
+        0.726818,
+        0.004377
+      ],
+      "new_c": [
+        -0.192361,
+        0.726818,
+        0.004377
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3384",
+      "english": "right scapula",
+      "joint": "thoracic",
+      "old_c": [
+        -0.138834,
+        1.187531,
+        -0.029542
+      ],
+      "new_c": [
+        -0.138834,
+        1.187531,
+        -0.029542
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3352",
+      "english": "right second metacarpal bone",
+      "joint": "wristR",
+      "old_c": [
+        -0.205699,
+        0.673074,
+        0.028532
+      ],
+      "new_c": [
+        -0.205699,
+        0.673074,
+        0.028532
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3353",
+      "english": "right second metatarsal bone",
+      "joint": "ballR",
+      "old_c": [
+        -0.16967,
+        0.028189,
+        0.075075
+      ],
+      "new_c": [
+        -0.16967,
+        0.028189,
+        0.075075
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3336",
+      "english": "right second rib",
+      "joint": "thoracic",
+      "old_c": [
+        -0.06214,
+        1.327626,
+        0.051447
+      ],
+      "new_c": [
+        -0.06214,
+        1.327626,
+        0.051447
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3346",
+      "english": "right seventh rib",
+      "joint": "thoracic",
+      "old_c": [
+        -0.092818,
+        1.192575,
+        0.060033
+      ],
+      "new_c": [
+        -0.092818,
+        1.192575,
+        0.060033
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3344",
+      "english": "right sixth rib",
+      "joint": "thoracic",
+      "old_c": [
+        -0.093405,
+        1.2195,
+        0.069507
+      ],
+      "new_c": [
+        -0.093405,
+        1.2195,
+        0.069507
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3385",
+      "english": "right talus",
+      "joint": "ankleR",
+      "old_c": [
+        -0.141182,
+        0.053062,
+        -0.003863
+      ],
+      "new_c": [
+        -0.141182,
+        0.053062,
+        -0.003863
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3386",
+      "english": "right temporal bone",
+      "joint": "head",
+      "old_c": [
+        -0.047521,
+        1.508338,
+        0.078033
+      ],
+      "new_c": [
+        -0.047182,
+        1.508172,
+        0.052818
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.339,
+        -0.166,
+        -25.215
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3330",
+      "english": "right tenth rib",
+      "joint": "thoracic",
+      "old_c": [
+        -0.078372,
+        1.109619,
+        0.045052
+      ],
+      "new_c": [
+        -0.078372,
+        1.109619,
+        0.045052
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3354",
+      "english": "right third metacarpal bone",
+      "joint": "wristR",
+      "old_c": [
+        -0.196505,
+        0.677522,
+        0.030568
+      ],
+      "new_c": [
+        -0.196505,
+        0.677522,
+        0.030568
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3355",
+      "english": "right third metatarsal bone",
+      "joint": "ballR",
+      "old_c": [
+        -0.180208,
+        0.023531,
+        0.071002
+      ],
+      "new_c": [
+        -0.180208,
+        0.023531,
+        0.071002
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3338",
+      "english": "right third rib",
+      "joint": "thoracic",
+      "old_c": [
+        -0.072647,
+        1.302887,
+        0.051541
+      ],
+      "new_c": [
+        -0.072647,
+        1.302887,
+        0.051541
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3387",
+      "english": "right tibia",
+      "joint": "kneeR",
+      "old_c": [
+        -0.139646,
+        0.304295,
+        -0.001294
+      ],
+      "new_c": [
+        -0.139646,
+        0.304295,
+        -0.001294
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3388",
+      "english": "right trapezium",
+      "joint": "wristR",
+      "old_c": [
+        -0.199911,
+        0.719319,
+        0.011996
+      ],
+      "new_c": [
+        -0.199911,
+        0.719319,
+        0.011996
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3389",
+      "english": "right trapezoid",
+      "joint": "wristR",
+      "old_c": [
+        -0.194983,
+        0.712341,
+        0.005305
+      ],
+      "new_c": [
+        -0.194983,
+        0.712341,
+        0.005305
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3390",
+      "english": "right triquetral",
+      "joint": "wristR",
+      "old_c": [
+        -0.171836,
+        0.716769,
+        0.007559
+      ],
+      "new_c": [
+        -0.171836,
+        0.716769,
+        0.007559
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3332",
+      "english": "right twelfth rib",
+      "joint": "thoracic",
+      "old_c": [
+        -0.053003,
+        1.071724,
+        0.042099
+      ],
+      "new_c": [
+        -0.053003,
+        1.071724,
+        0.042099
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3391",
+      "english": "right ulna",
+      "joint": "elbowR",
+      "old_c": [
+        -0.184876,
+        0.887615,
+        0.003899
+      ],
+      "new_c": [
+        -0.184876,
+        0.887615,
+        0.003899
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3392",
+      "english": "right zygomatic bone",
+      "joint": "head",
+      "old_c": [
+        -0.032493,
+        1.503371,
+        0.122765
+      ],
+      "new_c": [
+        -0.045187,
+        1.505483,
+        0.110672
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        -12.693,
+        2.112,
+        -12.093
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3393",
+      "english": "sacrum",
+      "joint": "pelvis",
+      "old_c": [
+        -0.000524,
+        0.857859,
+        -0.048855
+      ],
+      "new_c": [
+        -0.000524,
+        0.857859,
+        -0.048855
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3159",
+      "english": "second lumbar vertebra",
+      "joint": "lumbar",
+      "old_c": [
+        -0.000594,
+        1.039138,
+        0.068285
+      ],
+      "new_c": [
+        -0.000594,
+        1.039138,
+        0.068285
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3160",
+      "english": "second thoracic vertebra",
+      "joint": "thoracic",
+      "old_c": [
+        -0.0004,
+        1.350218,
+        0.052166
+      ],
+      "new_c": [
+        -0.0004,
+        1.350218,
+        0.052166
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3266",
+      "english": "sesamoid bone of left foot",
+      "joint": "ballL",
+      "old_c": [
+        0.155753,
+        0.007546,
+        0.107999
+      ],
+      "new_c": [
+        0.155753,
+        0.007546,
+        0.107999
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3270",
+      "english": "sesamoid bone of left foot",
+      "joint": "ballL",
+      "old_c": [
+        0.162715,
+        0.007512,
+        0.104025
+      ],
+      "new_c": [
+        0.162715,
+        0.007512,
+        0.104025
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3372",
+      "english": "sesamoid bone of right foot",
+      "joint": "ballR",
+      "old_c": [
+        -0.155484,
+        0.007964,
+        0.107307
+      ],
+      "new_c": [
+        -0.155484,
+        0.007964,
+        0.107307
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3376",
+      "english": "sesamoid bone of right foot",
+      "joint": "ballR",
+      "old_c": [
+        -0.163751,
+        0.007284,
+        0.103958
+      ],
+      "new_c": [
+        -0.163751,
+        0.007284,
+        0.103958
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3172",
+      "english": "seventh cervical vertebra",
+      "joint": "neck",
+      "old_c": [
+        -1e-06,
+        1.381218,
+        0.05515
+      ],
+      "new_c": [
+        -1e-06,
+        1.381218,
+        0.05515
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3173",
+      "english": "seventh thoracic vertebra",
+      "joint": "thoracic",
+      "old_c": [
+        -0.000665,
+        1.229509,
+        0.027353
+      ],
+      "new_c": [
+        -0.000665,
+        1.229509,
+        0.027353
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3170",
+      "english": "sixth cervical vertebra",
+      "joint": "neck",
+      "old_c": [
+        -0.000775,
+        1.396153,
+        0.059441
+      ],
+      "new_c": [
+        -0.00066,
+        1.396069,
+        0.057092
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.114,
+        -0.085,
+        -2.349
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3171",
+      "english": "sixth thoracic vertebra",
+      "joint": "thoracic",
+      "old_c": [
+        -0.00126,
+        1.257826,
+        0.026511
+      ],
+      "new_c": [
+        -0.00126,
+        1.257826,
+        0.026511
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3394",
+      "english": "sphenoid bone",
+      "joint": "head",
+      "old_c": [
+        7.5e-05,
+        1.51462,
+        0.111753
+      ],
+      "new_c": [
+        -0.000403,
+        1.51441,
+        0.085894
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        -0.477,
+        -0.21,
+        -25.859
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3154",
+      "english": "tenth thoracic vertebra",
+      "joint": "thoracic",
+      "old_c": [
+        -0.00044,
+        1.149995,
+        0.040161
+      ],
+      "new_c": [
+        -0.00044,
+        1.149995,
+        0.040161
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3161",
+      "english": "third cervical vertebra",
+      "joint": "neck",
+      "old_c": [
+        -0.000773,
+        1.436683,
+        0.064632
+      ],
+      "new_c": [
+        -0.000602,
+        1.436429,
+        0.050136
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.171,
+        -0.254,
+        -14.495
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3162",
+      "english": "third lumbar vertebra",
+      "joint": "lumbar",
+      "old_c": [
+        -0.000404,
+        1.012232,
+        0.068536
+      ],
+      "new_c": [
+        -0.000404,
+        1.012232,
+        0.068536
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3163",
+      "english": "third thoracic vertebra",
+      "joint": "thoracic",
+      "old_c": [
+        -0.000974,
+        1.329932,
+        0.042162
+      ],
+      "new_c": [
+        -0.000974,
+        1.329932,
+        0.042162
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3156",
+      "english": "twelfth thoracic vertebra",
+      "joint": "thoracic",
+      "old_c": [
+        -0.000873,
+        1.095813,
+        0.056897
+      ],
+      "new_c": [
+        -0.000873,
+        1.095813,
+        0.056897
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    },
+    {
+      "fj": "FJ3395",
+      "english": "vomer",
+      "joint": "head",
+      "old_c": [
+        -0.00047,
+        1.492821,
+        0.129381
+      ],
+      "new_c": [
+        -0.000488,
+        1.49354,
+        0.102617
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        -0.018,
+        0.719,
+        -26.764
+      ],
+      "changed": true
+    },
+    {
+      "fj": "FJ3153",
+      "english": "xiphoid process",
+      "joint": "thoracic",
+      "old_c": [
+        -0.000168,
+        1.188577,
+        0.129921
+      ],
+      "new_c": [
+        -0.000168,
+        1.188577,
+        0.129921
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "delta_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "changed": false
+    }
+  ],
+  "n_bones": 206,
+  "n_changed": 30
+}

@@ -114,6 +114,18 @@ export const CHEST_HEIGHT_MM = 1171.64;
  * interpupillarybreadth column is stored in tenths of a millimetre;
  * the mean is 61.71 mm (range 51.0–74.5 mm). */
 export const ANSUR_IPD_MM = 61.71;
+/** ANSUR II women, public working data, n=1986, same file as ANSUR_IPD_MM
+ * (Gordon et al. 2014, NATICK/TR-15/007). Living (soft-tissue) means. */
+export const ANSUR_HEAD = {
+  breadthMm: 147.77,
+  bizygomaticBreadthMm: 133.77,
+  lengthMm: 189.82,
+  mentonSellionMm: 113.10,
+  circumferenceMm: 561.12,
+  neckCircumferenceMm: 329.80,
+  neckCircumferenceBaseMm: 371.16,
+  tragionTopOfHeadMm: 126.48,
+} as const;
 /** Ghorpade 2026, women, n=60. Maximum length and mid-shaft circumference. */
 export const CLAVICLE = { lengthMm: 139.12, midGirthMm: 32.45 };
 /** Duangto 2020, women, n=114. Mediolateral elbow width. */

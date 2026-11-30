@@ -8,10 +8,12 @@ import { parseBodyPartsSkeleton, type SkeletonMeta } from "./bp3d-bones.ts";
 import { decodeBodyPartsMuscles, type MusclesMeta } from "./bp3d-muscles.ts";
 import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
 import { parseMakeHumanSkin } from "./mh-skin.ts";
+import { followHeadMuscles, type HeadFollow } from "./head-follow.ts";
 import {
   aabbOf,
   applyEyeTranslation,
   computeEyeSeats,
+  orbitRimMidX,
   extraocularConeVerts,
   orbitCavityVerts,
   palpebralOpeningXY,
@@ -41,7 +43,9 @@ describe("HRA eye seating in BodyParts3D orbits", () => {
 
   it("rigidly seats each eyeball centroid inside its orbit and extraocular cone, L/R correct", async () => {
     const m = load("../../public/muscles/muscles.bin", "../../public/muscles/muscles.meta.json");
-    const muscles = await decodeBodyPartsMuscles(m.buf, m.meta as MusclesMeta);
+    const rawMuscles = await decodeBodyPartsMuscles(m.buf, m.meta as MusclesMeta);
+    const follow = JSON.parse(readFileSync(join(here, "../../public/bones/head-follow.json"), "utf8")) as HeadFollow;
+    const muscles = followHeadMuscles(rawMuscles, follow);
     const { seats, ipdMm } = computeEyeSeats(organs, bones, { skin, muscles });
     assert.equal(seats.length, 2);
     const left = seats.find((s) => s.id === "eye_l");
@@ -87,11 +91,11 @@ describe("HRA eye seating in BodyParts3D orbits", () => {
       }
     }
 
-    // Resulting IPD is the official socket spacing, not a forced ANSUR IPD:
-    // the BP3D cones and lid openings are centred near ±18 mm and cannot
-    // also enclose a 61.71 mm IPD without leaving the sockets.
-    assert.ok(ipdMm > 28 && ipdMm < 50, `seated IPD ${ipdMm.toFixed(1)} mm unexpected`);
-    assert.ok(Math.abs(ipdMm - ANSUR_IPD_MM) > 8, "seated IPD should not silently equal the ANSUR value that does not fit these orbits");
+    // Official (unclamped) BP3D rim-mid IPD is ~60.7 mm, matching ANSUR
+    // 61.71 mm. After the whole-head AP seat, seated IPD must stay near that.
+    assert.ok(Math.abs(ipdMm - ANSUR_IPD_MM) < 5, `seated IPD ${ipdMm.toFixed(1)} mm vs ANSUR ${ANSUR_IPD_MM}`);
+    const rimIpd = Math.abs((orbitRimMidX(bones, "left") ?? 0) - (orbitRimMidX(bones, "right") ?? 0)) * 1000;
+    assert.ok(Math.abs(rimIpd - ANSUR_IPD_MM) < 5, `bony rim-mid IPD ${rimIpd.toFixed(1)} mm vs ANSUR ${ANSUR_IPD_MM}`);
     // Packed IPD was ~71 mm and too wide / too anterior.
     const packedIpd = Math.hypot(
       left.packedCentroid[0] - right.packedCentroid[0],
@@ -104,7 +108,7 @@ describe("HRA eye seating in BodyParts3D orbits", () => {
     assert.ok(Math.abs(left.targetCentroid[0]) < Math.abs(left.packedCentroid[0]), "left eye should move medially into the orbit");
     assert.ok(Math.abs(right.targetCentroid[0]) < Math.abs(right.packedCentroid[0]), "right eye should move medially into the orbit");
     console.log(
-      `seated IPD ${ipdMm.toFixed(2)} mm (ANSUR II female mean ${ANSUR_IPD_MM} mm does not fit these official sockets); ` +
+      `seated IPD ${ipdMm.toFixed(2)} mm (ANSUR II female mean ${ANSUR_IPD_MM} mm); ` +
         `ΔL ${left.translation.map((v) => (v * 1000).toFixed(1) + "mm").join(", ")}  ` +
         `ΔR ${right.translation.map((v) => (v * 1000).toFixed(1) + "mm").join(", ")}`,
     );

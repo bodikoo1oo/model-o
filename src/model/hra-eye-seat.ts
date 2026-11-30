@@ -4,12 +4,13 @@
  * translation (+137 mm anterior), which left them in front of and lateral
  * to the sockets (shot 150). Vertices are only translated, never reshaped.
  *
- * The globe centre is the extraocular-cone / orbital-cavity / palpebral
- * opening consensus; the cornea apex is placed just behind the orbital
- * rim line (and behind the MakeHuman skin front when that is provided).
- * ANSUR II female interpupillary breadth is cited as the anthropometric
- * reference but is not forced: the official BP3D cones and lid openings
- * are centred near ±18 mm, which cannot also enclose a 61.71 mm IPD.
+ * The globe centre is the midpoint of the medial (lacrimal) and lateral
+ * (zygomatic) anterior orbital rims in the palpebral height band; the
+ * cornea apex is placed just behind the orbital rim line (and behind the
+ * MakeHuman skin front when that is provided). The stature-scaled official
+ * BP3D rim midpoint is ~60.7 mm, matching ANSUR II female IPD 61.71 mm
+ * (n=1986). A previous face-only radial skin clamp had crushed the sockets
+ * to ~34 mm; that clamp is no longer applied.
  */
 import { ANSUR_IPD_MM } from "./body.ts";
 import type { SkeletonData } from "./bp3d-bones.ts";
@@ -215,6 +216,50 @@ function organPositions(organs: OrgansData, id: string): Float32Array {
   return organs.positions.subarray(o.v0 * 3, (o.v0 + o.verts) * 3);
 }
 
+/**
+ * Midpoint of the anterior lacrimal (medial) and zygomatic (lateral)
+ * orbital rims in the palpebral height band. This is the bony IPD
+ * landmark; a cavity vertex-mean is pulled medially by the dense
+ * medial wall and is not used for laterality.
+ */
+export function orbitRimMidX(bones: SkeletonData, side: "left" | "right"): number | null {
+  const sign = side === "left" ? 1 : -1;
+  const y0 = 1.510, y1 = 1.540;
+  const lac: number[] = [];
+  const zyg: number[] = [];
+  for (const bone of bones.catalog) {
+    const n = bone.english.toLowerCase();
+    const isLac = n.includes("lacrimal");
+    const isZyg = n.includes("zygomatic");
+    if (!isLac && !isZyg) continue;
+    if (n.includes("left ") && side === "right") continue;
+    if (n.includes("right ") && side === "left") continue;
+    for (let i = 0; i < bone.verts; i++) {
+      const s = (bone.v0 + i) * 3;
+      const x = bones.positions[s], y = bones.positions[s + 1], z = bones.positions[s + 2];
+      if (y < y0 || y > y1) continue;
+      if (isLac) lac.push(x, y, z);
+      else zyg.push(x, y, z);
+    }
+  }
+  if (zyg.length < 9 || lac.length < 9) return null;
+  const anterior = (arr: number[], q: number) => {
+    const zs: number[] = [];
+    for (let i = 2; i < arr.length; i += 3) zs.push(arr[i]);
+    zs.sort((a, b) => a - b);
+    const cut = zs[Math.max(0, Math.floor(zs.length * q))];
+    const out: number[] = [];
+    for (let i = 0; i < arr.length; i += 3) if (arr[i + 2] >= cut) out.push(arr[i], arr[i + 1], arr[i + 2]);
+    return out.length >= 9 ? out : arr;
+  };
+  const zAnt = anterior(zyg, 0.3);
+  const lAnt = anterior(lac, 0.3);
+  let lat = zAnt[0], med = lAnt[0];
+  for (let i = 0; i < zAnt.length; i += 3) if (zAnt[i] * sign > lat * sign) lat = zAnt[i];
+  for (let i = 0; i < lAnt.length; i += 3) if (lAnt[i] * sign < med * sign) med = lAnt[i];
+  return 0.5 * (lat + med);
+}
+
 export function computeEyeSeats(
   organs: OrgansData,
   bones: SkeletonData,
@@ -228,16 +273,17 @@ export function computeEyeSeats(
     const cavity = orbitCavityVerts(bones, side);
     if (cavity.length < 30) throw new Error(`orbit cavity too small for ${id}`);
     const cavityC = mean([...cavity]);
-    // Laterality: vertex mean of the cavity (the AABB mid is pulled
-    // lateral by the zygoma). Height: verts in the palpebral band, so
-    // the orbital floor does not pull the globe down.
+    // Laterality: midpoint of the anterior lacrimal and zygomatic rims
+    // (official unclamped IPD ~60.7 mm). Height: verts in the palpebral
+    // band, so the orbital floor does not pull the globe down.
     const band: number[] = [];
     for (let i = 0; i < cavity.length; i += 3) {
       const y = cavity[i + 1];
       if (y >= 1.515 && y <= 1.545) band.push(cavity[i], y, cavity[i + 2]);
     }
     const bandC = band.length >= 30 ? mean(band) : cavityC;
-    const tx = cavityC[0];
+    const rimX = orbitRimMidX(bones, side);
+    const tx = rimX ?? cavityC[0];
     const ty = bandC[1];
     const rimZ = orbitalRimZ(bones, tx, ty, side);
     const skinZ = opts.skin ? skinFrontZ(opts.skin, tx, ty) : null;

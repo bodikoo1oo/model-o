@@ -742,7 +742,8 @@ def _cap_anterior_z(verts, skin, margin, mask=None):
     return n_moved, max_p
 
 
-def pull_inside_envelope(verts, skin, margin, mask=None, max_pull=0.040, y_win=0.02, min_slice=6):
+def pull_inside_envelope(verts, skin, margin, mask=None, max_pull=0.040, y_win=0.02,
+                         min_slice=6, axis="xz"):
     """Pull verts that sit past the regional skin envelope back along the slice radius.
 
     At each height, the skin slice in the XZ plane defines a radial envelope
@@ -750,6 +751,10 @@ def pull_inside_envelope(verts, skin, margin, mask=None, max_pull=0.040, y_win=0
     inward, up to `max_pull`. This catches large anterior pokes (the nearest-
     vertex test skips them when they are farther than max_dist) and does not
     treat the opposite side of a limb as an exit.
+
+    `axis` is "xz" (default, radial in the slice) or "z" (anterior/posterior
+    component only). "z" is used on facial bones so a leftover poke cannot
+    collapse bizygomatic breadth or interpupillary distance.
     """
     out = verts.copy()
     n_moved = 0
@@ -790,8 +795,11 @@ def pull_inside_envelope(verts, skin, margin, mask=None, max_pull=0.040, y_win=0
             pull = min(rn - target, max_pull)
             if pull <= 1e-7:
                 continue
-            out[i, 0] -= vhat[0] * pull
-            out[i, 2] -= vhat[1] * pull
+            if axis == "z":
+                out[i, 2] -= vhat[1] * pull
+            else:
+                out[i, 0] -= vhat[0] * pull
+                out[i, 2] -= vhat[1] * pull
             n_moved += 1
             if pull > max_p:
                 max_p = pull
@@ -937,7 +945,8 @@ def safety_clamp_after_decimate(verts, name, skin_verts, queries, st=None, regio
         margin = st["sternum"]
     skin_reg = _region_for_bone(name, regions) if regions is not None else None
     if skin_reg is not None and len(skin_reg):
-        out, n2, p2 = pull_inside_envelope(out, skin_reg, margin, mask=mask, max_pull=0.008, y_win=0.02)
+        env_axis = "z" if any(s in n for s in ("nasal bone", "frontal bone", "maxilla", "mandible", "zygomatic")) else "xz"
+        out, n2, p2 = pull_inside_envelope(out, skin_reg, margin, mask=mask, max_pull=0.008, y_win=0.02, axis=env_axis)
         n_moved += n2
         max_p = max(max_p, p2)
     if q is None:
@@ -965,8 +974,11 @@ def fit_inside_skin(meshes: dict, skin_verts, skin_faces, log: dict | None = Non
 
     In-place on `meshes` values (fma, name, verts, faces). The posterior
     rib/vertebral surface is held; the anterior cage is depth-fitted to the
-    chest wall. Hands are first scaled about the wrist to the MH hand length.
-    The standing heel uses the loaded plantar fat-pad thickness.
+    chest wall. The skull is rigidly seated in AP onto the MH head (De Greef
+    glabella margin) with a cervical fade that holds C7; leftover face
+    clamps are AP-only and small so IPD is not crushed. Hands are first
+    scaled about the wrist to the MH hand length. The standing heel uses
+    the loaded plantar fat-pad thickness.
     """
     if log is None:
         log = {}
@@ -1114,9 +1126,132 @@ def fit_inside_skin(meshes: dict, skin_verts, skin_faces, log: dict | None = Non
                            "kind": "scapula", "margin_mm": 2.0,
                            "note": "numerical; no cited scapular soft-tissue depth"}
 
+    # ---- head AP seat: the stature-scaled TARO skull already matches
+    # ANSUR II female head length (~188 vs 189.8 mm), vault breadth
+    # (~144 vs 147.8 mm) and bony bizygomatic (~122 vs 133.8 mm living).
+    # Its Frankfurt-plane registration sits ~25 mm anterior of the MH
+    # skin (glabella z 169 mm vs skin 140 mm). A previous face-only
+    # radial envelope pull (max 50 mm) shoved the outer face into the
+    # skin, crushed interpupillary distance from ~61 mm to ~34 mm and
+    # head length from 188 mm to 159 mm, and left the vault in place
+    # (shot 153 pompadour / oversized occiput). Seat the whole skull
+    # rigidly in Z to the De Greef glabella margin, fade that
+    # translation down the cervical spine so C7 stays on T1, then only
+    # a light leftover clamp. Lacrimal / ethmoid / vomer / conchae ride
+    # with the rigid seat and are not pulled toward the face skin.
+    def _midline_max_z(verts, y0, y1, half=0.006, zmin=0.05):
+        sl = verts[(np.abs(verts[:, 0]) <= half) & (verts[:, 1] >= y0)
+                   & (verts[:, 1] <= y1) & (verts[:, 2] >= zmin)]
+        if len(sl) < 3:
+            sl = verts[(np.abs(verts[:, 0]) <= half * 2) & (verts[:, 1] >= y0)
+                       & (verts[:, 1] <= y1) & (verts[:, 2] >= zmin)]
+        if len(sl) == 0:
+            return None
+        return sl[int(np.argmax(sl[:, 2]))]
+
+    def _midline_min_z(verts, y0, y1, half=0.015):
+        sl = verts[(np.abs(verts[:, 0]) <= half) & (verts[:, 1] >= y0) & (verts[:, 1] <= y1)]
+        if len(sl) == 0:
+            return None
+        return sl[int(np.argmin(sl[:, 2]))]
+
+    def is_skull(n: str) -> bool:
+        return any(s in n for s in (
+            "frontal bone", "parietal", "occipital", "temporal bone", "temporal ",
+            "sphenoid", "ethmoid", "zygomatic", "maxilla", "mandible", "nasal bone",
+            "lacrimal", "vomer", "palatine", "concha", "incus", "malleus", "stapes",
+            "inferior nasal",
+        )) or n.strip() in ("left temporal", "right temporal")
+
+    def is_upper_neck(n: str) -> bool:
+        return any(s in n for s in ("atlas", "axis", "hyoid"))
+
+    def is_cervical_column(n: str) -> bool:
+        return "cervical vertebra" in n
+
+    skull_items = items_named(is_skull)
+    if skull_items and regions.get("head") is not None and len(regions["head"]):
+        frontal = [v for _, _, n, v, _ in skull_items if "frontal bone" in n]
+        occipital = [v for _, _, n, v, _ in skull_items if "occipital" in n]
+        skin_h = regions["head"]
+        bone_g = _midline_max_z(np.vstack(frontal), 1.52, 1.58) if frontal else None
+        skin_g = _midline_max_z(skin_h, 1.53, 1.58)
+        bone_o = _midline_min_z(np.vstack(occipital), 1.50, 1.62) if occipital else None
+        skin_o = _midline_min_z(skin_h, 1.50, 1.62)
+        dz = 0.0
+        if bone_g is not None and skin_g is not None:
+            dz = float(skin_g[2] - bone_g[2] - st["glabella"])
+        # Do not push the opisthocranion through the scalp.
+        if bone_o is not None and skin_o is not None and dz < 0:
+            room = float(skin_o[2] + st["frontal_eminence"] - bone_o[2])
+            if dz < room:
+                dz = room
+        # Cervical fade: atlas/axis/hyoid take the full dz; C7 stays put
+        # so the C7–T1 joint is held. Intermediate vertebrae take a linear
+        # fade of the same rigid Z (a ~12° backward lean over the neck).
+        atlas_items = items_named(lambda n: n.strip() == "atlas" or n.startswith("atlas"))
+        c7_items = items_named(lambda n: "seventh cervical" in n)
+        y_atlas = float(np.vstack([v for _, _, _, v, _ in atlas_items])[:, 1].mean()) if atlas_items else 1.472
+        y_c7 = float(np.vstack([v for _, _, _, v, _ in c7_items])[:, 1].mean()) if c7_items else 1.382
+        span = max(y_atlas - y_c7, 1e-4)
+
+        def fade_dz(name, v):
+            n = name.lower()
+            if is_skull(n) or is_upper_neck(n):
+                return dz
+            if is_cervical_column(n):
+                t = float(np.clip((v[:, 1].mean() - y_c7) / span, 0.0, 1.0))
+                return dz * t
+            return 0.0
+
+        head_move = items_named(lambda n: is_skull(n) or is_upper_neck(n) or is_cervical_column(n))
+        cervical_log = {}
+        for _, _, name, v, _ in head_move:
+            d = fade_dz(name, v)
+            if abs(d) < 1e-7:
+                continue
+            v[:, 2] += d
+            cervical_log[name] = {"dz_mm": round(d * 1000, 2)}
+        log["head_ap_seat"] = {
+            "dz_mm": round(dz * 1000, 2),
+            "glabella_margin_mm": round(st["glabella"] * 1000, 2),
+            "glabella_margin_source": "De Greef 2006 Table 2a, Caucasian women 18–29 y, BMI 20–25, n=149",
+            "bone_glabella_xyz_mm": None if bone_g is None else [round(float(x) * 1000, 2) for x in bone_g],
+            "skin_glabella_xyz_mm": None if skin_g is None else [round(float(x) * 1000, 2) for x in skin_g],
+            "bone_opisthocranion_xyz_mm": None if bone_o is None else [round(float(x) * 1000, 2) for x in bone_o],
+            "skin_opisthocranion_xyz_mm": None if skin_o is None else [round(float(x) * 1000, 2) for x in skin_o],
+            "y_atlas_m": round(y_atlas, 4),
+            "y_c7_m": round(y_c7, 4),
+            "moved": cervical_log,
+            "note": (
+                "Rigid posterior translation of the whole skull (vault + face + "
+                "cavity bones) so glabella sits the cited soft-tissue depth "
+                "behind the MH skin. Atlas/axis/hyoid follow; C7 is held; "
+                "C3–C6 fade. Not a head-scale: stature-scaled TARO already "
+                "matches ANSUR head dims. Fixes the face-only radial crush."
+            ),
+        }
+
+    # Gentle leftover vault clamp. De Greef 2006 has no euryon depth; the
+    # frontal-eminence mean (3.9 mm) is the closest cited scalp-adjacent
+    # thickness in that table and is used only as a leftover cap, not as
+    # a scale target.
+    vault_pred = lambda n: any(s in n for s in ("parietal", "occipital", "temporal bone")) or n.strip() in (
+        "left temporal", "right temporal",
+    )
+    for _, _, name, v, _ in items_named(vault_pred):
+        out, n_env, p_env = pull_inside_envelope(
+            v, regions["head"], st["frontal_eminence"], max_pull=0.008, y_win=0.02,
+        )
+        v[:] = out
+        if n_env:
+            moved[name] = {"clamped": 0, "envelope": n_env,
+                           "max_pull_mm": round(p_env * 1000, 2), "kind": "vault"}
+
     # ---- face: landmark-specific margins from De Greef 2006 Table 2a ----
     # Only the outer facial bones. Vomer / conchae / lacrimal / ethmoid sit
-    # in the cavity and must not be dragged toward the face skin.
+    # in the cavity and must not be dragged toward the face skin. Pull is
+    # AP-only and capped at 8 mm so a leftover poke cannot collapse IPD.
     def face_margin(name: str, verts: np.ndarray) -> np.ndarray:
         n = name.lower()
         m = np.full(len(verts), st["glabella"])
@@ -1149,11 +1284,11 @@ def fit_inside_skin(meshes: dict, skin_verts, skin_faces, log: dict | None = Non
         for m in np.unique(np.round(margins, 5)):
             mask = np.abs(margins - m) < 1e-5
             out, n0, p0 = pull_inside_envelope(out, regions["head"], float(m), mask=mask,
-                                               max_pull=0.050, y_win=0.02)
+                                               max_pull=0.008, y_win=0.02, axis="z")
             n_env += n0
             max_p = max(max_p, p0)
             out, n1, p1 = _clamp_to_skin(out, queries["head"], float(m), mask=mask,
-                                          max_dist=0.030, max_pull=0.015)
+                                          max_dist=0.016, max_pull=0.004)
             n_moved += n1
             max_p = max(max_p, p1)
         v[:] = out
