@@ -1,0 +1,1523 @@
+{
+  "source": "HuBMAP HRA 3D Reference Organ Set for Female, v1.10, modelled on the Visible Human Female",
+  "license": "CC-BY-4.0",
+  "attribution": "Browne, Kristen, and Heidi Schlehlein. 2026. 3D Reference Organ Set for Female, v1.10. https://doi.org/10.48539/HBM637.DWBM.744. HuBMAP CCF 3D Reference Object Library, https://humanatlas.io/3d-reference-library. Licensed under CC BY 4.0. Source imagery: Visible Human Dataset, U.S. National Library of Medicine (Spitzer and Whitlock 2002).",
+  "license_note": "LICENSES/HUBMAP-HRA.md",
+  "source_url": "https://cdn.humanatlas.io/digital-objects/ref-organ/united-female/v1.10/assets/3d-vh-f-united.glb",
+  "metadata_url": "https://cdn.humanatlas.io/digital-objects/ref-organ/united-female/v1.10/metadata.json",
+  "doi": "https://doi.org/10.48539/HBM637.DWBM.744",
+  "citation": "Browne, Kristen, and Heidi Schlehlein. 2026. 3D Reference Organ Set for Female, v1.10. https://doi.org/10.48539/HBM637.DWBM.744.",
+  "vhf_published_stature_m": 1.712,
+  "source_stature_m": 1.657778023403052,
+  "source_stature_note": "Measured crown-to-toe of VH_F_skin in the v1.10 united GLB (the organ set is not a complete body; published VHF stature is 1.712 m).",
+  "ansur_stature_m": 1.62843,
+  "scale": 0.9822967713477062,
+  "verts": 47905,
+  "tris": 148212,
+  "organs": 25,
+  "index_format": "uint16-local",
+  "bytes": 1464168,
+  "gzip_bytes": 1101245,
+  "bbox": {
+    "miny": 0.7276670373093611,
+    "maxy": 1.619664240827124
+  },
+  "catalog": [
+    {
+      "id": "brain",
+      "uk": "мозок",
+      "latin": "encephalon",
+      "english": "brain",
+      "ontology": "UBERON:0000955",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 0,
+      "verts": 7822,
+      "i0": 0,
+      "indices": 109845,
+      "parts": [
+        "VH_F_optic_chiasm",
+        "Allen_olfactory_bulb_L",
+        "Allen_anterior_olfactory_nucleus_L",
+        "Allen_piriform_region_L",
+        "Allen_frontal_agranular_insular_cortex_area_Fl_L",
+        "Allen_temporal_agranular_insular_cortex_area_Tl_L",
+        "Allen_head_of_caudate_L",
+        "Allen_body_of_caudate_L",
+        "Allen_tail_of_caudate_L",
+        "Allen_putamen_L",
+        "Allen_nucleus_accumbens_L",
+        "Allen_external_segment_of_globus_pallidus_L",
+        "Allen_internal_segment_of_globus_pallidus_L",
+        "Allen_claustrum_L",
+        "Allen_basal_forebrain_L",
+        "Allen_septal_nuclei_L",
+        "Allen_amygdaloid_complex_L",
+        "Allen_anterior_amygdaloid_area_L",
+        "Allen_central_nuclear_group_L",
+        "Allen_lateral_nucleus_L",
+        "Allen_basolateral_nucleus_basal_nucleus_L",
+        "Allen_basomedial_nucleus_accessory_basal_nucleus_L",
+        "Allen_anterior_cortical_nucleus_L",
+        "Allen_posterior_cortical_nucleus_L",
+        "Allen_medial_nucleus_L",
+        "Allen_amygdalohippocampal_area_L",
+        "Allen_bed_nucleus_of_stria_terminalis_L",
+        "Allen_thalamus_L",
+        "Allen_anterior_nuclear_complex_of_thalamus_L",
+        "Allen_lateral_dorsal_nucleus_of_thalamus_L",
+        "Allen_mediodorsal_nucleus_of_thalamus_L",
+        "Allen_reuniens_nucleus_medioventral_nucleus_of_thalamus_L",
+        "Allen_lateral_posterior_nucleus_of_thalamus_L",
+        "Allen_pulvinar_of_thalamus_L",
+        "Allen_ventral_anterior_nucleus_of_thalamus_L",
+        "Allen_ventral_lateral_nucleus_of_thalamus_L",
+        "Allen_ventral_posterior_lateral_nucleus_L",
+        "Allen_ventral_posterior_medial_nucleus_L",
+        "Allen_dorsal_lateral_geniculate_nucleus_L",
+        "Allen_medial_geniculate_nuclei_L",
+        "Allen_centromedian_nucleus_of_thalamus_L",
+        "Allen_parafascicular_nucleus_of_thalamus_L",
+        "Allen_habenular_nuclei_L",
+        "Allen_pineal_body_L",
+        "Allen_zona_incerta_L",
+        "Allen_supraoptic_region_of_HTH_L",
+        "Allen_preoptic_region_of_HTH_L",
+        "Allen_tuberal_region_of_HTH_L",
+        "Allen_white_matter_of_forebrain_L",
+        "Allen_anterior_commissure_L",
+        "Allen_corpus_callosum_L",
+        "Allen_fornix_L",
+        "Allen_mammillothalamic_tract_L",
+        "Allen_optic_tract_L",
+        "Allen_anterior_horn_of_lateral_ventricle_L",
+        "Allen_body_of_lateral_ventricle_L",
+        "Allen_posterior_horn_of_lateral_ventricle_L",
+        "Allen_inferior_horn_of_lateral_ventricle_L",
+        "Allen_third_ventricle_L",
+        "Allen_cerebellar_vermis_L",
+        "Allen_cerebellar_deep_nuclei_L",
+        "Allen_white_matter_of_hindbrain_L",
+        "Allen_olfactory_tract_L",
+        "Allen_primary_motor_cortex_L",
+        "Allen_superior_frontal_gyrus_L",
+        "Allen_middle_frontal_gyrus_L",
+        "Allen_inferior_frontal_gyrus_triangular_part_L",
+        "Allen_inferior_frontal_gyrus_opercular_part_L",
+        "Allen_gyrus_rectus_straight_gyrus_L",
+        "Allen_medial_orbital_gyrus_L",
+        "Allen_anterior_intermediate_orbital_gyrus_L",
+        "Allen_posterior_intermediate_orbital_gyrus_L",
+        "Allen_lateral_orbital_gyrus_L",
+        "Allen_paracentral_lobule_rostral_part_L",
+        "Allen_frontal_operculum_L",
+        "Allen_postcentral_gyrus_L",
+        "Allen_supraparietal_lobule_L",
+        "Allen_supramarginal_gyrus_L",
+        "Allen_angular_gyrus_L",
+        "Allen_precuneus_L",
+        "Allen_paracentral_lobule_caudal_part_L",
+        "Allen_superior_temporal_gyrus_L",
+        "Allen_middle_temporal_gyrus_L",
+        "Allen_inferior_temporal_gyrus_L",
+        "Allen_occipitotemporal_fusiform_gyrus_temporal_part_L",
+        "Allen_transverse_temporal_gyrus_Heschls_gyrus_L",
+        "Allen_planum_temporale_L",
+        "Allen_temporal_pole_L",
+        "Allen_planum_polare_L",
+        "Allen_occipital_pole_L",
+        "Allen_cuneus_L",
+        "Allen_lingual_gyrus_medial_occipitotemporal_gyrus_L",
+        "Allen_lateral_occipitotemporal_fusiform_gyrus_occipital_part_L",
+        "Allen_inferior_occipital_gyrus_L",
+        "Allen_superior_occipital_gyrus_L",
+        "Allen_cingulate_gyrus_rostral_anterior_part_L",
+        "Allen_cingulate_gyrus_caudal_posterior_part_L",
+        "Allen_ingulo_parahippocampal_isthmus_L",
+        "Allen_subcallosal_gyrus_parolfactory_gyrus_L",
+        "Allen_anterior_parahippocampal_gyrus_L",
+        "Allen_posterior_parahippocampal_gyrus_L",
+        "Allen_gyrus_ambiens_L",
+        "Allen_long_insular_gyri_L",
+        "Allen_short_insular_gyri_L",
+        "Allen_limen_insula_L",
+        "Allen_pretectal_region_L",
+        "Allen_substantia_nigra_L",
+        "Allen_superior_colliculus_L",
+        "Allen_cerebral_peduncle_crus_cerebri_L",
+        "Allen_superior_cerebellar_peduncle_brachium_conjunctivum_L",
+        "Allen_paravermis_of_cerebellum_L",
+        "Allen_lateral_hemisphere_of_cerebellum_L",
+        "Allen_basilar_part_of_pons_L",
+        "Allen_pontine_tegmentum_L",
+        "Allen_pyramidal_part_of_medulla_oblongata_L",
+        "Allen_tegmentum_of_medulla_oblongata_L",
+        "Allen_inferior_olive_L",
+        "Allen_middle_cerebellar_peduncle_L",
+        "Allen_fourth_ventricle_L",
+        "Allen_central_canal_of_medulla_oblongata_L",
+        "Allen_midline_nuclear_complex_L",
+        "Allen_lateral_olfactory_gyrus_L",
+        "Allen_parietal_operculum_L",
+        "Allen_optic_radiation_L",
+        "Allen_posteroventral_putamen_L",
+        "Allen_atrium_of_lateral_ventricle_L",
+        "Allen_paracingulate_gyrus_L",
+        "Allen_rostral_gyrus_L",
+        "Allen_frontomarginal_gyrus_L",
+        "Allen_frontal_pole_L",
+        "Allen_inferior_cerebellar_peduncle_L",
+        "Allen_perirhinal_gyrus_rostral_part_of_FuGt_L",
+        "Allen_head_of_hippocampus_L",
+        "Allen_body_of_hippocampus_L",
+        "Allen_tail_of_hippocampus_L",
+        "Allen_olfactory_bulb_R",
+        "Allen_anterior_olfactory_nucleus_R",
+        "Allen_piriform_region_R",
+        "Allen_frontal_agranular_insular_cortex_area_Fl_R",
+        "Allen_temporal_agranular_insular_cortex_area_Tl_R",
+        "Allen_head_of_caudate_R",
+        "Allen_body_of_caudate_R",
+        "Allen_tail_of_caudate_R",
+        "Allen_putamen_R",
+        "Allen_nucleus_accumbens_R",
+        "Allen_external_segment_of_globus_pallidus_R",
+        "Allen_internal_segment_of_globus_pallidus_R",
+        "Allen_claustrum_R",
+        "Allen_basal_forebrain_R",
+        "Allen_septal_nuclei_R",
+        "Allen_amygdaloid_complex_R",
+        "Allen_anterior_amygdaloid_area_R",
+        "Allen_central_nuclear_group_R",
+        "Allen_lateral_nucleus_R",
+        "Allen_basolateral_nucleus_basal_nucleus_R",
+        "Allen_basomedial_nucleus_accessory_basal_nucleus_R",
+        "Allen_anterior_cortical_nucleus_R",
+        "Allen_posterior_cortical_nucleus_R",
+        "Allen_medial_nucleus_R",
+        "Allen_amygdalohippocampal_area_R",
+        "Allen_bed_nucleus_of_stria_terminalis_R",
+        "Allen_thalamus_R",
+        "Allen_anterior_nuclear_complex_of_thalamus_R",
+        "Allen_lateral_dorsal_nucleus_of_thalamus_R",
+        "Allen_mediodorsal_nucleus_of_thalamus_R",
+        "Allen_reuniens_nucleus_medioventral_nucleus_of_thalamus_R",
+        "Allen_lateral_posterior_nucleus_of_thalamus_R",
+        "Allen_pulvinar_of_thalamus_R",
+        "Allen_ventral_anterior_nucleus_of_thalamus_R",
+        "Allen_ventral_lateral_nucleus_of_thalamus_R",
+        "Allen_ventral_posterior_lateral_nucleus_R",
+        "Allen_ventral_posterior_medial_nucleus_R",
+        "Allen_dorsal_lateral_geniculate_nucleus_R",
+        "Allen_medial_geniculate_nuclei_R",
+        "Allen_centromedian_nucleus_of_thalamus_R",
+        "Allen_parafascicular_nucleus_of_thalamus_R",
+        "Allen_habenular_nuclei_R",
+        "Allen_pineal_body_R",
+        "Allen_zona_incerta_R",
+        "Allen_supraoptic_region_of_HTH_R",
+        "Allen_white_matter_of_forebrain_R",
+        "Allen_anterior_commissure_R",
+        "Allen_corpus_callosum_R",
+        "Allen_fornix_R",
+        "Allen_mammillothalamic_tract_R",
+        "Allen_optic_tract_R",
+        "Allen_anterior_horn_of_lateral_ventricle_R",
+        "Allen_body_of_lateral_ventricle_R",
+        "Allen_posterior_horn_of_lateral_ventricle_R",
+        "Allen_inferior_horn_of_lateral_ventricle_R",
+        "Allen_third_ventricle_R",
+        "Allen_cerebellar_vermis_R",
+        "Allen_cerebellar_deep_nuclei_R",
+        "Allen_white_matter_of_hindbrain_R",
+        "Allen_olfactory_tract_R",
+        "Allen_primary_motor_cortex_R",
+        "Allen_superior_frontal_gyrus_R",
+        "Allen_middle_frontal_gyrus_R",
+        "Allen_inferior_frontal_gyrus_triangular_part_R",
+        "Allen_inferior_frontal_gyrus_opercular_part_R",
+        "Allen_gyrus_rectus_straight_gyrus_R",
+        "Allen_medial_orbital_gyrus_R",
+        "Allen_anterior_intermediate_orbital_gyrus_R",
+        "Allen_posterior_intermediate_orbital_gyrus_R",
+        "Allen_lateral_orbital_gyrus_R",
+        "Allen_paracentral_lobule_rostral_part_R",
+        "Allen_frontal_operculum_R",
+        "Allen_postcentral_gyrus_R",
+        "Allen_supraparietal_lobule_R",
+        "Allen_supramarginal_gyrus_R",
+        "Allen_angular_gyrus_R",
+        "Allen_precuneus_R",
+        "Allen_paracentral_lobule_caudal_part_R",
+        "Allen_superior_temporal_gyrus_R",
+        "Allen_middle_temporal_gyrus_R",
+        "Allen_inferior_temporal_gyrus_R",
+        "Allen_occipitotemporal_fusiform_gyrus_temporal_part_R",
+        "Allen_transverse_temporal_gyrus_Heschls_gyrus_R",
+        "Allen_planum_temporale_R",
+        "Allen_temporal_pole_R",
+        "Allen_planum_polare_R",
+        "Allen_occipital_pole_R",
+        "Allen_cuneus_R",
+        "Allen_lingual_gyrus_medial_occipitotemporal_gyrus_R",
+        "Allen_lateral_occipitotemporal_fusiform_gyrus_occipital_part_R",
+        "Allen_inferior_occipital_gyrus_R",
+        "Allen_superior_occipital_gyrus_R",
+        "Allen_cingulate_gyrus_rostral_anterior_part_R",
+        "Allen_cingulate_gyrus_caudal_posterior_part_R",
+        "Allen_ingulo_parahippocampal_isthmus_R",
+        "Allen_subcallosal_gyrus_parolfactory_gyrus_R",
+        "Allen_anterior_parahippocampal_gyrus_R",
+        "Allen_posterior_parahippocampal_gyrus_R",
+        "Allen_gyrus_ambiens_R",
+        "Allen_long_insular_gyri_R",
+        "Allen_short_insular_gyri_R",
+        "Allen_limen_insula_R",
+        "Allen_pretectal_region_R",
+        "Allen_red_nucleus_R",
+        "Allen_substantia_nigra_R",
+        "Allen_superior_colliculus_R",
+        "Allen_inferior_colliculus_R",
+        "Allen_cerebral_peduncle_crus_cerebri_R",
+        "Allen_superior_cerebellar_peduncle_brachium_conjunctivum_R",
+        "Allen_paravermis_of_cerebellum_R",
+        "Allen_lateral_hemisphere_of_cerebellum_R",
+        "Allen_basilar_part_of_pons_R",
+        "Allen_pontine_tegmentum_R",
+        "Allen_pyramidal_part_of_medulla_oblongata_R",
+        "Allen_tegmentum_of_medulla_oblongata_R",
+        "Allen_inferior_olive_R",
+        "Allen_inferior_cerebellar_peduncle_R",
+        "Allen_middle_cerebellar_peduncle_R",
+        "Allen_fourth_ventricle_R",
+        "Allen_central_canal_of_medulla_oblongata_R",
+        "Allen_midline_nuclear_complex_R",
+        "Allen_lateral_olfactory_gyrus_R",
+        "Allen_parietal_operculum_R",
+        "Allen_optic_radiation_R",
+        "Allen_posteroventral_putamen_R",
+        "Allen_atrium_of_lateral_ventricle_R",
+        "Allen_paracingulate_gyrus_R",
+        "Allen_rostral_gyrus_R",
+        "Allen_frontomarginal_gyrus_R",
+        "Allen_frontal_pole_R",
+        "Allen_perirhinal_gyrus_rostral_part_of_FuGt_R",
+        "Allen_hypothalamus_L",
+        "Allen_hypothalamus_R",
+        "Allen_subthalamic_nucleus_R",
+        "Allen_mammillary_region_of_HTH_R",
+        "Allen_midbrain_tegmentum_R",
+        "Allen_tuberal_region_of_HTH_R",
+        "Allen_preoptic_region_of_HTH_R",
+        "Allen_midbrain_tegmentum_L",
+        "Allen_red_nucleus_L",
+        "Allen_inferior_colliculus_L",
+        "Allen_mammillary_region_of_HTH_L",
+        "Allen_subthalamic_nucleus_L",
+        "Allen_head_of_hippocampus_R",
+        "Allen_body_of_hippocampus_R",
+        "Allen_tail_of_hippocampus_R"
+      ],
+      "centroid": [
+        0.00037488625937512153,
+        1.5522353535582627,
+        -0.05628214078063993
+      ],
+      "bbox": {
+        "min": [
+          -0.06667077197571057,
+          1.4775935639355093,
+          -0.10650076943055715
+        ],
+        "max": [
+          0.06628595309893422,
+          1.619664240827124,
+          0.017652101440993065
+        ]
+      }
+    },
+    {
+      "id": "eye_l",
+      "uk": "ліве око",
+      "latin": "oculus sinister",
+      "english": "eye_l",
+      "ontology": "UBERON:0004548",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 7822,
+      "verts": 525,
+      "i0": 109845,
+      "indices": 7794,
+      "parts": [
+        "VH_F_retina_L",
+        "VH_F_fovea_L",
+        "VH_F_macula_lutea_L",
+        "VH_F_optic_disc_L",
+        "VH_F_palpebral_conjunctiva_of_left_upper_eyelid",
+        "VH_F_palpebral_conjunctiva_of_left_lower_eyelid",
+        "VH_F_vitreous_humor_L",
+        "VH_F_cornea_L",
+        "VH_F_bulbar_conjunctiva_L",
+        "VH_F_iris_L",
+        "VH_F_trabecular_meshwork_L",
+        "VH_F_ciliary_body_L",
+        "VH_F_ciliary_muscle_L",
+        "VH_F_aqueous_humor_L",
+        "VH_F_schlemms_canal_L",
+        "VH_F_lens_L",
+        "VH_F_corneo_scleral_junction_L",
+        "VH_F_ora_serrata_of_retina_L",
+        "VH_F_ciliary_processes_L",
+        "VH_F_pupil_L",
+        "VH_F_optic_choroid_L",
+        "VH_F_sclera_L"
+      ],
+      "centroid": [
+        0.036959560830993235,
+        1.5299942636627462,
+        0.017984946351418517
+      ],
+      "bbox": {
+        "min": [
+          0.024955228364749647,
+          1.5192235007587835,
+          0.0067629688415305755
+        ],
+        "max": [
+          0.04835196375332967,
+          1.5407567072558574,
+          0.030090496066592507
+        ]
+      }
+    },
+    {
+      "id": "eye_r",
+      "uk": "праве око",
+      "latin": "oculus dexter",
+      "english": "eye_r",
+      "ontology": "UBERON:0004549",
+      "joint": "head",
+      "jointIndex": 4,
+      "v0": 8347,
+      "verts": 533,
+      "i0": 117639,
+      "indices": 7920,
+      "parts": [
+        "VH_F_retina_R",
+        "VH_F_fovea_R",
+        "VH_F_macula_lutea_R",
+        "VH_F_optic_disc_R",
+        "VH_F_palpebral_conjunctiva_of_right_upper_eyelid",
+        "VH_F_palpebral_conjunctiva_of_right_lower_eyelid",
+        "VH_F_sclera_R",
+        "VH_F_optic_choroid_R",
+        "VH_F_pupil_R",
+        "VH_F_ciliary_processes_R",
+        "VH_F_ora_serrata_of_retina_R",
+        "VH_F_corneo_scleral_junction_R",
+        "VH_F_lens_R",
+        "VH_F_schlemms_canal_R",
+        "VH_F_aqueous_humor_R",
+        "VH_F_ciliary_body_R",
+        "VH_F_ciliary_muscle_R",
+        "VH_F_trabecular_meshwork_R",
+        "VH_F_iris_R",
+        "VH_F_bulbar_conjunctiva_R",
+        "VH_F_cornea_R",
+        "VH_F_vitreous_humor_R"
+      ],
+      "centroid": [
+        -0.034755423527641285,
+        1.5302498399722917,
+        0.018709938127347548
+      ],
+      "bbox": {
+        "min": [
+          -0.04575452118821112,
+          1.5193125232460427,
+          0.00704458514066582
+        ],
+        "max": [
+          -0.024230328752157203,
+          1.5408734921328051,
+          0.030252733468788044
+        ]
+      }
+    },
+    {
+      "id": "heart",
+      "uk": "серце",
+      "latin": "cor",
+      "english": "heart",
+      "ontology": "UBERON:0000948",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 8880,
+      "verts": 5340,
+      "i0": 125559,
+      "indices": 41982,
+      "parts": [
+        "VH_F_interventricular_septum",
+        "VH_F_left_cardiac_atrium",
+        "VH_F_left_ventricle",
+        "VH_F_right_cardiac_atrium",
+        "VH_F_right_ventricle",
+        "VH_F_papillary_muscle_of_heart_ant",
+        "VH_F_papillary_muscle_of_heart_antlat",
+        "VH_F_papillary_muscle_of_heart_med",
+        "VH_F_papillary_muscle_of_heart_pos",
+        "VH_F_papillary_muscle_of_heart_posmed"
+      ],
+      "centroid": [
+        0.03949106205799477,
+        1.2077888647986492,
+        0.09426502130353813
+      ],
+      "bbox": {
+        "min": [
+          -0.04202372506902864,
+          1.1506496419103012,
+          0.051270220482386025
+        ],
+        "max": [
+          0.1258258524429928,
+          1.280039645563676,
+          0.12581087340044889
+        ]
+      }
+    },
+    {
+      "id": "lung_l",
+      "uk": "ліва легеня",
+      "latin": "pulmo sinister",
+      "english": "lung_l",
+      "ontology": "UBERON:0001004",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 14220,
+      "verts": 3802,
+      "i0": 167541,
+      "indices": 24099,
+      "parts": [
+        "VH_F_hilum_L",
+        "VH_F_hilum_upper_L",
+        "VH_F_lingula_superior_bronchopulmonary_segment",
+        "VH_F_left_anterior_bronchopulmonary_segment",
+        "VH_F_left_apical_bronchopulmonary_segment",
+        "VH_F_left_posterior_bronchopulmonary_segment",
+        "VH_F_lingula_inferior_bronchopulmonary_segment",
+        "VH_F_left_superior_bronchopulmonary_segment",
+        "VH_F_left_posterior_basal_bronchopulmonary_segment",
+        "VH_F_left_anterior_basal_bronchopulmonary_segment",
+        "VH_F_left_lateral_basal_bronchopulmonary_segment",
+        "VH_F_left_medial_basal_bronchopulmonary_segment",
+        "VH_F_hilum_lower_L"
+      ],
+      "centroid": [
+        0.07251054889403591,
+        1.2512694844050538,
+        0.04513133497456242
+      ],
+      "bbox": {
+        "min": [
+          0.008544101899751341,
+          1.1242844270686196,
+          -0.012863994588329847
+        ],
+        "max": [
+          0.13065838349017544,
+          1.3713309688402482,
+          0.11977638928364764
+        ]
+      }
+    },
+    {
+      "id": "lung_r",
+      "uk": "права легеня",
+      "latin": "pulmo dexter",
+      "english": "lung_r",
+      "ontology": "UBERON:0001003",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 18022,
+      "verts": 4548,
+      "i0": 191640,
+      "indices": 30648,
+      "parts": [
+        "VH_F_hilum_R",
+        "VH_F_right_medial_basal_bronchopulmonary_segment",
+        "VH_F_right_posterior_basal_bronchopulmonary_segment",
+        "VH_F_right_anterior_basal_bronchopulmonary_segment",
+        "VH_F_right_lateral_basal_bronchopulmonary_segment",
+        "VH_F_right_superior_bronchopulmonary_segment",
+        "VH_F_hilum_lower_R",
+        "VH_F_right_medial_bronchopulmonary_segment",
+        "VH_F_right_lateral_bronchopulmonary_segmennt",
+        "VH_F_hilum_middle_R",
+        "VH_F_right_anterior_bronchopulmonary_segm",
+        "VH_F_right_apical_bronchopulmonary_segment",
+        "VH_F_right_posterior_bronchopulmonary_segment",
+        "VH_F_hilum_upper_R"
+      ],
+      "centroid": [
+        -0.06100705715507351,
+        1.2434339624378408,
+        0.0639577011997799
+      ],
+      "bbox": {
+        "min": [
+          -0.12110877168638426,
+          1.154647135592347,
+          0.004567275204631724
+        ],
+        "max": [
+          0.005334253601806829,
+          1.355083982040087,
+          0.11996526842477734
+        ]
+      }
+    },
+    {
+      "id": "trachea",
+      "uk": "трахея",
+      "latin": "trachea",
+      "english": "trachea",
+      "ontology": "UBERON:0003126",
+      "joint": "neck",
+      "jointIndex": 3,
+      "v0": 22570,
+      "verts": 328,
+      "i0": 222288,
+      "indices": 3087,
+      "parts": [
+        "VH_F_trachea",
+        "VH_F_tracheal_cartilage",
+        "VH_F_carina"
+      ],
+      "centroid": [
+        -0.0026910857500531808,
+        1.3307192711788183,
+        0.05038887081634223
+      ],
+      "bbox": {
+        "min": [
+          -0.014298662210930691,
+          1.2850883427250246,
+          0.029553316900713986
+        ],
+        "max": [
+          0.01052697056687912,
+          1.3908253919506883,
+          0.07512160787054802
+        ]
+      }
+    },
+    {
+      "id": "thymus",
+      "uk": "вилочкова залоза",
+      "latin": "thymus",
+      "english": "thymus",
+      "ontology": "UBERON:0002370",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 22898,
+      "verts": 673,
+      "i0": 225375,
+      "indices": 4311,
+      "parts": [
+        "VH_F_thymus_lobe_L",
+        "VH_F_thymus_lobe_R"
+      ],
+      "centroid": [
+        0.017867473532922916,
+        1.2687570346792263,
+        0.09496239933540086
+      ],
+      "bbox": {
+        "min": [
+          -0.014002519555085588,
+          1.2148556578034542,
+          0.0745983193933549
+        ],
+        "max": [
+          0.06871692744795165,
+          1.3349025374947547,
+          0.11358316244949425
+        ]
+      }
+    },
+    {
+      "id": "liver",
+      "uk": "печінка",
+      "latin": "hepar",
+      "english": "liver",
+      "ontology": "UBERON:0002107",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 23571,
+      "verts": 6245,
+      "i0": 229686,
+      "indices": 60585,
+      "parts": [
+        "VH_F_porta_hepatis",
+        "VH_F_capsule_of_the_liver",
+        "VH_F_bare_area_of_liver",
+        "VH_F_diaphragmatic_surface_of_liver",
+        "VH_F_left_anterolateral_segment",
+        "VH_F_left_superomedial_segment",
+        "VH_F_left_superomedial_segment1",
+        "VH_F_left_inferomedial_segment",
+        "VH_F_quadrate_lobe",
+        "VH_F_right_anterosuperior_segment",
+        "VH_F_right_posteroinferior_segment",
+        "VH_F_right_posterosuperior_segment",
+        "VH_F_right_anteroinferior_segment",
+        "VH_F_caudate_lobe"
+      ],
+      "centroid": [
+        -0.028892180553095982,
+        1.1122998139614542,
+        0.04608694389133863
+      ],
+      "bbox": {
+        "min": [
+          -0.14058392800265257,
+          1.0366967720766656,
+          -0.03288140490821711
+        ],
+        "max": [
+          0.11997146437802018,
+          1.2032640543970727,
+          0.10242165597535081
+        ]
+      }
+    },
+    {
+      "id": "gallbladder",
+      "uk": "жовчний міхур",
+      "latin": "vesica biliaris",
+      "english": "gallbladder",
+      "ontology": "UBERON:0002110",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 29816,
+      "verts": 605,
+      "i0": 290271,
+      "indices": 4230,
+      "parts": [
+        "VH_F_gallbladder"
+      ],
+      "centroid": [
+        -0.0758391930561017,
+        1.0443591864640434,
+        0.048484371487529744
+      ],
+      "bbox": {
+        "min": [
+          -0.09480384598324765,
+          1.0302380586295123,
+          0.030200506423600743
+        ],
+        "max": [
+          -0.048645729567720765,
+          1.0666034315748292,
+          0.07143507458408983
+        ]
+      }
+    },
+    {
+      "id": "spleen",
+      "uk": "селезінка",
+      "latin": "splen",
+      "english": "spleen",
+      "ontology": "UBERON:0002106",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 30421,
+      "verts": 1181,
+      "i0": 294501,
+      "indices": 7107,
+      "parts": [
+        "VH_F_gastric_surface_of_spleen",
+        "VH_F_diaphragmatic_surface_of_spleen",
+        "VH_F_colic_surface_of_spleen",
+        "VH_F_hilum_of_spleen",
+        "VH_F_renal_surface_of_spleen"
+      ],
+      "centroid": [
+        0.09768511236756226,
+        1.1055127330499763,
+        0.053940341688597036
+      ],
+      "bbox": {
+        "min": [
+          0.042938791360816554,
+          1.0583808527845704,
+          0.029055692858188487
+        ],
+        "max": [
+          0.14774067631134047,
+          1.1603472227549942,
+          0.08581193045380216
+        ]
+      }
+    },
+    {
+      "id": "pancreas",
+      "uk": "підшлункова залоза",
+      "latin": "pancreas",
+      "english": "pancreas",
+      "ontology": "UBERON:0001264",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 31602,
+      "verts": 1097,
+      "i0": 301608,
+      "indices": 6636,
+      "parts": [
+        "VH_F_tail_of_pancreas",
+        "VH_F_body_of_pancreas",
+        "VH_F_ucinate_process1",
+        "VH_F_head_of_pancreas",
+        "VH_F_neck_of_pancreas"
+      ],
+      "centroid": [
+        0.0343509567019917,
+        1.0438067309265915,
+        0.054490441305952764
+      ],
+      "bbox": {
+        "min": [
+          -0.05161473448470055,
+          1.0133441543735537,
+          0.016212510406633237
+        ],
+        "max": [
+          0.1373626746903227,
+          1.0666640230487787,
+          0.08238848072789048
+        ]
+      }
+    },
+    {
+      "id": "kidney_l",
+      "uk": "ліва нирка",
+      "latin": "ren sinister",
+      "english": "kidney_l",
+      "ontology": "UBERON:0004538",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 32699,
+      "verts": 2596,
+      "i0": 308244,
+      "indices": 28698,
+      "parts": [
+        "VH_F_kidney_capsule_L",
+        "VH_F_hilum_of_kidney_L",
+        "VH_F_renal_papilla_L_a",
+        "VH_F_renal_papilla_L_b",
+        "VH_F_renal_papilla_L_c",
+        "VH_F_renal_papilla_L_d",
+        "VH_F_renal_papilla_L_e",
+        "VH_F_renal_papilla_L_f",
+        "VH_F_renal_papilla_L_g",
+        "VH_F_renal_papilla_L_h",
+        "VH_F_renal_papilla_L_i",
+        "VH_F_renal_papilla_L_j",
+        "VH_F_renal_papilla_L_k",
+        "VH_F_renal_pyramid_L_a",
+        "VH_F_renal_pyramid_L_b",
+        "VH_F_renal_pyramid_L_c",
+        "VH_F_renal_pyramid_L_d",
+        "VH_F_renal_pyramid_L_e",
+        "VH_F_renal_pyramid_L_f",
+        "VH_F_renal_pyramid_L_g",
+        "VH_F_renal_pyramid_L_h",
+        "VH_F_renal_pyramid_L_i",
+        "VH_F_renal_pyramid_L_j",
+        "VH_F_renal_pyramid_L_k",
+        "VH_F_renal_column_L",
+        "VH_F_outer_cortex_of_kidney_L"
+      ],
+      "centroid": [
+        0.09161793933853994,
+        1.0131319503500484,
+        0.05180508525136889
+      ],
+      "bbox": {
+        "min": [
+          0.05387688595705233,
+          0.9522091668468118,
+          0.020195612004725548
+        ],
+        "max": [
+          0.13060368759034324,
+          1.0724329296121382,
+          0.08459112892469169
+        ]
+      }
+    },
+    {
+      "id": "kidney_r",
+      "uk": "права нирка",
+      "latin": "ren dexter",
+      "english": "kidney_r",
+      "ontology": "UBERON:0004539",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 35295,
+      "verts": 2198,
+      "i0": 336942,
+      "indices": 25359,
+      "parts": [
+        "VH_F_kidney_capsule_R",
+        "VH_F_hilum_of_kidney_R",
+        "VH_F_outer_cortex_of_kidney_R",
+        "VH_F_renal_column_R",
+        "VH_F_renal_papilla_R_a",
+        "VH_F_renal_papilla_R_b",
+        "VH_F_renal_papilla_R_c",
+        "VH_F_renal_papilla_R_d",
+        "VH_F_renal_papilla_R_e",
+        "VH_F_renal_papilla_R_f",
+        "VH_F_renal_papilla_R_g",
+        "VH_F_renal_papilla_R_h",
+        "VH_F_renal_papilla_R_i",
+        "VH_F_renal_papilla_R_j",
+        "VH_F_renal_pyramid_R_a",
+        "VH_F_renal_pyramid_R_b",
+        "VH_F_renal_pyramid_R_c",
+        "VH_F_renal_pyramid_R_d",
+        "VH_F_renal_pyramid_R_e",
+        "VH_F_renal_pyramid_R_f",
+        "VH_F_renal_pyramid_R_g",
+        "VH_F_renal_pyramid_R_h",
+        "VH_F_renal_pyramid_R_i",
+        "VH_F_renal_pyramid_R_j"
+      ],
+      "centroid": [
+        -0.07590996440952182,
+        1.0234195588804118,
+        0.051705537671822746
+      ],
+      "bbox": {
+        "min": [
+          -0.11385349313153045,
+          0.9733639502916326,
+          0.021258479765944412
+        ],
+        "max": [
+          -0.03364220681466242,
+          1.0699261624812413,
+          0.081815694089651
+        ]
+      }
+    },
+    {
+      "id": "ureter_l",
+      "uk": "лівий сечовід",
+      "latin": "ureter sinister",
+      "english": "ureter_l",
+      "ontology": "UBERON:0000056",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 37493,
+      "verts": 138,
+      "i0": 362301,
+      "indices": 444,
+      "parts": [
+        "VH_F_left_ureter"
+      ],
+      "centroid": [
+        0.042524404192084087,
+        0.8868164699592485,
+        -0.06703901436652199
+      ],
+      "bbox": {
+        "min": [
+          0.01641805618315225,
+          0.788722635848975,
+          -0.09465003543243791
+        ],
+        "max": [
+          0.07357553248550543,
+          1.0014217293746774,
+          -0.05279123018138671
+        ]
+      }
+    },
+    {
+      "id": "ureter_r",
+      "uk": "правий сечовід",
+      "latin": "ureter dexter",
+      "english": "ureter_r",
+      "ontology": "UBERON:0000056",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 37631,
+      "verts": 150,
+      "i0": 362745,
+      "indices": 576,
+      "parts": [
+        "VH_F_right_ureter"
+      ],
+      "centroid": [
+        -0.04599653537342089,
+        0.8998982720297507,
+        -0.06754617382732613
+      ],
+      "bbox": {
+        "min": [
+          -0.0611763600034191,
+          0.790828979479666,
+          -0.09268836625887877
+        ],
+        "max": [
+          -0.029341810087121133,
+          1.0090452514652513,
+          -0.05260177060331518
+        ]
+      }
+    },
+    {
+      "id": "bladder",
+      "uk": "сечовий міхур",
+      "latin": "vesica urinaria",
+      "english": "bladder",
+      "ontology": "UBERON:0001255",
+      "joint": "pelvis",
+      "jointIndex": 0,
+      "v0": 37781,
+      "verts": 591,
+      "i0": 363321,
+      "indices": 4470,
+      "parts": [
+        "VH_F_fundus_of_urinary_bladder_dome",
+        "VH_F_urinary_bladder_neck_smooth_muscle",
+        "VH_F_fundus_of_urinary_bladder_base",
+        "VH_F_trigone_of_urinary_bladder",
+        "VH_F_ureteral_orifice_R",
+        "VH_F_ureteral_orifice_L"
+      ],
+      "centroid": [
+        -0.008746730550322154,
+        0.7884858420957559,
+        -0.038927090113051656
+      ],
+      "bbox": {
+        "min": [
+          -0.03284929337498291,
+          0.7622868971929069,
+          -0.07165209155595206
+        ],
+        "max": [
+          0.016144613400934683,
+          0.8042446187754023,
+          0.0017519839654484913
+        ]
+      }
+    },
+    {
+      "id": "small_intestine",
+      "uk": "тонка кишка",
+      "latin": "intestinum tenue",
+      "english": "small_intestine",
+      "ontology": "UBERON:0002108",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 38372,
+      "verts": 3648,
+      "i0": 367791,
+      "indices": 31965,
+      "parts": [
+        "VH_F_duodenum_superior",
+        "VH_F_duodenal_ampulla",
+        "VH_F_duodenum_descending",
+        "VH_F_sphincter_of_heptopancreatic_ampulla",
+        "VH_F_duodenum_ascending",
+        "VH_F_duodenum_horizontal",
+        "VH_F_jejenum",
+        "VH_F_ileum",
+        "VH_F_ileum_terminal"
+      ],
+      "centroid": [
+        0.00021873624394419915,
+        0.94931848660308,
+        0.034300419385275296
+      ],
+      "bbox": {
+        "min": [
+          -0.08380292579176099,
+          0.8567062855281403,
+          -0.006703829674022027
+        ],
+        "max": [
+          0.08306711031653446,
+          1.0688771241923822,
+          0.08097451258983031
+        ]
+      }
+    },
+    {
+      "id": "large_intestine",
+      "uk": "товста кишка",
+      "latin": "intestinum crassum",
+      "english": "large_intestine",
+      "ontology": "UBERON:0000059",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 42020,
+      "verts": 4490,
+      "i0": 399756,
+      "indices": 34053,
+      "parts": [
+        "VH_F_hepatic_flexure_of_colon",
+        "VH_F_transverse_colon",
+        "VH_F_ascending_colon",
+        "VH_F_vermiform_appendix",
+        "VH_F_descending_colon",
+        "VH_F_ileocecal_valve",
+        "VH_F_caecum",
+        "VH_F_rectum",
+        "VH_F_sigmoid_colon",
+        "VH_F_splenic_flexure_of_colon"
+      ],
+      "centroid": [
+        0.004924050899000508,
+        0.9253161698967081,
+        0.03735550264659504
+      ],
+      "bbox": {
+        "min": [
+          -0.12326321544023852,
+          0.7665521852962512,
+          -0.09426404747699048
+        ],
+        "max": [
+          0.1346496404289257,
+          1.05519889923772,
+          0.10960269571799994
+        ]
+      }
+    },
+    {
+      "id": "uterus",
+      "uk": "матка",
+      "latin": "uterus",
+      "english": "uterus",
+      "ontology": "UBERON:0000995",
+      "joint": "pelvis",
+      "jointIndex": 0,
+      "v0": 46510,
+      "verts": 391,
+      "i0": 433809,
+      "indices": 3408,
+      "parts": [
+        "VH_F_abdominal_ostium_of_uterine_tube",
+        "VH_F_body_of_uterus",
+        "VH_F_fundus_of_uterus",
+        "VH_F_cornua",
+        "VH_F_lower_uterine_segment",
+        "VH_F_posterior_wall_of_uterus",
+        "VH_F_anterior_wall_of_uterus",
+        "VH_F_cervix",
+        "VH_F_internal_cervical_os",
+        "VH_F_external_cervical_os"
+      ],
+      "centroid": [
+        -0.005627570354383755,
+        0.8111585637315721,
+        -0.06174505028851592
+      ],
+      "bbox": {
+        "min": [
+          -0.029192276027520385,
+          0.7873807634494945,
+          -0.09483974710253967
+        ],
+        "max": [
+          0.015008113077367746,
+          0.8287774509702699,
+          -0.03261807850929861
+        ]
+      }
+    },
+    {
+      "id": "ovary_l",
+      "uk": "лівий яєчник",
+      "latin": "ovarium sinistrum",
+      "english": "ovary_l",
+      "ontology": "UBERON:0002119",
+      "joint": "pelvis",
+      "jointIndex": 0,
+      "v0": 46901,
+      "verts": 95,
+      "i0": 437217,
+      "indices": 558,
+      "parts": [
+        "VH_F_left_ovary"
+      ],
+      "centroid": [
+        0.04936355061498928,
+        0.8374345716702587,
+        -0.0457296202020261
+      ],
+      "bbox": {
+        "min": [
+          0.04364965497675377,
+          0.8269636588780676,
+          -0.049925657359481124
+        ],
+        "max": [
+          0.0551393603135376,
+          0.8501001071589915,
+          -0.04145332449177493
+        ]
+      }
+    },
+    {
+      "id": "ovary_r",
+      "uk": "правий яєчник",
+      "latin": "ovarium dextrum",
+      "english": "ovary_r",
+      "ontology": "UBERON:0002118",
+      "joint": "pelvis",
+      "jointIndex": 0,
+      "v0": 46996,
+      "verts": 98,
+      "i0": 437775,
+      "indices": 576,
+      "parts": [
+        "VH_F_right_ovary"
+      ],
+      "centroid": [
+        -0.06317900862130246,
+        0.8376546920969757,
+        -0.04558122115979147
+      ],
+      "bbox": {
+        "min": [
+          -0.068906782907584,
+          0.8269381898672653,
+          -0.04985064879704029
+        ],
+        "max": [
+          -0.05706654176717673,
+          0.8501758811254688,
+          -0.04150960548731966
+        ]
+      }
+    },
+    {
+      "id": "uterine_tube_l",
+      "uk": "ліва маткова труба",
+      "latin": "tuba uterina sinistra",
+      "english": "uterine_tube_l",
+      "ontology": "UBERON:0003889",
+      "joint": "pelvis",
+      "jointIndex": 0,
+      "v0": 47094,
+      "verts": 173,
+      "i0": 438351,
+      "indices": 1134,
+      "parts": [
+        "VH_F_isthmus_of_fallopian_tube_L",
+        "VH_F_uterine_tube_infundibulum_L",
+        "VH_F_fibria_of_uterine_tube_L",
+        "VH_F_ampulla_of_uterine_tube_L"
+      ],
+      "centroid": [
+        0.043326594287195624,
+        0.8412767396642605,
+        -0.041677667376056854
+      ],
+      "bbox": {
+        "min": [
+          0.01888328061344004,
+          0.8192895643204444,
+          -0.050360903909078984
+        ],
+        "max": [
+          0.05524061441586185,
+          0.8612566127501122,
+          -0.0346348247807225
+        ]
+      }
+    },
+    {
+      "id": "uterine_tube_r",
+      "uk": "права маткова труба",
+      "latin": "tuba uterina dextra",
+      "english": "uterine_tube_r",
+      "ontology": "UBERON:0003889",
+      "joint": "pelvis",
+      "jointIndex": 0,
+      "v0": 47267,
+      "verts": 128,
+      "i0": 439485,
+      "indices": 861,
+      "parts": [
+        "VH_F_isthmus_of_fallopian_tube_R",
+        "VH_F_ampulla_of_uterine_tube_R",
+        "VH_F_fibria_of_uterine_tube_R",
+        "VH_F_uterine_tube_infundibulum_R"
+      ],
+      "centroid": [
+        -0.05599576776800344,
+        0.8424511694561925,
+        -0.045774203956889914
+      ],
+      "bbox": {
+        "min": [
+          -0.06547156205374276,
+          0.8184337565999457,
+          -0.05571427990050292
+        ],
+        "max": [
+          -0.03238562179821276,
+          0.860683691097558,
+          -0.038505541073060146
+        ]
+      }
+    },
+    {
+      "id": "vagina",
+      "uk": "піхва",
+      "latin": "vagina",
+      "english": "vagina",
+      "ontology": "UBERON:0000996",
+      "joint": "pelvis",
+      "jointIndex": 0,
+      "v0": 47395,
+      "verts": 510,
+      "i0": 440346,
+      "indices": 4290,
+      "parts": [
+        "VH_F_vagina",
+        "VH_F_cervicovaginal_junction"
+      ],
+      "centroid": [
+        -0.006657297686846884,
+        0.7680116729592008,
+        -0.08564112448006478
+      ],
+      "bbox": {
+        "min": [
+          -0.027716028100982778,
+          0.7276670373093611,
+          -0.10426283697866202
+        ],
+        "max": [
+          0.014955009089925272,
+          0.8028235604973594,
+          -0.07057874514969598
+        ]
+      }
+    }
+  ],
+  "joints": [
+    "pelvis",
+    "lumbar",
+    "thoracic",
+    "neck",
+    "head",
+    "shoulderL",
+    "elbowL",
+    "wristL",
+    "shoulderR",
+    "elbowR",
+    "wristR",
+    "hipL",
+    "kneeL",
+    "ankleL",
+    "ballL",
+    "hipR",
+    "kneeR",
+    "ankleR",
+    "ballR"
+  ],
+  "volume_fit": {
+    "brain": {
+      "source_ml_after_warp": 1272.7238561346896,
+      "target_ml": 1281.3,
+      "scale": 1.0022411126090016,
+      "result_ml": 1281.300211602739,
+      "applied": true
+    },
+    "heart": {
+      "source_ml_after_warp": 334.71592340279216,
+      "target_ml": 591.4,
+      "scale": 1.2089313751923672,
+      "result_ml": 586.8198364314004,
+      "applied": true
+    },
+    "lung_l": {
+      "source_ml_after_warp": 655.3146982871957,
+      "target_ml": 939.8,
+      "scale": 1.1277041462773154,
+      "result_ml": 965.6627048354403,
+      "applied": true
+    },
+    "lung_r": {
+      "source_ml_after_warp": 1209.7778629852355,
+      "target_ml": 1197.1,
+      "scale": 0.9964945607251524,
+      "result_ml": 1197.5710056270823,
+      "applied": true
+    },
+    "liver": {
+      "source_ml_after_warp": 2754.3584738627287,
+      "target_ml": 2171.1,
+      "scale": 1.0,
+      "result_ml": 2754.3584738627287,
+      "applied": false,
+      "reason": "open-mesh or implausible volume; left at the trunk-warp size"
+    },
+    "spleen": {
+      "source_ml_after_warp": 162.4241522319327,
+      "target_ml": 171.7,
+      "scale": 1.0186849629960824,
+      "result_ml": 171.70000000000002,
+      "applied": true
+    },
+    "pancreas": {
+      "source_ml_after_warp": 75.47134984804043,
+      "target_ml": 68.9,
+      "scale": 0.9700907601773245,
+      "result_ml": 68.89999999999999,
+      "applied": true
+    },
+    "kidney_l": {
+      "source_ml_after_warp": 211.74112454635423,
+      "target_ml": 204.7,
+      "scale": 0.9887903268228652,
+      "result_ml": 204.6999999999997,
+      "applied": true
+    },
+    "kidney_r": {
+      "source_ml_after_warp": 146.23678814482489,
+      "target_ml": 154.6,
+      "scale": 1.0187108925934412,
+      "result_ml": 154.60015159244372,
+      "applied": true
+    },
+    "uterus": {
+      "source_ml_after_warp": 41.86646390309667,
+      "target_ml": 31.4,
+      "scale": 0.9085617631638728,
+      "result_ml": 31.414048182641878,
+      "applied": true
+    },
+    "ovary_l": {
+      "source_ml_after_warp": 0.9674367157884034,
+      "target_ml": 6.43,
+      "scale": 1.0,
+      "result_ml": 0.9674367157884034,
+      "applied": false,
+      "reason": "open-mesh or implausible volume; left at the trunk-warp size"
+    },
+    "ovary_r": {
+      "source_ml_after_warp": 0.9827112647006498,
+      "target_ml": 6.43,
+      "scale": 1.0,
+      "result_ml": 0.9827112647006498,
+      "applied": false,
+      "reason": "open-mesh or implausible volume; left at the trunk-warp size"
+    }
+  },
+  "clamp_verts": {
+    "brain": 59299,
+    "eye_l": 0,
+    "eye_r": 0,
+    "heart": 9106,
+    "lung_l": 497,
+    "lung_r": 510,
+    "trachea": 1710,
+    "thymus": 68,
+    "liver": 0,
+    "gallbladder": 0,
+    "spleen": 0,
+    "pancreas": 0,
+    "kidney_l": 0,
+    "kidney_r": 0,
+    "ureter_l": 0,
+    "ureter_r": 0,
+    "bladder": 0,
+    "small_intestine": 0,
+    "large_intestine": 0,
+    "uterus": 0,
+    "ovary_l": 0,
+    "ovary_r": 0,
+    "uterine_tube_l": 0,
+    "uterine_tube_r": 0,
+    "vagina": 0
+  },
+  "seat": {
+    "heart": {
+      "kind": "ribcage",
+      "dz": 0.14269386156374136
+    },
+    "lung_l": {
+      "kind": "ribcage",
+      "dz": 0.11550084247324345
+    },
+    "lung_r": {
+      "kind": "ribcage",
+      "dz": 0.12438310212398089
+    },
+    "trachea": {
+      "kind": "ribcage",
+      "dz": 0.0941171396703468
+    },
+    "thymus": {
+      "kind": "ribcage",
+      "dz": 0.11104556104058304
+    },
+    "liver": {
+      "kind": "abdominal_midcoronal",
+      "dz": 0.09239858866697181
+    },
+    "gallbladder": {
+      "kind": "abdominal_midcoronal",
+      "dz": 0.0875625854010327
+    },
+    "spleen": {
+      "kind": "posterior_cavity",
+      "dz": 0.15414151304801915
+    },
+    "pancreas": {
+      "kind": "posterior_cavity",
+      "dz": 0.1056886431613624
+    },
+    "kidney_l": {
+      "kind": "posterior_cavity",
+      "dz": 0.13058682761506665
+    },
+    "kidney_r": {
+      "kind": "posterior_cavity",
+      "dz": 0.1296781873631422
+    },
+    "small_intestine": {
+      "kind": "abdominal_midcoronal",
+      "dz": 0.06149734855321526
+    },
+    "large_intestine": {
+      "kind": "abdominal_midcoronal",
+      "dz": 0.06992668762266728
+    }
+  },
+  "missing_in_source": [
+    "stomach",
+    "esophagus",
+    "thyroid_gland"
+  ],
+  "excluded": [
+    "skin",
+    "subcutaneous_fat",
+    "mammary_gland",
+    "placenta",
+    "blood_vasculature",
+    "bones_and_knees",
+    "bronchial_cartilage_tree"
+  ]
+}

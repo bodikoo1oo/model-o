@@ -52,6 +52,15 @@ export type SelectedBone = {
   joint: string;
 };
 
+export type SelectedOrgan = {
+  uk: string;
+  latin: string;
+  english: string;
+  ontology: string;
+  id: string;
+  joint: string;
+};
+
 
 type ModelState = Persisted & {
   hydrated: boolean;
@@ -73,6 +82,8 @@ type ModelState = Persisted & {
   setSkinMode: (mode: SkinMode) => void;
   selectedBone: SelectedBone | null;
   setSelectedBone: (bone: SelectedBone | null) => void;
+  selectedOrgan: SelectedOrgan | null;
+  setSelectedOrgan: (organ: SelectedOrgan | null) => void;
   resetPose: () => void;
   applyPose: (pose: Record<string, number>, stateId?: string) => void;
   slotValue: (id: string) => string;
@@ -195,6 +206,8 @@ export const useModel = create<ModelState>((set, get) => ({
   },
   selectedBone: null,
   setSelectedBone: (selectedBone) => set({ selectedBone }),
+  selectedOrgan: null,
+  setSelectedOrgan: (selectedOrgan) => set({ selectedOrgan }),
   setLayer: (id, on) => {
     const layers = { ...get().layers, [id]: on };
     set({ layers });

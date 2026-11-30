@@ -41,6 +41,7 @@ function Home() {
   const skinMode = useModel((s) => s.skinMode);
   const setSkinMode = useModel((s) => s.setSkinMode);
   const selectedBone = useModel((s) => s.selectedBone);
+  const selectedOrgan = useModel((s) => s.selectedOrgan);
   const applyState = useModel((s) => s.applyState);
   const resetPose = useModel((s) => s.resetPose);
   const stateId = useModel((s) => s.stateId);
@@ -199,11 +200,17 @@ function Home() {
               {skinMode === "procedural" ? "Процедурна оболонка" : "Сітка MakeHuman"}
             </button>
           </div>
-          {layers.bones && (
+          {(layers.bones || layers.organs) && (
             <p className="border-b border-border px-4 py-2 text-xs text-muted">
-              {selectedBone
-                ? `${selectedBone.uk} · ${selectedBone.latin}`
-                : "Натисніть кістку, щоб побачити українську та латинську назву."}
+              {selectedOrgan
+                ? `${selectedOrgan.uk} · ${selectedOrgan.latin}`
+                : selectedBone
+                  ? `${selectedBone.uk} · ${selectedBone.latin}`
+                  : layers.organs && layers.bones
+                    ? "Натисніть кістку або орган, щоб побачити українську та латинську назву."
+                    : layers.organs
+                      ? "Натисніть орган, щоб побачити українську та латинську назву."
+                      : "Натисніть кістку, щоб побачити українську та латинську назву."}
             </p>
           )}
           <p className="px-3 pb-2 text-xs text-muted">

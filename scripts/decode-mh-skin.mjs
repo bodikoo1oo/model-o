@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -12,7 +13,10 @@ function decodeAsset({ b64Path, binPath, magic, label }) {
     }
     return true;
   }
-  const data = Buffer.from(readFileSync(b64Path, "utf8").replace(/\s+/g, ""), "base64");
+  let data = Buffer.from(readFileSync(b64Path, "utf8").replace(/\s+/g, ""), "base64");
+  if (data.length >= 2 && data[0] === 0x1f && data[1] === 0x8b) {
+    data = gunzipSync(data);
+  }
   if (data.length < 36 || data.subarray(0, 4).toString("ascii") !== magic) {
     console.error(`decoded ${label} is not a ${magic} asset`);
     return false;
@@ -35,4 +39,10 @@ const okBones = decodeAsset({
   magic: "BPS1",
   label: "BodyParts3D skeleton",
 });
-if (!okSkin || !okBones) process.exit(1);
+const okOrgans = decodeAsset({
+  b64Path: join(root, "public/organs/organs.bin.b64"),
+  binPath: join(root, "public/organs/organs.bin"),
+  magic: "ORG1",
+  label: "HuBMAP HRA organs",
+});
+if (!okSkin || !okBones || !okOrgans) process.exit(1);
