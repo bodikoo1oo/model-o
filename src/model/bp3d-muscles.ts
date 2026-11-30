@@ -88,27 +88,45 @@ export function loadBodyPartsMuscles(binUrl = BP3D_MUSCLES_URL, metaUrl = BP3D_M
   return cached;
 }
 
-const REST = 0x8a9a84;
-const ACTIVE = 0xe8c070;
-const HIGHLIGHT = 0xf4e27a;
+/** Resting skeletal muscle: red-brown, not the old sage clay. */
+const REST = 0x8c4a42;
+const ACTIVE = 0xc46a4a;
+const HIGHLIGHT = 0xe8c070;
+/** Calcaneal tendon / aponeuroses: pale, slightly shiny collagen. */
+const TENDON = 0xe8e0d4;
+const TENDON_ACTIVE = 0xf2e6c8;
 
-export function createMuscleMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    color: REST,
-    roughness: 0.62,
-    metalness: 0.04,
-    side: THREE.DoubleSide,
+export function isTendonOrAponeurosis(catalogId: string, id = ""): boolean {
+  const s = `${catalogId} ${id}`.toLowerCase();
+  return s.includes("tendon") || s.includes("aponeuros") || s.includes("tendo");
+}
+
+export function createMuscleMaterial(catalogId = "", id = ""): THREE.MeshPhysicalMaterial {
+  const tendon = isTendonOrAponeurosis(catalogId, id);
+  return new THREE.MeshPhysicalMaterial({
+    color: tendon ? TENDON : REST,
+    roughness: tendon ? 0.35 : 0.48,
+    metalness: 0,
+    sheen: tendon ? 0.2 : 0.4,
+    sheenColor: new THREE.Color(tendon ? 0xf4efe6 : 0xc07060),
+    sheenRoughness: tendon ? 0.4 : 0.55,
+    clearcoat: tendon ? 0.18 : 0.07,
+    clearcoatRoughness: tendon ? 0.35 : 0.65,
+    specularIntensity: 0.2,
+    side: THREE.FrontSide,
   });
 }
 
-export function createMuscleHighlightMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+export function createMuscleHighlightMaterial(): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
     color: HIGHLIGHT,
     emissive: 0x6a4a10,
-    emissiveIntensity: 0.55,
-    roughness: 0.4,
-    metalness: 0.08,
-    side: THREE.DoubleSide,
+    emissiveIntensity: 0.45,
+    roughness: 0.38,
+    metalness: 0,
+    sheen: 0.3,
+    sheenColor: new THREE.Color(0xf0d78a),
+    side: THREE.FrontSide,
   });
 }
 
@@ -129,7 +147,7 @@ export function attachBodyPartsMuscles(
   const meshes: THREE.Mesh[] = [];
   const inv = new THREE.Matrix4();
   const v = new THREE.Vector3();
-  const materials = new Map<string, THREE.MeshStandardMaterial>();
+  const materials = new Map<string, THREE.MeshPhysicalMaterial>();
 
   for (const name of SKIN_BONES) joints[name].updateMatrixWorld(true);
 
@@ -154,7 +172,7 @@ export function attachBodyPartsMuscles(
     geo.computeBoundingSphere();
     let mat = materials.get(muscle.id);
     if (!mat) {
-      mat = createMuscleMaterial();
+      mat = createMuscleMaterial(muscle.catalogId, muscle.id);
       materials.set(muscle.id, mat);
     }
     const mesh = new THREE.Mesh(geo, mat);
@@ -198,9 +216,13 @@ export function tintMusclesByActivation(meshes: THREE.Mesh[], leftPhase: number 
     const selected = selectedId !== null && muscle.id === selectedId;
     mesh.material = selected ? mesh.userData.highlight : mesh.userData.baseMaterial;
     if (selected) continue;
-    const mat = mesh.userData.baseMaterial as THREE.MeshStandardMaterial;
+    const mat = mesh.userData.baseMaterial as THREE.MeshPhysicalMaterial;
     const a = leftPhase === null ? 0 : perryActivation(muscle.catalogId, muscle.side, leftPhase);
-    mat.color.copy(restColor).lerp(activeColor, a);
+    if (isTendonOrAponeurosis(muscle.catalogId, muscle.id)) {
+      mat.color.setHex(TENDON).lerp(new THREE.Color(TENDON_ACTIVE), a);
+    } else {
+      mat.color.copy(restColor).lerp(activeColor, a);
+    }
     mat.emissive.setHex(a > 0.15 ? 0x3a2a08 : 0x000000);
     mat.emissiveIntensity = a * 0.35;
   }

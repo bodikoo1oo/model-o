@@ -90,15 +90,20 @@ export type RealBoneHandle = {
   dispose: () => void;
 };
 
-const BONE_COLOR = 0xd7d2c4;
+const BONE_COLOR = 0xefe6d4;
 const BONE_EMISSIVE = 0x3a2a10;
 
-export function createBoneMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+export function createBoneMaterial(): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
     color: BONE_COLOR,
-    roughness: 0.48,
-    metalness: 0.08,
-    side: THREE.DoubleSide,
+    roughness: 0.42,
+    metalness: 0.02,
+    sheen: 0.18,
+    sheenColor: new THREE.Color(0xfff6e8),
+    sheenRoughness: 0.7,
+    clearcoat: 0.06,
+    clearcoatRoughness: 0.7,
+    side: THREE.FrontSide,
   });
 }
 

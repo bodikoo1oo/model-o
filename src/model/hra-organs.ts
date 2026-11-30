@@ -89,54 +89,60 @@ export function loadHraOrgans(binUrl = HRA_ORGANS_URL, metaUrl = HRA_ORGANS_META
 
 /** Muted anatomical colours, one per selectable organ. */
 export const ORGAN_COLORS: Record<string, number> = {
-  brain: 0xc4b394,
-  eye_l: 0xf0ebe3,
-  eye_r: 0xf0ebe3,
-  heart: 0xb13b3b,
-  lung_l: 0xd07a8a,
-  lung_r: 0xd07a8a,
-  trachea: 0xe2d0a8,
-  thymus: 0xe8d4e0,
-  liver: 0x8a3d2b,
-  gallbladder: 0x6a8f4e,
-  spleen: 0x8a2e48,
-  pancreas: 0xe6d3a4,
-  kidney_l: 0xb45a4c,
-  kidney_r: 0xb45a4c,
-  ureter_l: 0xd4bba4,
-  ureter_r: 0xd4bba4,
-  bladder: 0xd9cba8,
-  small_intestine: 0xd4a07a,
-  large_intestine: 0xc48a62,
-  uterus: 0xc5707a,
-  ovary_l: 0xd4a0a8,
-  ovary_r: 0xd4a0a8,
-  uterine_tube_l: 0xe0b8b8,
-  uterine_tube_r: 0xe0b8b8,
-  vagina: 0xc99090,
+  brain: 0xd4bfa0,
+  eye_l: 0xf4f1ea,
+  eye_r: 0xf4f1ea,
+  heart: 0xa83232,
+  lung_l: 0xd98996,
+  lung_r: 0xd98996,
+  trachea: 0xe8d5b0,
+  thymus: 0xeedce8,
+  liver: 0x8a3524,
+  gallbladder: 0x6c9a4c,
+  spleen: 0x8f2a44,
+  pancreas: 0xedd6a6,
+  kidney_l: 0xc45d4e,
+  kidney_r: 0xc45d4e,
+  ureter_l: 0xddc4ae,
+  ureter_r: 0xddc4ae,
+  bladder: 0xe4d6b0,
+  small_intestine: 0xdeaa82,
+  large_intestine: 0xd09068,
+  uterus: 0xd06a78,
+  ovary_l: 0xe0a8b0,
+  ovary_r: 0xe0a8b0,
+  uterine_tube_l: 0xebc4c4,
+  uterine_tube_r: 0xebc4c4,
+  vagina: 0xd49898,
 };
 
 const HIGHLIGHT = 0xf4e27a;
 
-export function createOrganMaterial(id: string): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+export function createOrganMaterial(id: string): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
     color: ORGAN_COLORS[id] ?? 0xc8b8a8,
-    roughness: 0.52,
-    metalness: 0.04,
-    side: THREE.DoubleSide,
+    roughness: 0.5,
+    metalness: 0,
+    sheen: 0.22,
+    sheenColor: new THREE.Color(0xf0d8d0),
+    sheenRoughness: 0.65,
+    clearcoat: 0.05,
+    clearcoatRoughness: 0.7,
+    side: THREE.FrontSide,
     transparent: false,
     opacity: 1,
   });
 }
 
-export function createOrganHighlightMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+export function createOrganHighlightMaterial(): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
     color: HIGHLIGHT,
     emissive: 0x6a4a10,
-    emissiveIntensity: 0.55,
-    roughness: 0.4,
-    metalness: 0.08,
-    side: THREE.DoubleSide,
+    emissiveIntensity: 0.45,
+    roughness: 0.38,
+    metalness: 0,
+    sheen: 0.25,
+    side: THREE.FrontSide,
     transparent: false,
     opacity: 1,
   });
@@ -159,7 +165,7 @@ export function attachHraOrgans(
   const meshes: THREE.Mesh[] = [];
   const inv = new THREE.Matrix4();
   const v = new THREE.Vector3();
-  const materials = new Map<string, THREE.MeshStandardMaterial>();
+  const materials = new Map<string, THREE.MeshPhysicalMaterial>();
 
   for (const name of SKIN_BONES) joints[name].updateMatrixWorld(true);
 

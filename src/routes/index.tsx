@@ -58,6 +58,7 @@ function Home() {
   const [walkTurn, setWalkTurn] = useState(0);
   const [walkSnap, setWalkSnap] = useState<WalkerSnapshot | null>(null);
   const [walkHalt, setWalkHalt] = useState(false);
+  const [anatomyFull, setAnatomyFull] = useState(false);
   const walkerRef = useRef<Walker | null>(null);
   const walkInputRef = useRef({ walkSpeed, walkTurn, walkHalt });
   walkInputRef.current = { walkSpeed, walkTurn, walkHalt };
@@ -136,8 +137,8 @@ function Home() {
   );
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-4 p-4 md:p-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+    <main className={anatomyFull ? "flex min-h-dvh flex-col bg-bg" : "mx-auto flex min-h-screen max-w-6xl flex-col gap-4 p-4 md:p-6"}>
+      <header className={anatomyFull ? "hidden" : "flex flex-wrap items-end justify-between gap-3"}>
         <div>
           <p className="font-mono text-xs tracking-widest text-primary">MANN-K</p>
           <h1 className="text-2xl font-medium">Манекен</h1>
@@ -150,8 +151,8 @@ function Home() {
         </p>
       </header>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.8fr)]">
-        <section className="overflow-hidden rounded-xl border border-border bg-surface">
+      <div className={anatomyFull ? "flex min-h-0 flex-1 flex-col" : "grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.8fr)]"}>
+        <section className={`overflow-hidden rounded-xl border border-border bg-surface ${anatomyFull ? "flex min-h-0 flex-1 flex-col" : ""}`}>
           <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2">
             <p className="text-sm">Шкіра фігури</p>
             <p className={`font-mono text-xs ${
@@ -204,6 +205,14 @@ function Home() {
             >
               {skinMode === "procedural" ? "Процедурна оболонка" : "Сітка MakeHuman"}
             </button>
+            <button
+              type="button"
+              className={`min-h-11 rounded-md px-3 text-sm ${anatomyFull ? "bg-primary text-primary-ink" : "text-muted"}`}
+              onClick={() => setAnatomyFull((v) => !v)}
+              title="Розгорнути фігуру на весь екран для огляду анатомії"
+            >
+              {anatomyFull ? "Закрити кадр" : "Повний кадр"}
+            </button>
           </div>
           {(layers.bones || layers.organs || layers.muscles) && (
             <p className="border-b border-border px-4 py-2 text-xs text-muted">
@@ -219,7 +228,7 @@ function Home() {
           <p className="px-3 pb-2 text-xs text-muted">
             {[...STATES, ...EXTRA_STATES].find((item) => item.id === stateId)?.note ?? "Кут змінено вручну, це вже не іменований стан."}
           </p>
-          <div className="h-[42vh] min-h-72 lg:h-[70vh]">
+          <div className={anatomyFull ? "min-h-0 flex-1" : "h-[42vh] min-h-72 lg:h-[70vh]"}>
             <MannequinView key={sceneKey} />
           </div>
           <p className="border-t border-border px-4 py-2 text-xs text-muted">
@@ -227,7 +236,7 @@ function Home() {
           </p>
         </section>
 
-        <section className="flex min-h-0 flex-col rounded-xl border border-border bg-surface">
+        <section className={`flex min-h-0 flex-col rounded-xl border border-border bg-surface ${anatomyFull ? "hidden" : ""}`}>
           <div className="flex gap-1 border-b border-border p-2">
             {(
               [

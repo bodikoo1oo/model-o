@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { DEFAULT_STATURE_MM,
   BALL_FOOT_MM,
   BREADTH,
@@ -231,7 +235,7 @@ export function MannequinView() {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.08;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     const controls = new OrbitControls(camera, canvas);
     controls.target.set(0, 0.82, 0);
@@ -241,7 +245,7 @@ export function MannequinView() {
     controls.update();
 
 
-    scene.add(new THREE.HemisphereLight(0xfff1ea, 0x3a342f, 1.15));
+    scene.add(new THREE.HemisphereLight(0xfff1ea, 0x2a2620, 1.05));
     const key = new THREE.DirectionalLight(0xfff4e8, 1.05);
     key.position.set(1.6, 3.8, 2.8);
     key.castShadow = true;
@@ -266,7 +270,7 @@ export function MannequinView() {
     const bounce = new THREE.DirectionalLight(0xffe6d2, 0.28);
     bounce.position.set(0.2, 0.35, 2.0);
     scene.add(bounce);
-    const rim = new THREE.DirectionalLight(0xc5d4ff, 0.42);
+    const rim = new THREE.DirectionalLight(0xc5d4ff, 0.55);
     rim.position.set(-2.4, 2.2, -1.6);
     scene.add(rim);
     const ground = new THREE.Mesh(
@@ -944,6 +948,13 @@ export function MannequinView() {
       lumbar.add(marker);
     }
 
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const gtao = new GTAOPass(scene, camera, canvas.clientWidth || 1, canvas.clientHeight || 1);
+    gtao.output = GTAOPass.OUTPUT.Default;
+    composer.addPass(gtao);
+    composer.addPass(new OutputPass());
+
     const resize = () => {
       const w = canvas.clientWidth || 1;
       const h = canvas.clientHeight || 1;
@@ -951,6 +962,8 @@ export function MannequinView() {
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(w, h, false);
+      composer.setSize(w, h);
+      gtao.setSize(w, h);
     };
     resize();
     const observer = new ResizeObserver(resize);
@@ -1112,7 +1125,7 @@ export function MannequinView() {
       fill.position.set(threeX - 1.4, 1.8, threeZ + 1.6);
       rim.position.set(threeX - 2.4, 2.2, threeZ - 1.6);
       controls.update();
-      renderer.render(scene, camera);
+      composer.render();
       if (!painted) {
         painted = true;
         setLive(true);
@@ -1278,6 +1291,7 @@ export function MannequinView() {
       realBoneHi.dispose();
       linkMat.dispose();
       ligamentMat.dispose();
+      composer.dispose();
       renderer.dispose();
     };
   }, []);
