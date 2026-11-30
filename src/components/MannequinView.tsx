@@ -60,6 +60,7 @@ import { attachBp3dLineaAlba, loadBp3dLineaAlba, seatLineaAlbaOnRectus } from "@
 import { attachBp3dCartilage, loadBp3dCartilage } from "@/model/bp3d-cartilage";
 import { attachBp3dHandIntrinsics, loadBp3dHandIntrinsics } from "@/model/bp3d-hand-intrinsics";
 import { attachHraFat, loadHraFat } from "@/model/hra-fat";
+import { attachDerivedSat, buildDerivedSat } from "@/model/derived-sat";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
 import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
@@ -1300,6 +1301,32 @@ export function MannequinView() {
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
           hasRealMuscles = true;
+          if (mhSkinData) try {
+            const derived = buildDerivedSat({
+              skin: mhSkinData,
+              muscles: seated,
+              bones: skeletonData,
+              officialFat: fatDataForSeat,
+            });
+            const derivedHandle = attachDerivedSat(scene, skinJoints, derived, realOrganHi);
+            if (realFat) {
+              const prev = realFat.dispose;
+              realFat.meshes.push(...derivedHandle.meshes);
+              realFat.dispose = () => {
+                prev();
+                derivedHandle.dispose();
+              };
+            } else {
+              realFat = {
+                group: derivedHandle.mesh as unknown as RealOrganHandle["group"],
+                meshes: derivedHandle.meshes,
+                dispose: derivedHandle.dispose,
+              };
+            }
+            hasRealFat = true;
+          } catch (err) {
+            console.warn("derived SAT layer failed", err);
+          }
         }
       } catch (err) {
         console.warn("BodyParts3D muscles failed, keeping schematic muscle lines", err);

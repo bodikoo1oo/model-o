@@ -48,8 +48,11 @@ https://cdn.humanatlas.io/digital-objects/ref-organ/united-female/v1.10/assets/3
   arm-excluded trunk warp as the viscera, then translated forward so
   each tissue's anterior face meets the MakeHuman skin front minus an
   8 mm containment margin. The official united GLB has no whole-body
-  subcutaneous fat mesh; limb and dorsal fat are therefore still
-  absent. Visceral adipose is reserved for a later viscera pass.
+  subcutaneous fat mesh. A derived whole-body SAT layer (not atlas
+  tissue) now fills the remaining subcutis under cited female SAT
+  caps; see LICENSES/DERIVED-SAT.md. Official breast and abdominal
+  pieces stay in the fat layer unchanged. Visceral adipose is
+  reserved for a later viscera pass.
 - Skin, placenta and umbilical structures, blood vasculature,
   bronchial cartilage trees, and the incomplete VHF skeleton (pelvis,
   vertebrae, knees) remain excluded.

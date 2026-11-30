@@ -197,6 +197,9 @@ function Home() {
                 type="button"
                 className={`min-h-11 rounded-md px-3 text-sm ${layers[id] ? "bg-primary text-primary-ink" : "text-muted"}`}
                 onClick={() => setLayer(id, !layers[id])}
+                title={id === "fat"
+                  ? "Офіційний жир і молочні залози (HRA) та підшкірний жир (розрахунковий) — не атласна тканина, товщина за цитованою жіночою SAT"
+                  : undefined}
               >
                 {label}
               </button>
