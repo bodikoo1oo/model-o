@@ -120,6 +120,79 @@ export const ORGAN_COLORS: Record<string, number> = {
 
 const HIGHLIGHT = 0xf4e27a;
 
+/**
+ * Official HRA heart, intestines, bladder, kidneys and several other
+ * organs are thin-walled hollow shells (inner and outer surfaces a few
+ * millimetres apart; ~30–50% of faces wind toward the centroid). They
+ * are not missing-face meshes. FrontSide drops flipped outer patches
+ * and lets the inner wall z-fight the outer, which reads as black
+ * speckle holes (shot 130). DoubleSide + depth write + a slight
+ * polygonOffset fixes the holes without inventing volume or changing
+ * the official vertices. The same flags are used for every organ
+ * material so a flipped patch on a thicker organ (liver, spleen) also
+ * cannot drop out.
+ */
+export const ORGAN_SHELL_MATERIAL = {
+  side: "double" as const,
+  depthWrite: true,
+  polygonOffset: true,
+  polygonOffsetFactor: -2,
+  polygonOffsetUnits: -2,
+};
+
+/** Organs measured as thin-walled hollow shells in the packed HRA set. */
+export const THIN_SHELL_ORGAN_IDS = [
+  "heart",
+  "small_intestine",
+  "large_intestine",
+  "bladder",
+  "gallbladder",
+  "kidney_l",
+  "kidney_r",
+  "brain",
+  "pancreas",
+  "vagina",
+  "trachea",
+] as const;
+
+/** Fraction of faces whose geometric normal points toward the centroid. */
+export function inwardFaceFraction(
+  positions: ArrayLike<number>,
+  v0: number,
+  verts: number,
+  indices: ArrayLike<number>,
+  i0: number,
+  indexCount: number,
+): number {
+  if (indexCount < 3 || verts < 3) return 0;
+  let cx = 0, cy = 0, cz = 0;
+  for (let i = 0; i < verts; i++) {
+    const s = (v0 + i) * 3;
+    cx += positions[s];
+    cy += positions[s + 1];
+    cz += positions[s + 2];
+  }
+  cx /= verts; cy /= verts; cz /= verts;
+  let inward = 0;
+  const faces = indexCount / 3;
+  for (let t = 0; t < faces; t++) {
+    const ia = v0 + indices[i0 + t * 3];
+    const ib = v0 + indices[i0 + t * 3 + 1];
+    const ic = v0 + indices[i0 + t * 3 + 2];
+    const ax = positions[ia * 3], ay = positions[ia * 3 + 1], az = positions[ia * 3 + 2];
+    const bx = positions[ib * 3], by = positions[ib * 3 + 1], bz = positions[ib * 3 + 2];
+    const cx2 = positions[ic * 3], cy2 = positions[ic * 3 + 1], cz2 = positions[ic * 3 + 2];
+    const nx = (by - ay) * (cz2 - az) - (bz - az) * (cy2 - ay);
+    const ny = (bz - az) * (cx2 - ax) - (bx - ax) * (cz2 - az);
+    const nz = (bx - ax) * (cy2 - ay) - (by - ay) * (cx2 - ax);
+    const mx = (ax + bx + cx2) / 3 - cx;
+    const my = (ay + by + cy2) / 3 - cy;
+    const mz = (az + bz + cz2) / 3 - cz;
+    if (nx * mx + ny * my + nz * mz < 0) inward++;
+  }
+  return inward / faces;
+}
+
 export function createOrganMaterial(id: string): THREE.MeshPhysicalMaterial {
   return new THREE.MeshPhysicalMaterial({
     color: ORGAN_COLORS[id] ?? 0xc8b8a8,
@@ -130,9 +203,13 @@ export function createOrganMaterial(id: string): THREE.MeshPhysicalMaterial {
     sheenRoughness: 0.65,
     clearcoat: 0.05,
     clearcoatRoughness: 0.7,
-    side: THREE.FrontSide,
+    side: THREE.DoubleSide,
     transparent: false,
     opacity: 1,
+    depthWrite: true,
+    polygonOffset: true,
+    polygonOffsetFactor: ORGAN_SHELL_MATERIAL.polygonOffsetFactor,
+    polygonOffsetUnits: ORGAN_SHELL_MATERIAL.polygonOffsetUnits,
   });
 }
 
@@ -144,9 +221,13 @@ export function createOrganHighlightMaterial(): THREE.MeshPhysicalMaterial {
     roughness: 0.38,
     metalness: 0,
     sheen: 0.25,
-    side: THREE.FrontSide,
+    side: THREE.DoubleSide,
     transparent: false,
     opacity: 1,
+    depthWrite: true,
+    polygonOffset: true,
+    polygonOffsetFactor: ORGAN_SHELL_MATERIAL.polygonOffsetFactor,
+    polygonOffsetUnits: ORGAN_SHELL_MATERIAL.polygonOffsetUnits,
   });
 }
 

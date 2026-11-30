@@ -10,8 +10,15 @@ import { parseHraOrgans, type OrgansData, type OrgansMeta, type RealOrganHandle 
 export const BP3D_LINEA_ALBA_URL = "/muscles/linea-alba.bin";
 export const BP3D_LINEA_ALBA_META_URL = "/muscles/linea-alba.meta.json";
 
-/** Same pale collagen colour as the packed calcaneal tendon. */
-export const LINEA_ALBA_COLOR = 0xe8e0d4;
+/**
+ * Fascia, not a bright tendon tape. Darker, less saturated off-white
+ * closer to the muscle sheen than the calcaneal-tendon pale (0xe8e0d4).
+ * Official mesh is unchanged; this is paint only.
+ */
+export const LINEA_ALBA_COLOR = 0xb4a394;
+export const LINEA_ALBA_PREVIOUS_TENDON_COLOR = 0xe8e0d4;
+export const LINEA_ALBA_ROUGHNESS = 0.55;
+export const LINEA_ALBA_OPACITY = 0.88;
 
 export type LineaAlbaMeta = OrgansMeta & {
   missing_in_source?: string[];
@@ -56,13 +63,19 @@ export function attachBp3dLineaAlba(
   const v = new THREE.Vector3();
   const mat = new THREE.MeshPhysicalMaterial({
     color: LINEA_ALBA_COLOR,
-    roughness: 0.35,
+    roughness: LINEA_ALBA_ROUGHNESS,
     metalness: 0,
-    sheen: 0.2,
-    sheenColor: new THREE.Color(0xf4efe6),
-    sheenRoughness: 0.4,
-    clearcoat: 0.18,
-    clearcoatRoughness: 0.35,
+    sheen: 0.28,
+    sheenColor: new THREE.Color(0xc4b0a4),
+    sheenRoughness: 0.6,
+    clearcoat: 0.06,
+    clearcoatRoughness: 0.65,
+    specularIntensity: 0.18,
+    // Slightly translucent so the strip does not read as a hard tape
+    // and the official rectus inscriptions remain faintly visible at
+    // the edges. depthWrite keeps the inter-rectus gap filled.
+    transparent: true,
+    opacity: LINEA_ALBA_OPACITY,
     side: THREE.DoubleSide,
     depthWrite: true,
   });

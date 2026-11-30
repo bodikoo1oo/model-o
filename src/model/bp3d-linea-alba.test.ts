@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { ANSUR_STATURE_MM } from "./body.ts";
 import { SKIN_BONES } from "./body-skin.ts";
-import { parseBp3dLineaAlba, type LineaAlbaMeta } from "./bp3d-linea-alba.ts";
+import { parseBp3dLineaAlba, LINEA_ALBA_COLOR, LINEA_ALBA_PREVIOUS_TENDON_COLOR, LINEA_ALBA_ROUGHNESS, LINEA_ALBA_OPACITY, type LineaAlbaMeta } from "./bp3d-linea-alba.ts";
 import { decodeBodyPartsMuscles, type MusclesMeta } from "./bp3d-muscles.ts";
 import { parseMakeHumanSkin } from "./mh-skin.ts";
 
@@ -133,5 +133,32 @@ describe("BodyParts3D linea alba", () => {
       Math.abs(gap - official) < 0.012,
       `rectus gap ${(gap * 1000).toFixed(1)} mm vs official linea ${(official * 1000).toFixed(1)} mm`,
     );
+  });
+
+  it("paints the official strip as muted fascia, not a bright tendon tape", () => {
+    // Paint only — official FMA 11336 / FJ1448 vertices are unchanged.
+    assert.equal(entry.verts, 1114);
+    const lum = (hex: number) => {
+      const r = ((hex >> 16) & 255) / 255;
+      const g = ((hex >> 8) & 255) / 255;
+      const b = (hex & 255) / 255;
+      const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    };
+    const sat = (hex: number) => {
+      const r = ((hex >> 16) & 255) / 255;
+      const g = ((hex >> 8) & 255) / 255;
+      const b = (hex & 255) / 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      const l = (max + min) / 2;
+      return max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1));
+    };
+    assert.ok(
+      lum(LINEA_ALBA_COLOR) < lum(LINEA_ALBA_PREVIOUS_TENDON_COLOR) - 0.08,
+      `fascia luminance ${lum(LINEA_ALBA_COLOR).toFixed(3)} is not clearly darker than tendon ${lum(LINEA_ALBA_PREVIOUS_TENDON_COLOR).toFixed(3)}`,
+    );
+    assert.ok(sat(LINEA_ALBA_COLOR) <= sat(LINEA_ALBA_PREVIOUS_TENDON_COLOR) + 0.05, "fascia should not be more saturated than the old tendon pale");
+    assert.ok(LINEA_ALBA_ROUGHNESS >= 0.5, `roughness ${LINEA_ALBA_ROUGHNESS} should be at least muscle-like`);
+    assert.ok(LINEA_ALBA_OPACITY < 1 && LINEA_ALBA_OPACITY >= 0.8, `opacity ${LINEA_ALBA_OPACITY} should be slightly translucent, not a hole`);
   });
 });

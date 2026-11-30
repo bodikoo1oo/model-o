@@ -6,7 +6,8 @@ import { dirname, join } from "node:path";
 import { ANSUR_STATURE_MM } from "./body.ts";
 import { SKIN_BONES } from "./body-skin.ts";
 import { parseBodyPartsSkeleton, type SkeletonMeta } from "./bp3d-bones.ts";
-import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
+import { parseHraOrgans, createOrganMaterial, createOrganHighlightMaterial, inwardFaceFraction, THIN_SHELL_ORGAN_IDS, ORGAN_SHELL_MATERIAL, type OrgansMeta } from "./hra-organs.ts";
+import * as THREE from "three";
 import { parseMakeHumanSkin } from "./mh-skin.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -190,6 +191,56 @@ describe("HuBMAP HRA female organs", () => {
       }
       const frac = hits / organ.verts;
       assert.ok(frac < 0.15, `${organ.id} has ${(frac * 100).toFixed(1)}% verts inside bone AABBs`);
+    }
+  });
+
+  it("treats the heart and intestines as thin official shells and does not drop flipped faces", () => {
+    // Packed HRA heart / small intestine / large intestine are hollow
+    // walls a few millimetres thick (~30–50% of faces wind toward the
+    // centroid). They are not missing-face meshes. FrontSide was
+    // dropping flipped outer patches and reading as black speckle
+    // (shot 130). The material flags fix that without inventing volume.
+    for (const id of THIN_SHELL_ORGAN_IDS) {
+      const organ = parsed.catalog.find((o) => o.id === id);
+      assert.ok(organ, `missing ${id}`);
+      const frac = inwardFaceFraction(
+        parsed.positions,
+        organ.v0,
+        organ.verts,
+        parsed.indices,
+        organ.i0,
+        organ.indices,
+      );
+      assert.ok(
+        frac > 0.20,
+        `${id} inward-face fraction ${frac.toFixed(3)} is too low to be a thin shell — check the diagnosis`,
+      );
+    }
+    // Thicker official organs should stay well below that band.
+    for (const id of ["liver", "spleen"] as const) {
+      const organ = parsed.catalog.find((o) => o.id === id);
+      assert.ok(organ, `missing ${id}`);
+      const frac = inwardFaceFraction(
+        parsed.positions,
+        organ.v0,
+        organ.verts,
+        parsed.indices,
+        organ.i0,
+        organ.indices,
+      );
+      assert.ok(frac < 0.15, `${id} inward-face fraction ${frac.toFixed(3)} unexpectedly high`);
+    }
+    const heart = createOrganMaterial("heart");
+    const gut = createOrganMaterial("large_intestine");
+    const liver = createOrganMaterial("liver");
+    const hi = createOrganHighlightMaterial();
+    for (const mat of [heart, gut, liver, hi]) {
+      assert.equal(mat.side, THREE.DoubleSide);
+      assert.equal(mat.depthWrite, true);
+      assert.equal(mat.polygonOffset, true);
+      assert.equal(mat.polygonOffsetFactor, ORGAN_SHELL_MATERIAL.polygonOffsetFactor);
+      assert.equal(mat.polygonOffsetUnits, ORGAN_SHELL_MATERIAL.polygonOffsetUnits);
+      mat.dispose();
     }
   });
 });
