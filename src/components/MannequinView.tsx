@@ -63,7 +63,9 @@ import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachDerivedSat, buildDerivedSat } from "@/model/derived-sat";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
-import { computeHandPoseSeat, applyHandPoseSeatToSkeleton, applyHandPoseSeatToMuscles, applyHandPoseSeatToOrgans, type HandPoseSeat } from "@/model/hand-pose-seat";
+import { computeArmChainSeat, applyArmChainSeatToSkeleton, applyArmChainSeatToMuscles, applyArmChainSeatToOrgans, applyArmSleeveToMuscles, type ArmChainSeat } from "@/model/arm-chain-seat";
+import { relaxHandBoneSpikes } from "@/model/hand-bone-spikes";
+import { computeFingerSeat, applyFingerSeatToSkeleton, applyFingerSeatToMuscles, applyFingerSeatToOrgans, type FingerSeatAll } from "@/model/finger-seat";
 import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
   wrapLarynxWithInfrahyoids, loadHeadFollow, type HeadFollow } from "@/model/head-follow";
 import type { MakeHumanSkinData } from "@/model/mh-skin";
@@ -1256,12 +1258,20 @@ export function MannequinView() {
         bodySkin = createSkinnedBody(scene, skinJoints, skinMeasures, skinMat, 0.012);
       }
       let skeletonData: Awaited<ReturnType<typeof loadBodyPartsSkeleton>> | null = null;
-      let handSeat: HandPoseSeat | null = null;
+      let handSeat: ArmChainSeat | null = null;
+      let fingerSeat: FingerSeatAll | null = null;
       try {
         const skel = await skeletonPromise;
         if (mhSkinData) {
-          handSeat = computeHandPoseSeat(mhSkinData, skel);
-          skeletonData = applyHandPoseSeatToSkeleton(skel, handSeat);
+          const relaxed = relaxHandBoneSpikes(skel);
+          handSeat = computeArmChainSeat(mhSkinData, relaxed);
+          const chained = applyArmChainSeatToSkeleton(relaxed, handSeat);
+          try {
+            fingerSeat = computeFingerSeat(mhSkinData, chained, handSeat);
+          } catch (err) {
+            console.warn("finger seat failed, fingers keep the packed pose", err);
+          }
+          skeletonData = fingerSeat ? applyFingerSeatToSkeleton(chained, fingerSeat) : chained;
         } else {
           skeletonData = skel;
         }
@@ -1312,7 +1322,12 @@ export function MannequinView() {
           } catch (err) {
             console.warn("larynx wrap failed, infrahyoids stay on the cervical follow", err);
           }
-          const handSeated = handSeat ? applyHandPoseSeatToMuscles(wrapped, handSeat) : wrapped;
+          const handSeated = handSeat && mhSkinData
+            ? (() => {
+                const sleeved = applyArmSleeveToMuscles(applyArmChainSeatToMuscles(wrapped, handSeat), mhSkinData, handSeat);
+                return fingerSeat ? applyFingerSeatToMuscles(sleeved, fingerSeat, handSeat) : sleeved;
+              })()
+            : wrapped;
           const seated = mhSkinData
             ? seatMusclesInsideEnvelope(handSeated, mhSkinData, fatDataForSeat).muscles
             : handSeated;
@@ -1395,7 +1410,9 @@ export function MannequinView() {
       try {
         const handData = await loadBp3dHandIntrinsics();
         if (!skinCancelled) {
-          const seatedHands = handSeat ? applyHandPoseSeatToOrgans(handData, handSeat) : handData;
+          const seatedHands = handSeat
+            ? (fingerSeat ? applyFingerSeatToOrgans(applyArmChainSeatToOrgans(handData, handSeat), fingerSeat, handSeat) : applyArmChainSeatToOrgans(handData, handSeat))
+            : handData;
           realHandIntrinsics = attachBp3dHandIntrinsics(skinJoints, seatedHands, realMuscleHi);
         }
       } catch (err) {
