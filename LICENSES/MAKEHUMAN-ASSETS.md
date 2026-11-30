@@ -1,0 +1,118 @@
+# MakeHuman assets used in MANN-K
+
+The female skin mesh shipped in `public/skin/female-ansur.bin` is derived
+from the MakeHuman community **hm08** base mesh, macro/measure targets, and
+default skeleton weights. Those bundled assets were released as
+**CC0 1.0 Universal** in September 2020.
+
+CC0 imposes no attribution requirement. This note exists so the
+provenance of the file is not lost, and so a later rebuild can check
+the same sources.
+
+- Project: https://www.makehumancommunity.org
+- Source repository: https://github.com/makehumancommunity/makehuman
+- License statement: `LICENSE.md` section C and `LICENSE.ASSETS.md` in that
+  repository (full CC0 1.0 text also copied below as fetched).
+- Primary legal contact named in the upstream headers: Data Collection AB
+  (https://www.datacollection.se). Upstream also names Joel Palmius and
+  Jonas Hauquier; earlier target headers name Manuel Bastioni (copyright
+  transferred in 2016).
+
+## Upstream revision and hashes
+
+Fetched from `makehumancommunity/makehuman` commit
+`a8bc2d54ff0ac92e78ff71431b1023eda42bf482` (master at build time).
+
+| File | SHA-256 |
+| --- | --- |
+| `makehuman/data/3dobjs/base.obj` | `8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c` |
+| `makehuman/data/rigs/default_weights.mhw` | `0f3641d651ae3d00ad6b4ccee43142edb109d3bd909d27d9e4139ef1beed8625` |
+| `LICENSE.ASSETS.md` | `f6089cba01cb570a24712b41ab8a586ccd3cc5ef53dc266ca50b95c288956d2c` |
+| `LICENSE.md` | `edd99571ca62698f78c943fd4fffb159a413c315fa0d4819d3cec5cadaf8b4f1` |
+
+Macro and measure `.target` files applied by `scripts/build-mh-skin.py`
+come from the same commit under `makehuman/data/targets/` (also CC0;
+each file carries the same September 2020 release header). The empty
+`universal-female-young-averagemuscle-averageweight.target` is expected:
+average muscle/weight is the baseline after the gender/age/ethnic macros.
+
+## What we changed
+
+The rebuild script (not the MakeHuman application) does the following,
+all offline:
+
+1. Starts from `base.obj` (helpers included only while applying targets
+   and reading joint cubes; the shipped mesh is the `body` group).
+2. Applies the standard “universal” young female macro: an equal 1/3
+   blend of `african-female-young`, `asian-female-young`, and
+   `caucasian-female-young`. No single ethnic target is used alone.
+3. Applies official **measure** incr/decr targets so tape girths and
+   some segment lengths approach the MANN-K ANSUR II female means, then
+   scales the figure so standing height is the ANSUR II mean stature
+   1628.43 mm.
+4. Linear-blend skins the mesh onto MANN-K’s 19-bone rest pose (arms
+   hanging, legs under the bicristal hip centres) using remapped
+   `default_weights.mhw` groups. No genital targets are applied; the
+   result is a smooth neutral anatomical surface for a scientific
+   mannequin.
+
+The derived binary is therefore a combination of CC0 assets and this
+project’s measurement fit. Upstream makes no claim on MakeHuman output;
+we likewise treat the fitted mesh as CC0.
+
+Do not vendor the 100+ MB targets tree in this repository. To rebuild:
+
+```bash
+git clone --depth 1 https://github.com/makehumancommunity/makehuman.git /tmp/makehuman-src
+# optional: git checkout a8bc2d54ff0ac92e78ff71431b1023eda42bf482
+python3 scripts/build-mh-skin.py --mh-root /tmp/makehuman-src
+```
+
+The script refuses to run if `base.obj` or `default_weights.mhw` do not
+match the hashes above.
+
+## Full CC0 1.0 text
+
+The following is `LICENSE.ASSETS.md` as fetched from the revision above.
+
+# Creative Commons CC0 1.0 Universal
+
+CREATIVE COMMONS CORPORATION IS NOT A LAW FIRM AND DOES NOT PROVIDE LEGAL SERVICES. DISTRIBUTION OF THIS DOCUMENT DOES NOT CREATE AN ATTORNEY-CLIENT RELATIONSHIP. CREATIVE COMMONS PROVIDES THIS INFORMATION ON AN "AS-IS" BASIS. CREATIVE COMMONS MAKES NO WARRANTIES REGARDING THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED HEREUNDER, AND DISCLAIMS LIABILITY FOR DAMAGES RESULTING FROM THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED HEREUNDER.
+
+### Statement of Purpose
+
+The laws of most jurisdictions throughout the world automatically confer exclusive Copyright and Related Rights (defined below) upon the creator and subsequent owner(s) (each and all, an "owner") of an original work of authorship and/or a database (each, a "Work").
+
+Certain owners wish to permanently relinquish those rights to a Work for the purpose of contributing to a commons of creative, cultural and scientific works ("Commons") that the public can reliably and without fear of later claims of infringement build upon, modify, incorporate in other works, reuse and redistribute as freely as possible in any form whatsoever and for any purposes, including without limitation commercial purposes. These owners may contribute to the Commons to promote the ideal of a free culture and the further production of creative, cultural and scientific works, or to gain reputation or greater distribution for their Work in part through the use and efforts of others.
+
+For these and/or other purposes and motivations, and without any expectation of additional consideration or compensation, the person associating CC0 with a Work (the "Affirmer"), to the extent that he or she is an owner of Copyright and Related Rights in the Work, voluntarily elects to apply CC0 to the Work and publicly distribute the Work under its terms, with knowledge of his or her Copyright and Related Rights in the Work and the meaning and intended legal effect of CC0 on those rights.
+
+1. __Copyright and Related Rights.__ A Work made available under CC0 may be protected by copyright and related or neighboring rights ("Copyright and Related Rights"). Copyright and Related Rights include, but are not limited to, the following:
+
+    i. the right to reproduce, adapt, distribute, perform, display, communicate, and translate a Work;
+
+    ii. moral rights retained by the original author(s) and/or performer(s);
+
+    iii. publicity and privacy rights pertaining to a person's image or likeness depicted in a Work;
+
+    iv. rights protecting against unfair competition in regards to a Work, subject to the limitations in paragraph 4(a), below;
+
+    v. rights protecting the extraction, dissemination, use and reuse of data in a Work;
+
+    vi. database rights (such as those arising under Directive 96/9/EC of the European Parliament and of the Council of 11 March 1996 on the legal protection of databases, and under any national implementation thereof, including any amended or successor version of such directive); and
+
+    vii. other similar, equivalent or corresponding rights throughout the world based on applicable law or treaty, and any national implementations thereof.
+
+2. __Waiver.__ To the greatest extent permitted by, but not in contravention of, applicable law, Affirmer hereby overtly, fully, permanently, irrevocably and unconditionally waives, abandons, and surrenders all of Affirmer's Copyright and Related Rights and associated claims and causes of action, whether now known or unknown (including existing as well as future claims and causes of action), in the Work (i) in all territories worldwide, (ii) for the maximum duration provided by applicable law or treaty (including future time extensions), (iii) in any current or future medium and for any number of copies, and (iv) for any purpose whatsoever, including without limitation commercial, advertising or promotional purposes (the "Waiver"). Affirmer makes the Waiver for the benefit of each member of the public at large and to the detriment of Affirmer's heirs and successors, fully intending that such Waiver shall not be subject to revocation, rescission, cancellation, termination, or any other legal or equitable action to disrupt the quiet enjoyment of the Work by the public as contemplated by Affirmer's express Statement of Purpose.
+
+3. __Public License Fallback.__ Should any part of the Waiver for any reason be judged legally invalid or ineffective under applicable law, then the Waiver shall be preserved to the maximum extent permitted taking into account Affirmer's express Statement of Purpose. In addition, to the extent the Waiver is so judged Affirmer hereby grants to each affected person a royalty-free, non transferable, non sublicensable, non exclusive, irrevocable and unconditional license to exercise Affirmer's Copyright and Related Rights in the Work (i) in all territories worldwide, (ii) for the maximum duration provided by applicable law or treaty (including future time extensions), (iii) in any current or future medium and for any number of copies, and (iv) for any purpose whatsoever, including without limitation commercial, advertising or promotional purposes (the "License"). The License shall be deemed effective as of the date CC0 was applied by Affirmer to the Work. Should any part of the License for any reason be judged legally invalid or ineffective under applicable law, such partial invalidity or ineffectiveness shall not invalidate the remainder of the License, and in such case Affirmer hereby affirms that he or she will not (i) exercise any of his or her remaining Copyright and Related Rights in the Work or (ii) assert any associated claims and causes of action with respect to the Work, in either case contrary to Affirmer's express Statement of Purpose.
+
+4. __Limitations and Disclaimers.__
+
+    a. No trademark or patent rights held by Affirmer are waived, abandoned, surrendered, licensed or otherwise affected by this document.
+
+    b. Affirmer offers the Work as-is and makes no representations or warranties of any kind concerning the Work, express, implied, statutory or otherwise, including without limitation warranties of title, merchantability, fitness for a particular purpose, non infringement, or the absence of latent or other defects, accuracy, or the present or absence of errors, whether or not discoverable, all to the greatest extent permissible under applicable law.
+
+    c. Affirmer disclaims responsibility for clearing rights of other persons that may apply to the Work or any use thereof, including without limitation any person's Copyright and Related Rights in the Work. Further, Affirmer disclaims responsibility for obtaining any necessary consents, permissions or other rights required for any use of the Work.
+
+    d. Affirmer understands and acknowledges that Creative Commons is not a party to this document and has no duty or obligation with respect to this CC0 or use of the Work.

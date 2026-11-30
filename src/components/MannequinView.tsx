@@ -47,6 +47,7 @@ import { DEFAULT_STATURE_MM,
 import { endometriumOn } from "@/model/catalog";
 import { useModel, numSlot, type Layers } from "@/model/store";
 import { createSkinnedBody, type BodySkinHandle } from "@/model/body-skin";
+import { createMakeHumanSkin, loadMakeHumanSkin, MH_APOSE_ABD_DEG } from "@/model/mh-skin";
 
 const BONE = 0xd7d2c4;
 const JOINT = 0xc6f25c;
@@ -241,8 +242,8 @@ export function MannequinView() {
     key.shadow.camera.right = 2.2;
     key.shadow.camera.top = 2.6;
     key.shadow.camera.bottom = -0.5;
-    key.shadow.bias = -0.0004;
-    key.shadow.normalBias = 0.03;
+    key.shadow.bias = -0.0008;
+    key.shadow.normalBias = 0.08;
     key.shadow.intensity = 0.42;
     const keyTarget = new THREE.Object3D();
     keyTarget.position.set(0, 0.85, 0);
@@ -807,34 +808,35 @@ export function MannequinView() {
       kneeR: mm("femur_condyle", FEMUR_CONDYLE_MM) / 2000,
       halluxAbdDeg: HALLUX_ABD_DEG,
     };
+    // Bind the MakeHuman mesh in its A-pose: the asset is not unfolded to a
+    // hanging rest, so the shoulder joints must match that abduction
+    // before skeleton.calculateInverses() runs.
+    leftArm.shoulder.rotation.z = -THREE.MathUtils.degToRad(MH_APOSE_ABD_DEG);
+    rightArm.shoulder.rotation.z = THREE.MathUtils.degToRad(MH_APOSE_ABD_DEG);
     worldRoot.updateMatrixWorld(true);
-    const bodySkin: BodySkinHandle = createSkinnedBody(
-      scene,
-      {
-        pelvis,
-        lumbar,
-        thoracic,
-        neck,
-        head,
-        shoulderL: leftArm.shoulder,
-        elbowL: leftArm.elbow,
-        wristL: leftArm.wrist,
-        shoulderR: rightArm.shoulder,
-        elbowR: rightArm.elbow,
-        wristR: rightArm.wrist,
-        hipL: leftLeg.hip,
-        kneeL: leftLeg.knee,
-        ankleL: leftLeg.ankle,
-        ballL: leftLeg.forefoot,
-        hipR: rightLeg.hip,
-        kneeR: rightLeg.knee,
-        ankleR: rightLeg.ankle,
-        ballR: rightLeg.forefoot,
-      },
-      skinMeasures,
-      skinMat,
-      0.012,
-    );
+    const skinJoints = {
+      pelvis,
+      lumbar,
+      thoracic,
+      neck,
+      head,
+      shoulderL: leftArm.shoulder,
+      elbowL: leftArm.elbow,
+      wristL: leftArm.wrist,
+      shoulderR: rightArm.shoulder,
+      elbowR: rightArm.elbow,
+      wristR: rightArm.wrist,
+      hipL: leftLeg.hip,
+      kneeL: leftLeg.knee,
+      ankleL: leftLeg.ankle,
+      ballL: leftLeg.forefoot,
+      hipR: rightLeg.hip,
+      kneeR: rightLeg.knee,
+      ankleR: rightLeg.ankle,
+      ballR: rightLeg.forefoot,
+    };
+    let bodySkin: BodySkinHandle | null = null;
+    let skinCancelled = false;
 
     const world = new THREE.Vector3();
     const local = new THREE.Vector3();
@@ -973,7 +975,7 @@ export function MannequinView() {
       poseLeg(rightLeg, "r", -1);
 
       const bScale = breastScale(state.mensesDay);
-      bodySkin.setBreastScale(bScale);
+      bodySkin?.setBreastScale(bScale);
       const uScale = Math.cbrt(uterusMl(state.mensesDay) / 31.4);
       uterus.scale.setScalar(uScale);
       const oScale = Math.cbrt(ovaryMl(state.mensesDay) / 6.43);
@@ -1070,12 +1072,35 @@ export function MannequinView() {
       }
       frame = requestAnimationFrame(loop);
     };
-    loop();
+    const skinMode = useModel.getState().skinMode ?? "makehuman";
+    const bootSkin = async () => {
+      try {
+        if (skinMode === "procedural") {
+          if (skinCancelled) return;
+          bodySkin = createSkinnedBody(scene, skinJoints, skinMeasures, skinMat, 0.012);
+        } else {
+          const data = await loadMakeHumanSkin();
+          if (skinCancelled) return;
+          bodySkin = createMakeHumanSkin(scene, skinJoints, data, skinMat);
+        }
+      } catch (err) {
+        console.warn("MakeHuman skin failed, using the procedural fallback", err);
+        if (skinCancelled) return;
+        bodySkin = createSkinnedBody(scene, skinJoints, skinMeasures, skinMat, 0.012);
+      }
+      if (skinCancelled) {
+        bodySkin?.dispose();
+        return;
+      }
+      loop();
+    };
+    void bootSkin();
 
     return () => {
+      skinCancelled = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
-      bodySkin.dispose();
+      bodySkin?.dispose();
       controls.dispose();
       skinMat.dispose();
       nacMat.dispose();

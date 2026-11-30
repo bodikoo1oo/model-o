@@ -56,6 +56,7 @@ import {
   statureScale,
   type SegId,
 } from "./body.ts";
+import { MH_APOSE_ABD_DEG } from "./mh-skin.ts";
 import { JOINTS } from "./catalog.ts";
 import {
   capturePointOf,
@@ -337,7 +338,7 @@ function catalogArmPose(phase: number): PoseMap {
   // carrying-flex at the elbow are modelling heuristics so the arms
   // do not glue to the torso.
   const A = 20;
-  const abd = 6;
+  const abd = MH_APOSE_ABD_DEG + 6;
   const elbowRest = 14;
   const elbowSwing = 8;
   const c = Math.cos(2 * Math.PI * wrap01(phase));

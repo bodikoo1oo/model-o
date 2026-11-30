@@ -36,9 +36,12 @@ type Persisted = {
   stateId: string;
   layers: Layers;
   layersRev?: number;
+  skinMode?: "makehuman" | "procedural";
 };
 
 export type WorldRoot = { x: number; z: number; heading: number; active: boolean };
+
+export type SkinMode = "makehuman" | "procedural";
 
 type ModelState = Persisted & {
   hydrated: boolean;
@@ -56,6 +59,8 @@ type ModelState = Persisted & {
   setMuscle: (id: string) => void;
   applyState: (id: string) => void;
   setLayer: (id: keyof Layers, on: boolean) => void;
+  skinMode: SkinMode;
+  setSkinMode: (mode: SkinMode) => void;
   resetPose: () => void;
   applyPose: (pose: Record<string, number>, stateId?: string) => void;
   slotValue: (id: string) => string;
@@ -93,6 +98,7 @@ function load(): Persisted {
       muscleId: parsed.muscleId || "RA_PU",
       stateId: parsed.stateId || "neutral",
       layers,
+      skinMode: parsed.skinMode === "procedural" ? "procedural" : "makehuman",
     };
   } catch {
     return base;
@@ -100,7 +106,7 @@ function load(): Persisted {
 }
 
 function blank(): Persisted {
-  return { pose: restPose(), overrides: {}, lhDay: -16, mensesDay: 2, ovDay: -11, muscleId: "RA_PU", stateId: "neutral", layers: { ...DEFAULT_LAYERS } };
+  return { pose: restPose(), overrides: {}, lhDay: -16, mensesDay: 2, ovDay: -11, muscleId: "RA_PU", stateId: "neutral", layers: { ...DEFAULT_LAYERS }, skinMode: "makehuman" };
 }
 
 function save(state: Persisted) {
@@ -117,6 +123,7 @@ function save(state: Persisted) {
       stateId: state.stateId,
       layers: state.layers,
       layersRev: 2,
+      skinMode: state.skinMode ?? "makehuman",
     }),
   );
 }
@@ -169,6 +176,11 @@ export const useModel = create<ModelState>((set, get) => ({
     save({ ...get(), pose, lhDay, mensesDay, ovDay, stateId: id });
   },
   togglePlay: () => set({ playing: !get().playing }),
+  skinMode: "makehuman",
+  setSkinMode: (skinMode) => {
+    set({ skinMode });
+    save({ ...get(), skinMode });
+  },
   setLayer: (id, on) => {
     const layers = { ...get().layers, [id]: on };
     set({ layers });

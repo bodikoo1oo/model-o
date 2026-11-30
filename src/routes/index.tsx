@@ -38,6 +38,8 @@ function Home() {
   const setOvDay = useModel((s) => s.setOvDay);
   const layers = useModel((s) => s.layers);
   const setLayer = useModel((s) => s.setLayer);
+  const skinMode = useModel((s) => s.skinMode);
+  const setSkinMode = useModel((s) => s.setSkinMode);
   const applyState = useModel((s) => s.applyState);
   const resetPose = useModel((s) => s.resetPose);
   const stateId = useModel((s) => s.stateId);
@@ -45,7 +47,7 @@ function Home() {
   const togglePlay = useModel((s) => s.togglePlay);
   const muscleId = useModel((s) => s.muscleId);
   const setMuscle = useModel((s) => s.setMuscle);
-  const sceneKey = useModel((s) => `${s.hydrated}:${JSON.stringify(s.overrides)}`);
+  const sceneKey = useModel((s) => `${s.hydrated}:${s.skinMode}:${JSON.stringify(s.overrides)}`);
   const [tab, setTab] = useState<Tab>("states");
   const [group, setGroup] = useState("Усі");
   const [walking, setWalking] = useState(false);
@@ -133,7 +135,7 @@ function Home() {
           <p className="font-mono text-xs tracking-widest text-primary">MANN-K</p>
           <h1 className="text-2xl font-medium">Манекен</h1>
           <p className="max-w-xl text-sm text-muted">
-            Оболонка зібрана з обхватів ANSUR II. Циліндр інерції, кістки й органи вмикаються окремо і не замінюють форму.
+            За замовчуванням — сітка MakeHuman (CC0), підігнана до зросту й обхватів ANSUR II. Циліндр інерції, кістки й органи вмикаються окремо і не замінюють форму.
           </p>
         </div>
         <p className="font-mono text-sm text-warn">
@@ -144,7 +146,7 @@ function Home() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.8fr)]">
         <section className="overflow-hidden rounded-xl border border-border bg-surface">
           <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2">
-            <p className="text-sm">Оболонка з обхватів</p>
+            <p className="text-sm">Шкіра фігури</p>
             <p className={`font-mono text-xs ${
               walkSnap
                 ? walkSnap.dynamicallyBalanced
@@ -187,6 +189,14 @@ function Home() {
                 {label}
               </button>
             ))}
+            <button
+              type="button"
+              className={`min-h-11 rounded-md px-3 text-sm ${skinMode === "procedural" ? "bg-primary text-primary-ink" : "text-muted"}`}
+              onClick={() => setSkinMode(skinMode === "procedural" ? "makehuman" : "procedural")}
+              title="Перемкнути на процедурну оболонку (об’єм з обхватів) або сітку MakeHuman"
+            >
+              {skinMode === "procedural" ? "Процедурна оболонка" : "Сітка MakeHuman"}
+            </button>
           </div>
           <p className="px-3 pb-2 text-xs text-muted">
             {[...STATES, ...EXTRA_STATES].find((item) => item.id === stateId)?.note ?? "Кут змінено вручну, це вже не іменований стан."}
