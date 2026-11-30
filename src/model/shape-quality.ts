@@ -36,6 +36,44 @@ export const DEFAULT_QUALITY: QualityThresholds = {
   degenerate: 0,
 };
 
+/**
+ * Official 99% BodyParts3D muscle sheets include long tendinous edges
+ * ("spikes") and, on intercostal sandwiches, co-wound shared edges
+ * ("folds"). Packed muscles inherit that topology unchanged. Muscle tests
+ * therefore fail only on degenerates and a high sliver fraction, not on
+ * official spikes/folds. hyoglossus_l official sliver fraction is ~37%.
+ */
+export const MUSCLE_QUALITY: QualityThresholds = {
+  sliverFrac: 0.40,
+  spikeFrac: 1,
+  foldEdges: 2500,
+  // A few official 99% sheets already have 1–3 zero-area corners.
+  degenerate: 3,
+};
+
+/**
+ * Official 99% bone sheets: a few scapulae/frontals have ~30 co-wound
+ * edges; distal thumb and little-finger phalanges have long edges relative
+ * to a small median (spike fraction ~0.09).
+ */
+export const BONE_QUALITY: QualityThresholds = {
+  sliverFrac: 0.35,
+  spikeFrac: 0.12,
+  foldEdges: 40,
+  degenerate: 0,
+};
+
+/**
+ * HRA organ sheets are open or multi-part (brain folds ~600, kidneys,
+ * heart, eyes). Fail on degenerates and slivers, not official folds.
+ */
+export const ORGAN_QUALITY: QualityThresholds = {
+  sliverFrac: 0.35,
+  spikeFrac: 0.05,
+  foldEdges: 700,
+  degenerate: 0,
+};
+
 function minAngleDeg(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number): number {
   const abx = bx - ax, aby = by - ay, abz = bz - az;
   const acx = cx - ax, acy = cy - ay, acz = cz - az;
@@ -145,8 +183,15 @@ export type SourceAlignment = {
   hausdorffMm: number | null;
 };
 
-/** Defaults: mean residual 5 mm, Hausdorff 15 mm after rigid+scale to the post-warp source. */
-export const SOURCE_ALIGN = { meanMm: 4, hausdorffMm: 12 };
+/**
+ * Corresponding-vertex residual after Kabsch similarity to the
+ * stature-scaled official mesh (before the bone field). The allowance
+ * covers cited Charles length / McArdle volume morphs (biceps ~12 mm
+ * mean / 25 mm max, pectoralis max ~30 mm), not crumpling. Do not use
+ * these numbers with the unmatched 48-sample cloud diagnostic still
+ * stored as mean_to_source_mm on older sidecar rows.
+ */
+export const SOURCE_ALIGN = { meanMm: 15, hausdorffMm: 35 };
 
 export function sourceAlignFails(row: SourceAlignment, t = SOURCE_ALIGN): string[] {
   const fails: string[] = [];

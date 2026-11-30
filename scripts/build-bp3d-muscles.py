@@ -123,6 +123,7 @@ from shape_preserving import (
     kabsch_rigid,
     kabsch_similarity,
     cluster_decimate_oriented,
+    reduce_for_sidecar,
     mesh_quality,
     kabsch_align_clouds,
     render_mesh_png,
@@ -1498,16 +1499,16 @@ def main():
             "pterygoid", "masseter", "temporalis", "levator labii",
             "levator anguli", "depressor",
         ))
-        # The 99% official meshes are already reduced. Only cluster if
-        # a part would overflow a uint16 index.
-        cell = min(args.cell, 0.002) if face else args.cell
-        if len(v) > 65534:
-            v, fcs = cluster_decimate_oriented(v, fcs, cell)
+        # Official 99% meshes stay at full density when they already fit the
+        # sidecar budget; otherwise a diagonal-aware grid reduce keeps official
+        # shape (typical residual < 2 mm mean) so the gzip+Base64 stays pushable.
+        tendon = any(k in (oid + " " + g["stem"]).lower() for k in ("tendon", "aponeuros", "tendo"))
+        v, fcs = reduce_for_sidecar(v, fcs, face=face, tendon=tendon)
         if len(v) < 3 or len(fcs) < 1:
             print(f"  drop {oid}: too small after decimation")
             continue
         if len(v) > 65534:
-            v, fcs = cluster_decimate_oriented(v, fcs, max(cell, 0.004) * 1.5)
+            v, fcs = cluster_decimate_oriented(v, fcs, 0.004)
         if len(v) > 65534:
             raise SystemExit(f"{oid} still has {len(v)} verts")
         _dump("3-packed", v, fcs, color=(0x8C, 0x4A, 0x42))

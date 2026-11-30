@@ -445,6 +445,40 @@ def cluster_decimate_oriented(verts, faces, cell):
     return new_v, f
 
 
+def reduce_for_sidecar(verts, faces, *, face=False, tendon=False):
+    """Light grid decimation so the gzip+Base64 sidecar stays within the git push limit,
+    keeping official shape (typical residual vs the seated official mesh < 2 mm mean).
+    Cell size is a fraction of the mesh diagonal so small facial sheets are not swallowed.
+    """
+    import numpy as np
+    if len(verts) < 3 or len(faces) < 1:
+        return verts, faces
+    diag = float(np.linalg.norm(verts.max(0) - verts.min(0)))
+    diag_mm = diag * 1000.0
+    if tendon:
+        cap = int(np.clip(diag_mm * 6, 500, 1200))
+        base = 0.0020
+    elif face:
+        cap = int(np.clip(diag_mm * 12, 400, 1000))
+        base = 0.0008
+    else:
+        cap = int(np.clip(diag_mm * 3.2, 280, 700))
+        base = 0.0050
+    if len(verts) <= cap:
+        return verts, faces
+    cell = min(base, max(diag / 70.0, 0.00035))
+    cur_v, cur_f = verts, faces
+    for _ in range(10):
+        nv, nf = cluster_decimate_oriented(cur_v, cur_f, cell)
+        if len(nv) < 24 or len(nf) < 12:
+            break
+        cur_v, cur_f = nv, nf
+        if len(cur_v) <= cap:
+            break
+        cell *= 1.22
+    return cur_v, cur_f
+
+
 def render_mesh_png(path: Path, meshes: list[tuple[np.ndarray, np.ndarray, tuple[int, int, int]]],
                     size=720, eye=None, look=None, up=None, light=None, bg=(16, 20, 15),
                     title: str | None = None):
