@@ -154,14 +154,23 @@ export type RealOrganHandle = {
   dispose: () => void;
 };
 
+export type AttachOrgansOpts = {
+  layer?: "organs" | "fat";
+  colors?: Record<string, number>;
+  groupName?: string;
+};
+
 export function attachHraOrgans(
   joints: SkinJoints,
   data: OrgansData,
   highlight: THREE.Material,
+  opts: AttachOrgansOpts = {},
 ): RealOrganHandle {
+  const layer = opts.layer ?? "organs";
+  const colors = opts.colors ?? ORGAN_COLORS;
   const group = new THREE.Group();
-  group.name = "hra-organs";
-  group.userData.layer = "organs";
+  group.name = opts.groupName ?? "hra-organs";
+  group.userData.layer = layer;
   const meshes: THREE.Mesh[] = [];
   const inv = new THREE.Matrix4();
   const v = new THREE.Vector3();
@@ -190,14 +199,27 @@ export function attachHraOrgans(
     geo.computeBoundingSphere();
     let mat = materials.get(organ.id);
     if (!mat) {
-      mat = createOrganMaterial(organ.id);
+      mat = colors === ORGAN_COLORS
+        ? createOrganMaterial(organ.id)
+        : new THREE.MeshPhysicalMaterial({
+            color: colors[organ.id] ?? 0xe6c07a,
+            roughness: 0.55,
+            metalness: 0,
+            sheen: 0.35,
+            sheenColor: new THREE.Color(0xf3e0c8),
+            sheenRoughness: 0.7,
+            side: THREE.FrontSide,
+            transparent: layer === "fat",
+            opacity: layer === "fat" ? 0.92 : 1,
+            depthWrite: layer !== "fat",
+          });
       materials.set(organ.id, mat);
     }
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = organ.id;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    mesh.userData.layer = "organs";
+    mesh.userData.layer = layer;
     mesh.userData.realOrgan = true;
     mesh.userData.organ = organ;
     mesh.userData.highlight = highlight;

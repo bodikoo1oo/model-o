@@ -36,12 +36,23 @@ https://cdn.humanatlas.io/digital-objects/ref-organ/united-female/v1.10/assets/3
 
 ## What this project does with the meshes
 
-- Only internal organs are kept (brain, eyes, heart, lungs, trachea,
-  thymus, liver, gallbladder, spleen, pancreas, kidneys, ureters,
-  bladder, intestines, uterus, ovaries, uterine tubes, vagina).
-- Skin, subcutaneous fat, mammary glands, placenta and umbilical
-  structures, blood vasculature, bronchial cartilage trees, and the
-  incomplete VHF skeleton (pelvis, vertebrae, knees) are excluded.
+- Internal organs are packed in `public/organs/` (brain, eyes, heart,
+  lungs, trachea, thymus, liver, gallbladder, spleen, pancreas,
+  kidneys, ureters, bladder, intestines, uterus, ovaries, uterine
+  tubes, vagina).
+- Official subcutaneous abdominal adipose tissue (UBERON:0014455),
+  mammary glands (FMA:57991 / 57987, including mammary lobes),
+  interlobar breast fat (FMA:73166 / 73165) and suspensory ligaments
+  of the breast (FMA:73119 / 73118) are packed separately in
+  `public/fat/`, seated with the same measured-stature scale and
+  arm-excluded trunk warp as the viscera, then translated forward so
+  each tissue's anterior face meets the MakeHuman skin front minus an
+  8 mm containment margin. The official united GLB has no whole-body
+  subcutaneous fat mesh; limb and dorsal fat are therefore still
+  absent. Visceral adipose is reserved for a later viscera pass.
+- Skin, placenta and umbilical structures, blood vasculature,
+  bronchial cartilage trees, and the incomplete VHF skeleton (pelvis,
+  vertebrae, knees) remain excluded.
 - The official united GLB is already Y-up, metres, +X to the person's
   left, +Z anterior — the same convention as MANN-K. The VH_F_skin mesh
   is used to measure crown-to-toe height (1.6578 m in v1.10). That

@@ -15,6 +15,10 @@ public/bones/skeleton.bin
 public/organs/organs.bin
 public/organs/organs.bin.gz
 
+# Generated from public/fat/fat.bin.b64 by scripts/decode-mh-skin.mjs
+public/fat/fat.bin
+public/fat/fat.bin.gz
+
 # Generated from public/muscles/muscles.bin.b64 by scripts/decode-mh-skin.mjs
 public/muscles/muscles.bin
 public/muscles/muscles.bin.gz

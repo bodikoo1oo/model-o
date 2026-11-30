@@ -112,6 +112,25 @@ describe("laterality of bilateral structures", () => {
     assert.equal(fails.length, 0, fails.join("\n"));
   });
 
+  it("places every sided fat and mammary tissue on the labeled side", () => {
+    const raw = readFileSync(join(publicDir, "fat/fat.bin"));
+    const meta = JSON.parse(readFileSync(join(publicDir, "fat/fat.meta.json"), "utf8")) as OrgansMeta;
+    const fat = parseHraOrgans(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), meta);
+    const fails: string[] = [];
+    let n = 0;
+    for (const tissue of fat.catalog) {
+      const side = sideOfEnglishOrId(tissue.english ?? tissue.id, tissue.id);
+      if (!side) continue;
+      n += 1;
+      const cx = centroidX(fat.positions, tissue.v0, tissue.verts);
+      const xr = xRange(fat.positions, tissue.v0, tissue.verts);
+      const fail = lateralityFail(tissue.id, side, cx, xr);
+      if (fail) fails.push(fail);
+    }
+    assert.ok(n >= 6, `expected paired breast tissues, got ${n}`);
+    assert.equal(fails.length, 0, fails.join("\n"));
+  });
+
   it("places every sided muscle on the labeled side and has flexor pollicis brevis unswapped", async () => {
     const raw = readFileSync(join(publicDir, "muscles/muscles.bin"));
     const meta = JSON.parse(readFileSync(join(publicDir, "muscles/muscles.meta.json"), "utf8")) as MusclesMeta;

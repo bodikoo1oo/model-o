@@ -1,0 +1,415 @@
+{
+  "source": "HuBMAP HRA 3D Reference Organ Set for Female, v1.10, modelled on the Visible Human Female",
+  "license": "CC-BY-4.0",
+  "attribution": "Browne, Kristen, and Heidi Schlehlein. 2026. 3D Reference Organ Set for Female, v1.10. https://doi.org/10.48539/HBM637.DWBM.744. HuBMAP CCF 3D Reference Object Library, https://humanatlas.io/3d-reference-library. Licensed under CC BY 4.0. Source imagery: Visible Human Dataset, U.S. National Library of Medicine (Spitzer and Whitlock 2002).",
+  "license_note": "LICENSES/HUBMAP-HRA.md",
+  "source_url": "https://cdn.humanatlas.io/digital-objects/ref-organ/united-female/v1.10/assets/3d-vh-f-united.glb",
+  "metadata_url": "https://cdn.humanatlas.io/digital-objects/ref-organ/united-female/v1.10/metadata.json",
+  "doi": "https://doi.org/10.48539/HBM637.DWBM.744",
+  "citation": "Browne, Kristen, and Heidi Schlehlein. 2026. 3D Reference Organ Set for Female, v1.10. https://doi.org/10.48539/HBM637.DWBM.744.",
+  "crosswalk_note": "English names and FMA/UBERON ids are taken from the official HRA v1.10 crosswalk (subcutaneous abdominal adipose tissue UBERON:0014455; mammary glands FMA:57991/57987; interlobar breast fat FMA:73166/73165; suspensory ligaments of the breast FMA:73119/73118).",
+  "vhf_published_stature_m": 1.712,
+  "source_stature_m": 1.657778023403052,
+  "source_stature_note": "Measured crown-to-toe of VH_F_skin in the v1.10 united GLB (same method as public/organs/organs.meta.json).",
+  "ansur_stature_m": 1.62843,
+  "scale": 0.9822967713477062,
+  "verts": 21603,
+  "tris": 46172,
+  "organs": 7,
+  "index_format": "uint16-local",
+  "bytes": 536304,
+  "gzip_bytes": 397566,
+  "bbox": {
+    "min": [
+      -0.14050115233245536,
+      0.9190104938693262,
+      0.07939157064300634
+    ],
+    "max": [
+      0.14126274362661717,
+      1.297602136544395,
+      0.1601474195189681
+    ]
+  },
+  "catalog": [
+    {
+      "id": "subcutaneous_abdominal_fat",
+      "uk": "підшкірна жирова тканина живота",
+      "latin": "textus adiposus subcutaneus abdominis",
+      "english": "subcutaneous abdominal adipose tissue",
+      "ontology": "UBERON:0014455",
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 0,
+      "verts": 880,
+      "i0": 0,
+      "indices": 6030,
+      "parts": [
+        "VH_F_subcutaneous_abdominal_adipose_tissue_umbilicus_area",
+        "VH_F_subcutaneous_abdominal_adipose_tissue_RUQ_area",
+        "VH_F_subcutaneous_abdominal_adipose_tissue_LUQ_area"
+      ],
+      "centroid": [
+        0.004448940225949768,
+        0.986615565566057,
+        0.14031382742241147
+      ],
+      "bbox": {
+        "min": [
+          -0.10863031377660234,
+          0.9190104938693262,
+          0.11651104003870381
+        ],
+        "max": [
+          0.0958368195106101,
+          1.0486622180900393,
+          0.15056697344779968
+        ]
+      }
+    },
+    {
+      "id": "mammary_l",
+      "uk": "ліва молочна залоза",
+      "latin": "glandula mammaria sinistra",
+      "english": "left mammary gland",
+      "ontology": "FMA:57991",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 880,
+      "verts": 1842,
+      "i0": 6030,
+      "indices": 13872,
+      "parts": [
+        "VH_F_mammary_lobes_L"
+      ],
+      "centroid": [
+        0.09685093527359201,
+        1.1724110048173486,
+        0.1371840991620437
+      ],
+      "bbox": {
+        "min": [
+          0.06286228764854113,
+          1.130643251827454,
+          0.11806473146033376
+        ],
+        "max": [
+          0.13065791479835975,
+          1.239102505432281,
+          0.15987822465147666
+        ]
+      }
+    },
+    {
+      "id": "mammary_r",
+      "uk": "права молочна залоза",
+      "latin": "glandula mammaria dextra",
+      "english": "right mammary gland",
+      "ontology": "FMA:57987",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 2722,
+      "verts": 1854,
+      "i0": 19902,
+      "indices": 13899,
+      "parts": [
+        "VH_F_mammary_lobes_R"
+      ],
+      "centroid": [
+        -0.09679244062968484,
+        1.1751874134502827,
+        0.13706598061542496
+      ],
+      "bbox": {
+        "min": [
+          -0.13083714684626224,
+          1.1331306322255073,
+          0.11850910949176709
+        ],
+        "max": [
+          -0.06284820789692196,
+          1.2399014779219506,
+          0.15972245884212438
+        ]
+      }
+    },
+    {
+      "id": "breast_fat_l",
+      "uk": "міжчастковий жир лівої молочної залози",
+      "latin": "textus adiposus interlobaris glandulae mammariae sinistrae",
+      "english": "interlobar adipose tissue of left mammary gland",
+      "ontology": "FMA:73166",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 4576,
+      "verts": 7208,
+      "i0": 33801,
+      "indices": 44406,
+      "parts": [
+        "VH_F_fat_L"
+      ],
+      "centroid": [
+        0.08991507579075712,
+        1.1908504579239771,
+        0.12240871671635921
+      ],
+      "bbox": {
+        "min": [
+          0.016288917632099564,
+          1.1184053628622315,
+          0.08003855377124472
+        ],
+        "max": [
+          0.14126274362661717,
+          1.2970051519704031,
+          0.1601474195189681
+        ]
+      }
+    },
+    {
+      "id": "breast_fat_r",
+      "uk": "міжчастковий жир правої молочної залози",
+      "latin": "textus adiposus interlobaris glandulae mammariae dextrae",
+      "english": "interlobar adipose tissue of right mammary gland",
+      "ontology": "FMA:73165",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 11784,
+      "verts": 8981,
+      "i0": 78207,
+      "indices": 57090,
+      "parts": [
+        "VH_F_fat_R"
+      ],
+      "centroid": [
+        -0.08912830775927748,
+        1.1920205937645898,
+        0.12234745247255911
+      ],
+      "bbox": {
+        "min": [
+          -0.14050115233245536,
+          1.1209478109315032,
+          0.07939157064300634
+        ],
+        "max": [
+          -0.015428662285614871,
+          1.297602136544395,
+          0.16013856104212115
+        ]
+      }
+    },
+    {
+      "id": "suspensory_ligament_breast_l",
+      "uk": "підвішувальна зв'язка лівої молочної залози",
+      "latin": "ligamentum suspensorium mammae sinistrae",
+      "english": "suspensory ligament of left breast",
+      "ontology": "FMA:73119",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 20765,
+      "verts": 437,
+      "i0": 135297,
+      "indices": 1833,
+      "parts": [
+        "VH_F_suspensory_ligaments_L"
+      ],
+      "centroid": [
+        0.10016965213458426,
+        1.1670372165518177,
+        0.14565333149657939
+      ],
+      "bbox": {
+        "min": [
+          0.0648715271618965,
+          1.1289522609916371,
+          0.12421985162430416
+        ],
+        "max": [
+          0.13130076539571878,
+          1.2006872616095292,
+          0.16008603927893175
+        ]
+      }
+    },
+    {
+      "id": "suspensory_ligament_breast_r",
+      "uk": "підвішувальна зв'язка правої молочної залози",
+      "latin": "ligamentum suspensorium mammae dextrae",
+      "english": "suspensory ligament of right breast",
+      "ontology": "FMA:73118",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 21202,
+      "verts": 401,
+      "i0": 137130,
+      "indices": 1386,
+      "parts": [
+        "VH_F_suspensory_ligaments_R"
+      ],
+      "centroid": [
+        -0.10048574063113956,
+        1.168965213409572,
+        0.1456046695717244
+      ],
+      "bbox": {
+        "min": [
+          -0.13130500755651825,
+          1.1308089510822985,
+          0.12446076042740947
+        ],
+        "max": [
+          -0.06496814346195472,
+          1.2026408855387722,
+          0.1600797195799041
+        ]
+      }
+    }
+  ],
+  "joints": [
+    "pelvis",
+    "lumbar",
+    "thoracic",
+    "neck",
+    "head",
+    "shoulderL",
+    "elbowL",
+    "wristL",
+    "shoulderR",
+    "elbowR",
+    "wristR",
+    "hipL",
+    "kneeL",
+    "ankleL",
+    "ballL",
+    "hipR",
+    "kneeR",
+    "ankleR",
+    "ballR"
+  ],
+  "seat": {
+    "subcutaneous_abdominal_fat": {
+      "kind": "skin_trunk_warp_plus_anterior",
+      "note": "Same measured-stature scale and arm-excluded trunk warp as scripts/build-hra-organs.py, then a forward Δz so the tissue's anterior face meets the MH skin front minus 8 mm (containment margin, not a published thickness). No visceral-cavity seat.",
+      "pre_centroid_x": 0.040483413378278155,
+      "post_centroid_x": 0.004448940225949771,
+      "pre_zmax": 0.07818489505162808,
+      "post_zmax": 0.15056697344779968,
+      "z_front": 0.15099661183357238,
+      "dz": 0.0728117167819443,
+      "anterior_margin_m": 0.008
+    },
+    "mammary_l": {
+      "kind": "skin_trunk_warp_plus_anterior",
+      "note": "Same measured-stature scale and arm-excluded trunk warp as scripts/build-hra-organs.py, then a forward Δz so the tissue's anterior face meets the MH skin front minus 8 mm (containment margin, not a published thickness). No visceral-cavity seat.",
+      "pre_centroid_x": 0.0969948382224847,
+      "post_centroid_x": 0.09685093527359194,
+      "pre_zmax": 0.05935183178275731,
+      "post_zmax": 0.15987822465147666,
+      "z_front": 0.160167844414711,
+      "dz": 0.10081601263195368,
+      "anterior_margin_m": 0.008
+    },
+    "mammary_r": {
+      "kind": "skin_trunk_warp_plus_anterior",
+      "note": "Same measured-stature scale and arm-excluded trunk warp as scripts/build-hra-organs.py, then a forward Δz so the tissue's anterior face meets the MH skin front minus 8 mm (containment margin, not a published thickness). No visceral-cavity seat.",
+      "pre_centroid_x": -0.09690860443209971,
+      "post_centroid_x": -0.09679244062968477,
+      "pre_zmax": 0.059031054439806364,
+      "post_zmax": 0.15972245884212438,
+      "z_front": 0.160167844414711,
+      "dz": 0.10113678997490463,
+      "anterior_margin_m": 0.008
+    },
+    "breast_fat_l": {
+      "kind": "skin_trunk_warp_plus_anterior",
+      "note": "Same measured-stature scale and arm-excluded trunk warp as scripts/build-hra-organs.py, then a forward Δz so the tissue's anterior face meets the MH skin front minus 8 mm (containment margin, not a published thickness). No visceral-cavity seat.",
+      "pre_centroid_x": 0.09601303181898986,
+      "post_centroid_x": 0.08991507579075747,
+      "pre_zmax": 0.06444744993371021,
+      "post_zmax": 0.1601474195189681,
+      "z_front": 0.160167844414711,
+      "dz": 0.09572039448100078,
+      "anterior_margin_m": 0.008
+    },
+    "breast_fat_r": {
+      "kind": "skin_trunk_warp_plus_anterior",
+      "note": "Same measured-stature scale and arm-excluded trunk warp as scripts/build-hra-organs.py, then a forward Δz so the tissue's anterior face meets the MH skin front minus 8 mm (containment margin, not a published thickness). No visceral-cavity seat.",
+      "pre_centroid_x": -0.09644096425464414,
+      "post_centroid_x": -0.08912830775927714,
+      "pre_zmax": 0.06395296666474366,
+      "post_zmax": 0.16013856104212115,
+      "z_front": 0.160167844414711,
+      "dz": 0.09621487774996733,
+      "anterior_margin_m": 0.008
+    },
+    "suspensory_ligament_breast_l": {
+      "kind": "skin_trunk_warp_plus_anterior",
+      "note": "Same measured-stature scale and arm-excluded trunk warp as scripts/build-hra-organs.py, then a forward Δz so the tissue's anterior face meets the MH skin front minus 8 mm (containment margin, not a published thickness). No visceral-cavity seat.",
+      "pre_centroid_x": 0.1004863118362372,
+      "post_centroid_x": 0.10016965213458434,
+      "pre_zmax": 0.06313984887793268,
+      "post_zmax": 0.16008603927893175,
+      "z_front": 0.160167844414711,
+      "dz": 0.09702799553677831,
+      "anterior_margin_m": 0.008
+    },
+    "suspensory_ligament_breast_r": {
+      "kind": "skin_trunk_warp_plus_anterior",
+      "note": "Same measured-stature scale and arm-excluded trunk warp as scripts/build-hra-organs.py, then a forward Δz so the tissue's anterior face meets the MH skin front minus 8 mm (containment margin, not a published thickness). No visceral-cavity seat.",
+      "pre_centroid_x": -0.09988779887775279,
+      "post_centroid_x": -0.10048574063113955,
+      "pre_zmax": 0.06260286626279929,
+      "post_zmax": 0.1600797195799041,
+      "z_front": 0.160167844414711,
+      "dz": 0.0975649781519117,
+      "anterior_margin_m": 0.008
+    }
+  },
+  "clamp_verts": {
+    "subcutaneous_abdominal_fat": {
+      "clamped_verts": 398,
+      "max_overshoot_mm": 1.1832605469404844,
+      "margin_m": 0.004
+    },
+    "mammary_l": {
+      "clamped_verts": 0,
+      "max_overshoot_mm": 0.0,
+      "margin_m": 0.004
+    },
+    "mammary_r": {
+      "clamped_verts": 0,
+      "max_overshoot_mm": 0.0,
+      "margin_m": 0.004
+    },
+    "breast_fat_l": {
+      "clamped_verts": 0,
+      "max_overshoot_mm": 0.0,
+      "margin_m": 0.004
+    },
+    "breast_fat_r": {
+      "clamped_verts": 0,
+      "max_overshoot_mm": 0.0,
+      "margin_m": 0.004
+    },
+    "suspensory_ligament_breast_l": {
+      "clamped_verts": 0,
+      "max_overshoot_mm": 0.0,
+      "margin_m": 0.004
+    },
+    "suspensory_ligament_breast_r": {
+      "clamped_verts": 0,
+      "max_overshoot_mm": 0.0,
+      "margin_m": 0.004
+    }
+  },
+  "missing_in_source": [
+    "full_body_subcutaneous_fat",
+    "limb_subcutaneous_fat",
+    "dorsal_subcutaneous_fat"
+  ],
+  "excluded": [
+    "visceral_adipose"
+  ],
+  "excluded_note": "VH_F_visceral_adipose is official in the same GLB but is visceral, not a subcutaneous envelope; it is reserved for a later viscera milestone. The united GLB does not contain a whole-body subcutaneous fat mesh."
+}

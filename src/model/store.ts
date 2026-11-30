@@ -10,6 +10,7 @@ export type Layers = {
   bones: boolean;
   muscles: boolean;
   organs: boolean;
+  fat: boolean;
   com: boolean;
   links: boolean;
   ligaments: boolean;
@@ -21,6 +22,7 @@ export const DEFAULT_LAYERS: Layers = {
   bones: false,
   muscles: false,
   organs: false,
+  fat: true,
   com: false,
   links: false,
   ligaments: false,

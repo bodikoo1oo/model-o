@@ -83,4 +83,10 @@ const okMuscles = decodeAsset({
   magic: "MUS1|MUS2",
   label: "BodyParts3D muscles",
 });
-if (!okSkin || !okBones || !okOrgans || !okMuscles) process.exit(1);
+const okFat = decodeAsset({
+  b64Path: join(root, "public/fat/fat.bin.b64"),
+  binPath: join(root, "public/fat/fat.bin"),
+  magic: "ORG1",
+  label: "HuBMAP HRA fat and mammary",
+});
+if (!okSkin || !okBones || !okOrgans || !okMuscles || !okFat) process.exit(1);

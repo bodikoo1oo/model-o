@@ -54,6 +54,7 @@ import { createSkinnedBody, type BodySkinHandle } from "@/model/body-skin";
 import { createMakeHumanSkin, loadMakeHumanSkin, MH_APOSE_ABD_DEG } from "@/model/mh-skin";
 import { attachBodyPartsSkeleton, createBoneMaterial, loadBodyPartsSkeleton, setHighlightedBone, type RealBoneHandle } from "@/model/bp3d-bones";
 import { attachHraOrgans, createOrganHighlightMaterial, loadHraOrgans, setHighlightedOrgan, type RealOrganHandle } from "@/model/hra-organs";
+import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 import { isSuperficialDissection } from "@/model/muscle-layers.ts";
 
@@ -219,6 +220,7 @@ export function MannequinView() {
   const selectedBone = useModel((s) => s.selectedBone);
   const bonesOn = useModel((s) => s.layers.bones);
   const organsOn = useModel((s) => s.layers.organs);
+  const fatOn = useModel((s) => s.layers.fat);
   const selectedOrgan = useModel((s) => s.selectedOrgan);
   const musclesOn = useModel((s) => s.layers.muscles);
   const selectedMuscle = useModel((s) => s.selectedMuscle);
@@ -244,7 +246,6 @@ export function MannequinView() {
     controls.minDistance = 0.7;
     controls.maxDistance = 16;
     controls.update();
-
 
     scene.add(new THREE.HemisphereLight(0xfff1ea, 0x2a2620, 1.05));
     const key = new THREE.DirectionalLight(0xfff4e8, 1.05);
@@ -855,6 +856,8 @@ export function MannequinView() {
     let realBones: RealBoneHandle | null = null;
     let realOrgans: RealOrganHandle | null = null;
     let hasRealOrgans = false;
+    let realFat: RealOrganHandle | null = null;
+    let hasRealFat = false;
     const realOrganHi = createOrganHighlightMaterial();
     let realMuscles: RealMuscleHandle | null = null;
     let hasRealMuscles = false;
@@ -1060,6 +1063,7 @@ export function MannequinView() {
         const hideSchematic =
           (hasRealSkeleton && layer === "bones" && obj.userData.schematic) ||
           (hasRealOrgans && layer === "organs" && obj.userData.schematic) ||
+          (hasRealFat && layer === "fat" && obj.userData.schematic) ||
           (hasRealMuscles && layer === "muscles" && obj.userData.schematic && !obj.userData.keepSchematic);
         obj.visible = state.layers[layer] && !hideSchematic;
       });
@@ -1183,6 +1187,15 @@ export function MannequinView() {
         console.warn("HuBMAP HRA organs failed, keeping schematic organs", err);
       }
       try {
+        const fatData = await loadHraFat();
+        if (!skinCancelled) {
+          realFat = attachHraFat(skinJoints, fatData, realOrganHi);
+          hasRealFat = true;
+        }
+      } catch (err) {
+        console.warn("HuBMAP HRA fat/mammary failed", err);
+      }
+      try {
         const muscleData = await loadBodyPartsMuscles();
         if (!skinCancelled) {
           realMuscles = attachBodyPartsMuscles(skinJoints, muscleData, realMuscleHi);
@@ -1195,6 +1208,7 @@ export function MannequinView() {
         bodySkin?.dispose();
         realBones?.dispose();
         realOrgans?.dispose();
+        realFat?.dispose();
         realMuscles?.dispose();
         return;
       }
@@ -1215,8 +1229,9 @@ export function MannequinView() {
       const state = useModel.getState();
       const wantBones = Boolean(realBones && state.layers.bones);
       const wantOrgans = Boolean(realOrgans && state.layers.organs);
+      const wantFat = Boolean(realFat && state.layers.fat);
       const wantMuscles = Boolean(realMuscles && state.layers.muscles);
-      if (!wantBones && !wantOrgans && !wantMuscles) return;
+      if (!wantBones && !wantOrgans && !wantFat && !wantMuscles) return;
       const rect = canvas.getBoundingClientRect();
       pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1224,6 +1239,7 @@ export function MannequinView() {
       const targets: THREE.Object3D[] = [];
       if (wantBones && realBones) targets.push(...realBones.meshes);
       if (wantOrgans && realOrgans) targets.push(...realOrgans.meshes);
+      if (wantFat && realFat) targets.push(...realFat.meshes);
       if (wantMuscles && realMuscles) targets.push(...realMuscles.meshes);
       const hits = raycaster.intersectObjects(targets, false);
       if (hits.length) {
@@ -1232,6 +1248,7 @@ export function MannequinView() {
           const bone = obj.userData.bone;
           setHighlightedBone(realBones.meshes, bone.fj);
           if (realOrgans) setHighlightedOrgan(realOrgans.meshes, null);
+          if (realFat) setHighlightedOrgan(realFat.meshes, null);
           if (realMuscles) setHighlightedMuscle(realMuscles.meshes, null);
           state.setSelectedOrgan(null);
           state.setSelectedMuscle(null);
@@ -1243,9 +1260,10 @@ export function MannequinView() {
             fj: bone.fj,
             joint: bone.joint,
           });
-        } else if (obj.userData.organ && realOrgans) {
+        } else if (obj.userData.organ && (realOrgans || realFat)) {
           const organ = obj.userData.organ;
-          setHighlightedOrgan(realOrgans.meshes, organ.id);
+          if (realOrgans) setHighlightedOrgan(realOrgans.meshes, organ.id);
+          if (realFat) setHighlightedOrgan(realFat.meshes, organ.id);
           if (realBones) setHighlightedBone(realBones.meshes, null);
           if (realMuscles) setHighlightedMuscle(realMuscles.meshes, null);
           state.setSelectedBone(null);
@@ -1263,6 +1281,7 @@ export function MannequinView() {
           setHighlightedMuscle(realMuscles.meshes, muscle.id);
           if (realBones) setHighlightedBone(realBones.meshes, null);
           if (realOrgans) setHighlightedOrgan(realOrgans.meshes, null);
+          if (realFat) setHighlightedOrgan(realFat.meshes, null);
           state.setSelectedBone(null);
           state.setSelectedOrgan(null);
           state.setSelectedMuscle({
@@ -1277,6 +1296,7 @@ export function MannequinView() {
       } else {
         if (realBones) setHighlightedBone(realBones.meshes, null);
         if (realOrgans) setHighlightedOrgan(realOrgans.meshes, null);
+        if (realFat) setHighlightedOrgan(realFat.meshes, null);
         if (realMuscles) setHighlightedMuscle(realMuscles.meshes, null);
         state.setSelectedBone(null);
         state.setSelectedOrgan(null);
@@ -1295,6 +1315,7 @@ export function MannequinView() {
       bodySkin?.dispose();
       realBones?.dispose();
       realOrgans?.dispose();
+      realFat?.dispose();
       realMuscles?.dispose();
       realOrganHi.dispose();
       realMuscleHi.dispose();
@@ -1315,7 +1336,7 @@ export function MannequinView() {
     <div className="relative h-full min-h-72 w-full">
       {!live && <FigureMark />}
       <canvas ref={host} className={`absolute inset-0 block h-full w-full ${live ? "opacity-100" : "opacity-0"}`} />
-      {live && ((bonesOn && selectedBone) || (organsOn && selectedOrgan) || (musclesOn && selectedMuscle)) && (
+      {live && ((bonesOn && selectedBone) || ((organsOn || fatOn) && selectedOrgan) || (musclesOn && selectedMuscle)) && (
         <div className="pointer-events-none absolute bottom-3 left-3 max-w-[min(100%,20rem)] rounded-md border border-border bg-surface/90 px-3 py-2 shadow-sm">
           <p className="text-sm">{selectedMuscle ? selectedMuscle.uk : selectedOrgan ? selectedOrgan.uk : selectedBone?.uk}</p>
           <p className="font-mono text-xs text-muted">

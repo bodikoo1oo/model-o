@@ -405,6 +405,19 @@ describe("structure containment", () => {
     }
   });
 
+  it("keeps official fat and mammary tissues inside the skin torso", () => {
+    const fRaw = readFileSync(join(here, "../../public/fat/fat.bin"));
+    const fMeta = JSON.parse(readFileSync(join(here, "../../public/fat/fat.meta.json"), "utf8")) as OrgansMeta;
+    const fat = parseHraOrgans(fRaw.buffer.slice(fRaw.byteOffset, fRaw.byteOffset + fRaw.byteLength), fMeta);
+    assert.ok(trunkSkin.length > 10, `skin stations ${trunkSkin.length}`);
+    for (const tissue of fat.catalog) {
+      const p = organPositions(fat, tissue.id);
+      const r = fracOutsideSkin(p, trunkSkin, 0.02);
+      console.log(`${tissue.id}  skin AABB+20mm ${fmt(r)}`);
+      assert.ok(r.frac < 0.05, `${tissue.id} outside the skin torso AABB+20 mm: ${fmt(r)}`);
+    }
+  });
+
   it("records per-bone skin containment and flags new poke-throughs", () => {
     const unexpected: string[] = [];
     const table: string[] = [];
