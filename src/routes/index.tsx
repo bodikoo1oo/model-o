@@ -137,7 +137,7 @@ function Home() {
   );
 
   return (
-    <main className={anatomyFull ? "flex min-h-dvh flex-col bg-bg" : "mx-auto flex min-h-screen max-w-6xl flex-col gap-4 p-4 md:p-6"}>
+    <main className={anatomyFull ? "flex h-dvh flex-col overflow-hidden bg-bg" : "mx-auto flex min-h-screen max-w-6xl flex-col gap-4 p-4 md:p-6"}>
       <header className={anatomyFull ? "hidden" : "flex flex-wrap items-end justify-between gap-3"}>
         <div>
           <p className="font-mono text-xs tracking-widest text-primary">MANN-K</p>
@@ -225,13 +225,13 @@ function Home() {
                   : "Натисніть м'яз, кістку або орган, щоб побачити українську та латинську назву."}
             </p>
           )}
-          <p className="px-3 pb-2 text-xs text-muted">
+          <p className={anatomyFull ? "hidden" : "px-3 pb-2 text-xs text-muted"}>
             {[...STATES, ...EXTRA_STATES].find((item) => item.id === stateId)?.note ?? "Кут змінено вручну, це вже не іменований стан."}
           </p>
           <div className={anatomyFull ? "min-h-0 flex-1" : "h-[42vh] min-h-72 lg:h-[70vh]"}>
             <MannequinView key={sceneKey} />
           </div>
-          <p className="border-t border-border px-4 py-2 text-xs text-muted">
+          <p className={anatomyFull ? "hidden" : "border-t border-border px-4 py-2 text-xs text-muted"}>
             Рука виходить з-під плеча, не з його середини.
           </p>
         </section>
