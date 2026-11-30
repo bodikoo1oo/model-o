@@ -41,6 +41,7 @@ import {
   AKYER_THIGH_SAT_M,
   AKYER_CALF_SAT_M,
 } from "./derived-sat.ts";
+import { CROTCH_HEIGHT_MM, KNEE_HEIGHT_MIDPATELLA_MM } from "./body.ts";
 
 export { BURBRIDGE_GLUTEAL_SAT_M, TUGRUL_VENTROGLUTEAL_SAT_M, AKYER_THIGH_SAT_M, AKYER_CALF_SAT_M };
 
@@ -378,6 +379,28 @@ const POSTERIOR_MID_BIAS_M = 0.015;
 const POSTERIOR_SLIDE_MIN_M = 0.002;
 const Y_BAND_M = 0.020;
 
+const KNEE_Y_M = KNEE_HEIGHT_MIDPATELLA_MM / 1000;
+/** Half-width of the attachment blend at mid-patella. Mid-thigh sits
+ *  ~167 mm above the knee, so the mid-belly SAT fill is left intact. */
+export const KNEE_BLEND_HALF_M = 0.080;
+/** Engineering residual, not a published insertion length: knee-crossing
+ *  official meshes must stay this close to their packed bone/neighbor
+ *  contact after the tapered sagittal fill (packed contacts are ~1 mm). */
+export const KNEE_ATTACHMENT_MAX_M = 0.012;
+/** Only the proximal hamstring / TFL / VL, near the gluteal fold, may
+ *  inherit gluteus maximus's posterior slide. A 100 mm 3-D taper alone
+ *  had dragged the mid-thigh belly past the SAT cap (0.7 mm back slack)
+ *  and was not the cause of the knee gap, but it left no room for SAT. */
+const GLUTEAL_FOLLOW_MIN_Y = CROTCH_HEIGHT_MM / 1000 - 0.080;
+
+/** 1 at mid-limb, 0 at mid-patella, smoothstep in between. */
+export function kneeAttachmentTaper(y: number): number {
+  const d = Math.abs(y - KNEE_Y_M);
+  if (d >= KNEE_BLEND_HALF_M) return 1;
+  const t = d / KNEE_BLEND_HALF_M;
+  return t * t * (3 - 2 * t);
+}
+
 /** Shrink-only slope limit so a deep pole band and a shallow fold band
  *  cannot share a vertical edge that stretches by the full slide (that
  *  had produced 50 mm edge jumps on gluteus maximus). Never increases a
@@ -528,8 +551,11 @@ function limbGroupLateralAlign(
 }
 
 /** Y-band sagittal fill for named anterior / posterior leg muscles,
- *  toward skin ± the cited SAT cap, slope-limited so attachments do
- *  not jump. Official meshes are translated per band, not grown. */
+ *  toward skin ± the cited SAT cap. The shift is tapered to 0 at
+ *  mid-patella (and slope-limited) so the quad tendon stays on the
+ *  patella, the hamstring tendons on the tibia/fibula, and the
+ *  gastrocnemius heads on the femoral condyles. Official meshes are
+ *  translated per band, not grown. */
 function limbSagittalFill(
   pos: Float32Array,
   muscle: MuscleCatalogEntry,
@@ -557,6 +583,7 @@ function limbSagittalFill(
       const t = skinFb.zmin + margin;
       if (b.zmin > t) dz = t - b.zmin;
     }
+    dz *= kneeAttachmentTaper(y);
     if (Math.abs(dz) > 0.001) bandDz.set(k, dz);
   }
   if (!bandDz.size) return;
@@ -645,6 +672,54 @@ function posteriorSlideRequired(
 }
 
 
+/** After the SAT fill and any neighbor follow, pull a mid-limb Y-band
+ *  back to skin ± the cited SAT cap if a later pass overshot (gluteus
+ *  follow had left mid-thigh hamstrings 0.7 mm from the skin). Tapered
+ *  to poke-only at the knee so attachments can stay on bone. */
+function limbSatClearanceClamp(
+  pos: Float32Array,
+  muscle: MuscleCatalogEntry,
+  margin: number,
+  useGrid: Map<number, Cell>,
+  torso: Map<number, Cell>,
+) {
+  const anterior = ANTERIOR_LEG_RE.test(muscle.id);
+  const posterior = POSTERIOR_LEG_RE.test(muscle.id);
+  if (!anterior && !posterior) return;
+  const POKE = 0.002;
+  const bands = muscleYBands(pos, muscle);
+  const bandDz = new Map<number, number>();
+  // Per-vertex local columns, not the band's x-mid vs zmin/zmax: a
+  // lateral hamstring can sit 0.7 mm from the posterior skin while the
+  // mid-X column still looks capped.
+  for (let i = 0; i < muscle.verts; i++) {
+    const s = (muscle.v0 + i) * 3;
+    const x = pos[s]!, y = pos[s + 1]!, z = pos[s + 2]!;
+    const k = Math.floor(y / Y_BAND_M);
+    const b = bands.get(k);
+    if (!b || b.n < 8) continue;
+    const skinFb = columnFor(useGrid, torso, x, y, muscle.joint);
+    if (!skinFb || skinFb.zmax - skinFb.zmin < minSlabM(muscle.joint)) continue;
+    const clear = POKE + (margin - POKE) * kneeAttachmentTaper(y);
+    let dz = 0;
+    if (anterior) {
+      const t = skinFb.zmax - clear;
+      if (z > t) dz = t - z;
+    } else {
+      const t = skinFb.zmin + clear;
+      if (z < t) dz = t - z;
+    }
+    if (Math.abs(dz) <= 0.0005) continue;
+    const prev = bandDz.get(k);
+    // For a rigid band, take the strongest pull that still seats the
+    // closest vert; slope-limited later.
+    if (prev == null || Math.abs(dz) > Math.abs(prev)) bandDz.set(k, dz);
+  }
+  if (!bandDz.size) return;
+  for (const [k, b] of bands) if (b.n >= 8 && !bandDz.has(k)) bandDz.set(k, 0);
+  applyBandShift(pos, muscle, new Map(), bandDz);
+}
+
 function followPackedNeighbors(
   src: Float32Array,
   pos: Float32Array,
@@ -652,6 +727,7 @@ function followPackedNeighbors(
   leaderRe: RegExp,
   followerRe: RegExp,
   taperM: number,
+  followerMinY = -Infinity,
 ) {
   const leaders = catalog.filter((m) => leaderRe.test(m.id));
   if (!leaders.length) return;
@@ -678,6 +754,7 @@ function followPackedNeighbors(
     for (let i = 0; i < m.verts; i++) {
       const s = (m.v0 + i) * 3;
       const x = src[s]!, y = src[s + 1]!, z = src[s + 2]!;
+      if (y < followerMinY) continue;
       let best = Infinity, dx = 0, dz = 0;
       for (let k = 0; k < pts.length; k += step) {
         const p = pts[k]!;
@@ -960,7 +1037,15 @@ export function seatMusclesInsideEnvelope(
     /gluteus_maximus/,
     /biceps_femoris_lh|semitendinosus|semimembranosus|tensor_fasciae_latae|vastus_lateralis/,
     0.100,
+    GLUTEAL_FOLLOW_MIN_Y,
   );
+  for (const muscle of muscles.catalog) {
+    if (!isLegSlideJoint(muscle.joint)) continue;
+    const margin = marginFor(muscle.joint, muscle.id);
+    if (margin == null) continue;
+    const useGrid = skinGridFor(muscle.joint, torso, armL, armR, legL, legR);
+    limbSatClearanceClamp(pos, muscle, margin, useGrid, torso);
+  }
 
   const log: MuscleEnvelopeLog = {
     margin_trunk_mm: MUSCLE_ENVELOPE_MARGIN_M.trunk * 1000,

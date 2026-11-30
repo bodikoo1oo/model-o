@@ -6,15 +6,17 @@ import { dirname, join } from "node:path";
 import { parseMakeHumanSkin } from "./mh-skin.ts";
 import { decodeBodyPartsMuscles, type MusclesMeta } from "./bp3d-muscles.ts";
 import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
+import { parseBodyPartsSkeleton, type SkeletonMeta } from "./bp3d-bones.ts";
 import { isSuperficialDissection } from "./muscle-layers.ts";
 import {
   envelopePokeReport,
   LEMON_STERNUM_SKIN_TO_CORTEX_M,
   BURBRIDGE_GLUTEAL_SAT_M,
   seatMusclesInsideEnvelope,
+  KNEE_ATTACHMENT_MAX_M,
 } from "./muscle-envelope.ts";
 import { meshQuality, edgeLengthDelta } from "./shape-quality.ts";
-import { CHEST_HEIGHT_MM, INTERNIPPLE_MM } from "./body.ts";
+import { CHEST_HEIGHT_MM, INTERNIPPLE_MM, KNEE_HEIGHT_MIDPATELLA_MM } from "./body.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "../../public");
@@ -145,5 +147,102 @@ describe("capped muscle shape vs official packed source", () => {
       );
     }
     assert.equal(bad.length, 0, `capped muscles lost official shape:\n${bad.join("\n")}`);
+  });
+});
+
+const KNEE_Y = KNEE_HEIGHT_MIDPATELLA_MM / 1000;
+
+function muscleVerts(
+  pos: Float32Array,
+  catalog: { id: string; v0: number; verts: number }[],
+  re: RegExp,
+  side: "_l" | "_r",
+) {
+  const out: { x: number; y: number; z: number }[] = [];
+  for (const m of catalog) {
+    if (!re.test(m.id) || !m.id.endsWith(side)) continue;
+    for (let i = 0; i < m.verts; i++) {
+      const s = (m.v0 + i) * 3;
+      out.push({ x: pos[s]!, y: pos[s + 1]!, z: pos[s + 2]! });
+    }
+  }
+  return out;
+}
+
+function boneVerts(
+  bones: ReturnType<typeof parseBodyPartsSkeleton>,
+  re: RegExp,
+  sideL: boolean,
+) {
+  const out: { x: number; y: number; z: number }[] = [];
+  for (const b of bones.catalog) {
+    const name = `${b.english ?? ""} ${b.fma} ${b.joint}`.toLowerCase();
+    if (!re.test(name) && !re.test(b.fma ?? "")) continue;
+    if (sideL && b.joint.endsWith("R")) continue;
+    if (!sideL && b.joint.endsWith("L")) continue;
+    for (let i = 0; i < b.verts; i++) {
+      const s = (b.v0 + i) * 3;
+      out.push({ x: bones.positions[s]!, y: bones.positions[s + 1]!, z: bones.positions[s + 2]! });
+    }
+  }
+  return out;
+}
+
+function minDist(
+  a: { x: number; y: number; z: number }[],
+  b: { x: number; y: number; z: number }[],
+  y0: number,
+  y1: number,
+) {
+  const A = a.filter((p) => p.y >= y0 && p.y <= y1);
+  const B = b.filter((p) => p.y >= y0 && p.y <= y1);
+  let best = Infinity;
+  for (const p of A) {
+    for (const q of B) {
+      const d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+
+describe("knee-crossing muscle attachments", () => {
+  it("keeps vasti/quads on the patella, hamstrings on the tibia/fibula, and gastrocnemius on the femur, within KNEE_ATTACHMENT_MAX_M", async () => {
+    const { skin, mRaw, mMeta, fat } = loadAll();
+    const raw = await decodeBodyPartsMuscles(mRaw.buffer.slice(mRaw.byteOffset, mRaw.byteOffset + mRaw.byteLength), mMeta);
+    const { muscles } = seatMusclesInsideEnvelope(raw, skin, fat);
+    const bRaw = readFileSync(join(publicDir, "bones/skeleton.bin"));
+    const bones = parseBodyPartsSkeleton(
+      bRaw.buffer.slice(bRaw.byteOffset, bRaw.byteOffset + bRaw.byteLength),
+      JSON.parse(readFileSync(join(publicDir, "bones/skeleton.meta.json"), "utf8")) as SkeletonMeta,
+    );
+
+    const quads = muscleVerts(muscles.positions, muscles.catalog, /rectus_femoris|vastus_/, "_l");
+    const ham = muscleVerts(muscles.positions, muscles.catalog, /biceps_femoris|semitendinosus|semimembranosus/, "_l");
+    const gas = muscleVerts(muscles.positions, muscles.catalog, /gastrocnemius/, "_l");
+    const patella = boneVerts(bones, /patella/, true);
+    const tibFib = boneVerts(bones, /tibia|fibula/, true);
+    const femur = boneVerts(bones, /femur/, true);
+
+    const q2p = minDist(quads, patella, KNEE_Y - 0.05, KNEE_Y + 0.10);
+    const h2t = minDist(ham, tibFib, KNEE_Y - 0.07, KNEE_Y + 0.07);
+    const g2f = minDist(gas, femur, KNEE_Y - 0.03, KNEE_Y + 0.13);
+    const q2g = minDist(quads, gas, KNEE_Y - 0.10, KNEE_Y + 0.13);
+    const h2g = minDist(ham, gas, KNEE_Y - 0.10, KNEE_Y + 0.13);
+
+    const rows = [
+      `quads-patella ${(q2p * 1000).toFixed(1)} mm`,
+      `ham-tibia/fibula ${(h2t * 1000).toFixed(1)} mm`,
+      `gastroc-femur ${(g2f * 1000).toFixed(1)} mm`,
+      `quads-gastroc neighbor ${(q2g * 1000).toFixed(1)} mm`,
+      `ham-gastroc neighbor ${(h2g * 1000).toFixed(1)} mm`,
+    ];
+    console.log("knee attachments (L): " + rows.join("  "));
+    const cap = KNEE_ATTACHMENT_MAX_M;
+    assert.ok(q2p <= cap, `quads drifted ${ (q2p * 1000).toFixed(1) } mm from the patella (max ${cap * 1000} mm)`);
+    assert.ok(h2t <= cap, `hamstrings drifted ${ (h2t * 1000).toFixed(1) } mm from the tibia/fibula (max ${cap * 1000} mm)`);
+    assert.ok(g2f <= cap, `gastrocnemius drifted ${ (g2f * 1000).toFixed(1) } mm from the femur (max ${cap * 1000} mm)`);
+    assert.ok(q2g <= cap, `quads-gastroc gap ${ (q2g * 1000).toFixed(1) } mm (max ${cap * 1000} mm)`);
+    assert.ok(h2g <= cap, `ham-gastroc gap ${ (h2g * 1000).toFixed(1) } mm (max ${cap * 1000} mm)`);
   });
 });

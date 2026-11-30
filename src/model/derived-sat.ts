@@ -59,6 +59,19 @@ export const SAT_CLEARANCE_M = 0.002;
 const OUTER_INSET_M = 0.0006;
 const MIN_THICK_M = 0.0008;
 const HASH_CELL = 0.008;
+/** If official HRA breast / mammary tissue is within this distance,
+ *  derived SAT leaves the column to the official mesh (overlapping
+ *  shells had z-fought as dark speckles on the breast, shot 255).
+ *  Official abdominal patches are thin and incomplete, so they stay
+ *  in the obstacle hash as a cap but do not blank a 20 mm neighbourhood
+ *  of derived SAT (that had opened red windows on the midriff). */
+export const OFFICIAL_FAT_SKIP_M = 0.020;
+export const OFFICIAL_BREAST_FAT_ID_RE = /breast_fat_|mammary_|suspensory_ligament_breast_/;
+/** Derived SAT opacity. 0.62 read as a window onto muscle (shot 255)
+ *  and into the trochanter void (shots 257, 310). Official non-abdominal
+ *  HRA fat uses 0.92; this stays slightly more open so the layer still
+ *  reads as subcutis, not as opaque skin. */
+export const DERIVED_SAT_OPACITY = 0.88;
 
 export type SatRegion =
   | "gluteal"
@@ -297,6 +310,43 @@ export function inwardHitDistance(
   return best;
 }
 
+/** Minimum Euclidean distance to a hashed obstacle within maxM, or +Infinity. */
+export function nearestObstacleDistance(
+  x: number,
+  y: number,
+  z: number,
+  hash: Hash,
+  maxM: number,
+  partMask = 0x7fffffff,
+): number {
+  const cell = hash.cell;
+  const r = maxM;
+  const r2 = r * r;
+  let best = Infinity;
+  const minix = Math.floor((x - r) / cell) - 1;
+  const maxix = Math.floor((x + r) / cell) + 1;
+  const miniy = Math.floor((y - r) / cell) - 1;
+  const maxiy = Math.floor((y + r) / cell) + 1;
+  const miniz = Math.floor((z - r) / cell) - 1;
+  const maxiz = Math.floor((z + r) / cell) + 1;
+  for (let iy = miniy; iy <= maxiy; iy++) {
+    for (let ix = minix; ix <= maxix; ix++) {
+      for (let iz = miniz; iz <= maxiz; iz++) {
+        const b = hash.buckets.get((iy + 512) * 1_048_576 + (ix + 512) * 1024 + (iz + 512));
+        if (!b) continue;
+        for (let i = 0; i < b.length; i += 4) {
+          const part = b[i + 3]!;
+          if (((1 << part) & partMask) === 0) continue;
+          const dx = b[i]! - x, dy = b[i + 1]! - y, dz = b[i + 2]! - z;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < best && d2 <= r2) best = d2;
+        }
+      }
+    }
+  }
+  return Number.isFinite(best) ? Math.sqrt(best) : Infinity;
+}
+
 function smoothScalar(values: Float32Array, indices: Uint16Array, iters: number) {
   const n = values.length;
   const acc = new Float32Array(n);
@@ -399,6 +449,74 @@ export function satObstacleHash(
   return buildObstacleHash(chunks);
 }
 
+/** Fill zero-thickness verts that are surrounded by positive SAT and
+ *  still have local room under the cited cap. Isolated zeros punched
+ *  windows in the trochanter band (shots 257, 310). Never exceeds
+ *  local clearance, so the inner surface stays outside muscle. */
+export function closeZeroThicknessIslands(
+  thickness: Float32Array,
+  caps: Float32Array,
+  local: Float32Array,
+  blocked: Uint8Array,
+  indices: Uint16Array,
+  passes = 8,
+) {
+  const n = thickness.length;
+  const first = new Int32Array(n).fill(-1);
+  const next: number[] = [];
+  const to: number[] = [];
+  const tris = Math.floor(indices.length / 3);
+  const link = (a: number, b: number) => {
+    next.push(first[a]!);
+    to.push(b);
+    first[a] = next.length - 1;
+  };
+  for (let t = 0; t < tris; t++) {
+    const a = indices[t * 3]!, b = indices[t * 3 + 1]!, c = indices[t * 3 + 2]!;
+    link(a, b); link(b, a);
+    link(b, c); link(c, b);
+    link(c, a); link(a, c);
+  }
+  const seen = new Uint32Array(n);
+  let stamp = 1;
+  for (let pass = 0; pass < passes; pass++) {
+    const nextTh = new Float32Array(thickness);
+    for (let i = 0; i < n; i++) {
+      if (blocked[i] || caps[i]! < MIN_THICK_M || local[i]! < MIN_THICK_M) continue;
+      if (thickness[i]! >= MIN_THICK_M) continue;
+      stamp += 1;
+      if (stamp > 0xfffffff0) { seen.fill(0); stamp = 1; }
+      let posN = 0, posSum = 0, neigh = 0;
+      for (let e = first[i]!; e !== -1; e = next[e]!) {
+        const j = to[e]!;
+        if (j === i || seen[j] === stamp) continue;
+        seen[j] = stamp;
+        neigh++;
+        if (thickness[j]! >= MIN_THICK_M) {
+          posN++;
+          posSum += thickness[j]!;
+        }
+      }
+      if (posN >= 2 && posN * 2 >= neigh) {
+        nextTh[i] = Math.min(caps[i]!, local[i]!, posSum / posN);
+      }
+    }
+    thickness.set(nextTh);
+  }
+}
+
+export function officialBreastFatPositions(officialFat: OrgansData): Float32Array {
+  const chunks: number[] = [];
+  for (const o of officialFat.catalog) {
+    if (!OFFICIAL_BREAST_FAT_ID_RE.test(o.id)) continue;
+    for (let i = 0; i < o.verts; i++) {
+      const s = (o.v0 + i) * 3;
+      chunks.push(officialFat.positions[s]!, officialFat.positions[s + 1]!, officialFat.positions[s + 2]!);
+    }
+  }
+  return new Float32Array(chunks);
+}
+
 export function buildDerivedSat(opts: DerivedSatBuildOpts): DerivedSatMesh {
   const { skin, muscles, bones, officialFat } = opts;
   const n = skin.positions.length / 3;
@@ -428,14 +546,52 @@ export function buildDerivedSat(opts: DerivedSatBuildOpts): DerivedSatMesh {
   }
 
   const local = new Float32Array(n);
+  const blocked = new Uint8Array(n);
+  const breastPos = officialFat ? officialBreastFatPositions(officialFat) : new Float32Array(0);
+  const officialHash = breastPos.length
+    ? buildObstacleHash([{ pos: breastPos, partAt: () => 1 }])
+    : null;
+
   for (let i = 0; i < n; i++) {
     const cap = caps[i]!;
     if (cap <= 0) {
       thickness[i] = 0;
       local[i] = 0;
+      blocked[i] = 1;
       continue;
     }
     const s = i * 3;
+    const mask = partMaskForSkinJoint(jointName(skin, i));
+    if (officialHash) {
+      const officialHit = inwardHitDistance(
+        skin.positions[s]!,
+        skin.positions[s + 1]!,
+        skin.positions[s + 2]!,
+        nrm[s]!,
+        nrm[s + 1]!,
+        nrm[s + 2]!,
+        officialHash,
+        OFFICIAL_FAT_SKIP_M,
+        mask,
+      );
+      const officialNear = nearestObstacleDistance(
+        skin.positions[s]!,
+        skin.positions[s + 1]!,
+        skin.positions[s + 2]!,
+        officialHash,
+        OFFICIAL_FAT_SKIP_M,
+        mask,
+      );
+      if (
+        (Number.isFinite(officialHit) && officialHit <= OFFICIAL_FAT_SKIP_M) ||
+        (Number.isFinite(officialNear) && officialNear <= OFFICIAL_FAT_SKIP_M)
+      ) {
+        thickness[i] = 0;
+        local[i] = 0;
+        blocked[i] = 1;
+        continue;
+      }
+    }
     const hit = inwardHitDistance(
       skin.positions[s]!,
       skin.positions[s + 1]!,
@@ -445,15 +601,28 @@ export function buildDerivedSat(opts: DerivedSatBuildOpts): DerivedSatMesh {
       nrm[s + 2]!,
       hash,
       Math.max(cap, maxSearch),
-      partMaskForSkinJoint(jointName(skin, i)),
+      mask,
     );
     local[i] = Number.isFinite(hit) ? Math.max(0, hit - SAT_CLEARANCE_M - OUTER_INSET_M) : cap;
     thickness[i] = Math.min(cap, local[i]!);
   }
   smoothScalar(thickness, skin.indices, 4);
   for (let i = 0; i < n; i++) {
-    if (regions[i] === "none") thickness[i] = 0;
-    else thickness[i] = Math.min(thickness[i]!, caps[i]!, local[i]!);
+    if (blocked[i] || regions[i] === "none") {
+      thickness[i] = 0;
+      blocked[i] = 1;
+      continue;
+    }
+    thickness[i] = Math.min(thickness[i]!, caps[i]!, local[i]!);
+    if (thickness[i]! < MIN_THICK_M) thickness[i] = 0;
+  }
+  closeZeroThicknessIslands(thickness, caps, local, blocked, skin.indices, 8);
+  for (let i = 0; i < n; i++) {
+    if (blocked[i] || regions[i] === "none") {
+      thickness[i] = 0;
+      continue;
+    }
+    thickness[i] = Math.min(thickness[i]!, caps[i]!, local[i]!);
     if (thickness[i]! < MIN_THICK_M) thickness[i] = 0;
   }
 
@@ -588,9 +757,11 @@ export function createDerivedSatMaterial(): THREE.MeshPhysicalMaterial {
     sheenColor: new THREE.Color(0xf3e0c8),
     sheenRoughness: 0.7,
     transparent: true,
-    opacity: 0.62,
+    opacity: DERIVED_SAT_OPACITY,
     depthWrite: true,
-    side: THREE.DoubleSide,
+    // FrontSide: the shell already has an inward-wound inner wall.
+    // DoubleSide drew both walls twice and read as a window onto muscle.
+    side: THREE.FrontSide,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,

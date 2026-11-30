@@ -23,12 +23,17 @@ import {
 import {
   buildDerivedSat,
   satObstacleHash,
+  buildObstacleHash,
+  officialBreastFatPositions,
   partMaskForSkinJoint,
   inwardHitDistance,
+  nearestObstacleDistance,
   satBandGaps,
   satCapForRegion,
   SAT_CAP_M,
   SAT_CLEARANCE_M,
+  OFFICIAL_FAT_SKIP_M,
+  DERIVED_SAT_OPACITY,
   BURBRIDGE_GLUTEAL_SAT_M,
   TUGRUL_VENTROGLUTEAL_SAT_M,
   KIM_ABDOMEN_UMBILICUS_SAT_M,
@@ -299,5 +304,96 @@ describe("limb muscle depth vs skin minus SAT", () => {
       ratio >= LIMB_DEPTH_MIN,
       `arm AP ratio ${ratio.toFixed(3)} below ${LIMB_DEPTH_MIN}`,
     );
+  });
+});
+
+describe("derived SAT continuity and official overlap", () => {
+  it("closes fillable zero-thickness islands in the ventrogluteal / trochanter band", async () => {
+    const { skin, muscles, bones, fat, derived } = await loaded;
+    const n = derived.skinVerts;
+    const hash = satObstacleHash(muscles, bones, fat);
+    const first = new Int32Array(n).fill(-1);
+    const next: number[] = [];
+    const to: number[] = [];
+    const idx = skin.indices;
+    const tris = Math.floor(idx.length / 3);
+    const link = (a: number, b: number) => {
+      next.push(first[a]!);
+      to.push(b);
+      first[a] = next.length - 1;
+    };
+    for (let t = 0; t < tris; t++) {
+      const a = idx[t * 3]!, b = idx[t * 3 + 1]!, c = idx[t * 3 + 2]!;
+      link(a, b); link(b, a);
+      link(b, c); link(c, b);
+      link(c, a); link(a, c);
+    }
+    let islands = 0;
+    let worst = "";
+    const seen = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (derived.regions[i] !== "ventrogluteal" && derived.regions[i] !== "gluteal") continue;
+      const s = i * 3;
+      const x = skin.positions[s]!, y = skin.positions[s + 1]!, z = skin.positions[s + 2]!;
+      // Trochanter / lateral hip band (shot 257 / 310).
+      if (y < 0.78 || y > 0.88 || Math.abs(x) < 0.12 || z < -0.08 || z > 0.06) continue;
+      if (derived.thickness[i]! >= 0.0008) continue;
+      if (derived.caps[i]! < 0.005) continue;
+      // A 2–4 mm skin-to-trochanter / minimus gap cannot take SAT
+      // without going through official bone or muscle.
+      const hit = inwardHitDistance(
+        x, y, z,
+        skin.normals[s]!, skin.normals[s + 1]!, skin.normals[s + 2]!,
+        hash, derived.caps[i]!, partMaskForSkinJoint(
+          SKIN_BONES[primaryOf(skin, i)]!,
+        ),
+      );
+      const local = Number.isFinite(hit) ? Math.max(0, hit - SAT_CLEARANCE_M - 0.0006) : derived.caps[i]!;
+      if (local < 0.0008) continue;
+      seen.fill(0);
+      let posN = 0, neigh = 0;
+      for (let e = first[i]!; e !== -1; e = next[e]!) {
+        const j = to[e]!;
+        if (seen[j]) continue;
+        seen[j] = 1;
+        neigh++;
+        if (derived.thickness[j]! >= 0.0008) posN++;
+      }
+      if (posN >= 2 && posN * 2 >= neigh) {
+        islands++;
+        if (islands <= 6) {
+          worst += `  (${(x * 1000).toFixed(0)},${(y * 1000).toFixed(0)},${(z * 1000).toFixed(0)}) th=${(derived.thickness[i]! * 1000).toFixed(2)} local=${(local * 1000).toFixed(2)} neigh=${posN}/${neigh}\n`;
+        }
+      }
+    }
+    assert.equal(islands, 0, `fillable zero-thickness islands in the trochanter band:\n${worst}`);
+  });
+
+  it("leaves official HRA breast fat columns to the official mesh", async () => {
+    const { skin, derived, fat } = await loaded;
+    const officialHash = buildObstacleHash([
+      { pos: officialBreastFatPositions(fat), partAt: () => 1 as const },
+    ]);
+    let overlap = 0;
+    let checked = 0;
+    const samples: string[] = [];
+    for (let i = 0; i < derived.skinVerts; i++) {
+      const s = i * 3;
+      const near = nearestObstacleDistance(
+        skin.positions[s]!, skin.positions[s + 1]!, skin.positions[s + 2]!,
+        officialHash, OFFICIAL_FAT_SKIP_M, 0x7fffffff,
+      );
+      if (!Number.isFinite(near) || near > OFFICIAL_FAT_SKIP_M) continue;
+      checked++;
+      if (derived.thickness[i]! > 0) {
+        overlap++;
+        if (samples.length < 6) {
+          samples.push(`th=${(derived.thickness[i]! * 1000).toFixed(1)} near=${(near * 1000).toFixed(1)} y=${(skin.positions[s + 1]! * 1000).toFixed(0)}`);
+        }
+      }
+    }
+    console.log(`official breast overlap: ${checked} skin verts within ${OFFICIAL_FAT_SKIP_M * 1000} mm, ${overlap} still have derived thickness, opacity=${DERIVED_SAT_OPACITY}`);
+    assert.ok(checked >= 20, `expected official-fat-adjacent verts, got ${checked}`);
+    assert.equal(overlap, 0, `${overlap}/${checked} official-breast-adjacent verts still carry derived SAT${samples.length ? ": " + samples.join("; ") : ""}`);
   });
 });
