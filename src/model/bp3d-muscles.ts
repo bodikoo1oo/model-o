@@ -4,6 +4,7 @@
  * See LICENSES/BODYPARTS3D.md.
  */
 import * as THREE from "three";
+import { MeshoptDecoder } from "meshoptimizer/decoder";
 import { SKIN_BONES, type SkinBoneName, type SkinJoints } from "./body-skin.ts";
 import { perryActivation } from "./muscle-activation.ts";
 import { isSuperficialDissection } from "./muscle-layers.ts";
@@ -43,6 +44,15 @@ export type MusclesMeta = {
   missing_in_source?: string[];
 };
 
+export type MuscleLoadStats = {
+  fetchMs: number;
+  decodeMs: number;
+  bytes: number;
+  verts: number;
+  tris: number;
+  encoding: "MUS1" | "MUS2";
+};
+
 export type MusclesData = {
   positions: Float32Array;
   indices: Uint16Array;
@@ -51,14 +61,20 @@ export type MusclesData = {
   ymax: number;
   catalog: MuscleCatalogEntry[];
   meta: MusclesMeta;
+  loadStats?: MuscleLoadStats;
 };
 
 const HEADER_BYTES = 4 + 12 + 20;
 
+function readMagic(buffer: ArrayBuffer): string {
+  const b = new Uint8Array(buffer, 0, 4);
+  return String.fromCharCode(b[0], b[1], b[2], b[3]);
+}
+
 export function parseBodyPartsMuscles(buffer: ArrayBuffer, meta: MusclesMeta): MusclesData {
   const view = new DataView(buffer);
-  const magic = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
-  if (magic !== "MUS1") throw new Error(`bad muscles magic: ${magic}`);
+  const magic = readMagic(buffer);
+  if (magic !== "MUS1") throw new Error(`bad muscles magic: ${magic} (use decodeBodyPartsMuscles for MUS2)`);
   const n = view.getUint32(4, true);
   const ni = view.getUint32(8, true);
   const nm = view.getUint32(12, true);
@@ -75,6 +91,63 @@ export function parseBodyPartsMuscles(buffer: ArrayBuffer, meta: MusclesMeta): M
   return { positions, indices, stature, ymin, ymax, catalog: meta.catalog, meta };
 }
 
+/** Decode a MUS1 (raw floats) or MUS2 (meshoptimizer + 16-bit unorm) pack. */
+export async function decodeBodyPartsMuscles(buffer: ArrayBuffer, meta: MusclesMeta): Promise<MusclesData> {
+  const magic = readMagic(buffer);
+  if (magic === "MUS1") return parseBodyPartsMuscles(buffer, meta);
+  if (magic !== "MUS2") throw new Error(`bad muscles magic: ${magic}`);
+  await MeshoptDecoder.ready;
+  const view = new DataView(buffer);
+  const n = view.getUint32(4, true);
+  const ni = view.getUint32(8, true);
+  const nm = view.getUint32(12, true);
+  const stature = view.getFloat32(16, true);
+  const posMode = view.getUint8(20);
+  const idxMode = view.getUint8(21);
+  const bits = view.getUint8(22);
+  const ymin = view.getFloat32(24, true);
+  const ymax = view.getFloat32(28, true);
+  const posEncLen = view.getUint32(32, true);
+  const idxEncLen = view.getUint32(36, true);
+  const minx = view.getFloat32(40, true);
+  const miny = view.getFloat32(44, true);
+  const minz = view.getFloat32(48, true);
+  const maxx = view.getFloat32(52, true);
+  const maxyH = view.getFloat32(56, true);
+  const maxz = view.getFloat32(60, true);
+  if (posMode !== 1 || idxMode !== 1 || bits !== 16) {
+    throw new Error(`unsupported MUS2 modes pos=${posMode} idx=${idxMode} bits=${bits}`);
+  }
+  if (meta.catalog.length !== nm) throw new Error(`catalog ${meta.catalog.length} != header ${nm}`);
+  const bytes = new Uint8Array(buffer);
+  const posEnc = bytes.subarray(64, 64 + posEncLen);
+  const idxEnc = bytes.subarray(64 + posEncLen, 64 + posEncLen + idxEncLen);
+  const qBack = new Uint8Array(n * 8);
+  MeshoptDecoder.decodeVertexBuffer(qBack, n, 8, posEnc);
+  const q16 = new Uint16Array(qBack.buffer, qBack.byteOffset, n * 4);
+  const sx = maxx - minx || 1;
+  const sy = maxyH - miny || 1;
+  const sz = maxz - minz || 1;
+  const positions = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    positions[i * 3] = (q16[i * 4] / 65535) * sx + minx;
+    positions[i * 3 + 1] = (q16[i * 4 + 1] / 65535) * sy + miny;
+    positions[i * 3 + 2] = (q16[i * 4 + 2] / 65535) * sz + minz;
+  }
+  const iBack = new Uint8Array(ni * 4);
+  MeshoptDecoder.decodeIndexBuffer(iBack, ni, 4, idxEnc);
+  const global = new Uint32Array(iBack.buffer, iBack.byteOffset, ni);
+  const indices = new Uint16Array(ni);
+  for (const muscle of meta.catalog) {
+    for (let k = 0; k < muscle.indices; k++) {
+      const v = global[muscle.i0 + k] - muscle.v0;
+      if (v < 0 || v > 65534) throw new Error(`MUS2 local index out of range in ${muscle.id}`);
+      indices[muscle.i0 + k] = v;
+    }
+  }
+  return { positions, indices, stature, ymin: Math.min(ymin, miny), ymax: Math.max(ymax, maxyH), catalog: meta.catalog, meta };
+}
+
 let cached: Promise<MusclesData> | null = null;
 
 export function loadBodyPartsMuscles(binUrl = BP3D_MUSCLES_URL, metaUrl = BP3D_MUSCLES_META_URL): Promise<MusclesData> {
@@ -82,8 +155,26 @@ export function loadBodyPartsMuscles(binUrl = BP3D_MUSCLES_URL, metaUrl = BP3D_M
     cached = Promise.all([fetch(binUrl), fetch(metaUrl)]).then(async ([binRes, metaRes]) => {
       if (!binRes.ok) throw new Error(`muscles fetch ${binRes.status}`);
       if (!metaRes.ok) throw new Error(`muscles meta fetch ${metaRes.status}`);
+      const t0 = performance.now();
+      const buffer = await binRes.arrayBuffer();
+      const fetched = performance.now();
       const meta = (await metaRes.json()) as MusclesMeta;
-      return parseBodyPartsMuscles(await binRes.arrayBuffer(), meta);
+      const data = await decodeBodyPartsMuscles(buffer, meta);
+      const done = performance.now();
+      data.loadStats = {
+        fetchMs: fetched - t0,
+        decodeMs: done - fetched,
+        bytes: buffer.byteLength,
+        verts: data.positions.length / 3,
+        tris: data.indices.length / 3,
+        encoding: readMagic(buffer) === "MUS2" ? "MUS2" : "MUS1",
+      };
+      console.info(
+        `[muscles] ${data.loadStats.encoding} ${(data.loadStats.bytes / 1e6).toFixed(2)} MB  ` +
+          `fetch ${data.loadStats.fetchMs.toFixed(0)} ms  decode ${data.loadStats.decodeMs.toFixed(0)} ms  ` +
+          `${data.loadStats.verts} verts  ${data.loadStats.tris} tris`,
+      );
+      return data;
     });
   }
   return cached;

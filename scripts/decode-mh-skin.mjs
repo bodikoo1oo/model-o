@@ -47,8 +47,10 @@ function decodeAsset({ b64Path, binPath, magic, label }) {
   if (data.length >= 2 && data[0] === 0x1f && data[1] === 0x8b) {
     data = gunzipSync(data);
   }
-  if (data.length < 36 || data.subarray(0, 4).toString("ascii") !== magic) {
-    console.error(`decoded ${label} is not a ${magic} asset`);
+  const got = data.subarray(0, 4).toString("ascii");
+  const allowed = magic.includes("|") ? magic.split("|") : [magic];
+  if (data.length < 36 || !allowed.includes(got)) {
+    console.error(`decoded ${label} is not a ${allowed.join("/")} asset (got ${got})`);
     return false;
   }
   if (existsSync(binPath) && readFileSync(binPath).equals(data)) return true;
@@ -78,7 +80,7 @@ const okOrgans = decodeAsset({
 const okMuscles = decodeAsset({
   b64Path: join(root, "public/muscles/muscles.bin.b64"),
   binPath: join(root, "public/muscles/muscles.bin"),
-  magic: "MUS1",
+  magic: "MUS1|MUS2",
   label: "BodyParts3D muscles",
 });
 if (!okSkin || !okBones || !okOrgans || !okMuscles) process.exit(1);

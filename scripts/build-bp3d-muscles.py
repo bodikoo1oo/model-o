@@ -78,7 +78,7 @@ spec = importlib.util.spec_from_file_location(
 bones_mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bones_mod)
 
-B64_PART_LIMIT = 7_500_000
+B64_PART_LIMIT = 4_000_000  # push_files JSON over ~5.3 MB is HTTP 413; 4.28 MB parts succeeded
 
 
 def write_gzip_b64(path: Path, gz: bytes) -> list:

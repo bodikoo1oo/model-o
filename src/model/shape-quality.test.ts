@@ -4,9 +4,10 @@ import { describe, it } from "node:test";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseBodyPartsSkeleton, type SkeletonMeta } from "./bp3d-bones.ts";
-import { parseBodyPartsMuscles, type MusclesMeta } from "./bp3d-muscles.ts";
+import { decodeBodyPartsMuscles, type MusclesMeta } from "./bp3d-muscles.ts";
 import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
 import { meshQuality, qualityFails, sourceAlignFails, MUSCLE_QUALITY, BONE_QUALITY, ORGAN_QUALITY, type MeshQuality } from "./shape-quality.ts";
+import { isSuperficialDissection } from "./muscle-layers.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "../../public");
@@ -45,9 +46,9 @@ describe("packed mesh shape quality", () => {
     assert.equal(bad.length, 0, `organs with broken shape:\n${bad.join("\n")}`);
   });
 
-  it("keeps every packed muscle free of folds, spikes and a high sliver fraction, and close to its post-warp source after rigid+scale", () => {
+  it("keeps every packed muscle free of folds, spikes and a high sliver fraction, and close to its post-warp source after rigid+scale", async () => {
     const meta = JSON.parse(readFileSync(join(publicDir, "muscles/muscles.meta.json"), "utf8")) as MusclesMeta;
-    const data = parseBodyPartsMuscles(loadBuf("muscles/muscles.bin"), meta);
+    const data = await decodeBodyPartsMuscles(loadBuf("muscles/muscles.bin"), meta);
     const qPath = join(publicDir, "muscles/shape-quality.json");
     const packedSidecar = existsSync(qPath) ? JSON.parse(readFileSync(qPath, "utf8")) as {
       corresponding_sample?: string[];
@@ -87,6 +88,21 @@ describe("packed mesh shape quality", () => {
       const decHaus = (row as { decimate_hausdorff_mm?: number } | undefined)?.decimate_hausdorff_mm;
       if (decMean != null && decHaus != null && (decMean > 4 || decHaus > 16)) {
         badAlign.push(`${m.id}  decimate mean ${decMean}  haus ${decHaus}`);
+      }
+      const officialFaces = (row as { official_faces?: number } | undefined)?.official_faces;
+      if (officialFaces != null && officialFaces > 0 && isSuperficialDissection(m.id, m.stem)) {
+        const ratio = m.indices / 3 / officialFaces;
+        const minRatio = 0.99;
+        if (ratio < minRatio) {
+          badAlign.push(`${m.id}  face ratio ${ratio.toFixed(3)} (${m.indices / 3}/${officialFaces})`);
+        }
+      }
+      const officialBoundary = (row as { official_boundary?: number } | undefined)?.official_boundary;
+      const packedBoundary = (row as { packed_boundary?: number } | undefined)?.packed_boundary;
+      if (officialBoundary != null && packedBoundary != null && officialBoundary > 0 && isSuperficialDissection(m.id, m.stem)) {
+        if (packedBoundary / officialBoundary < 0.99 || packedBoundary / officialBoundary > 1.01) {
+          badAlign.push(`${m.id}  boundary ${packedBoundary} vs official ${officialBoundary}`);
+        }
       }
     }
     assert.equal(badShape.length, 0, `muscles with broken shape:\n${badShape.slice(0, 40).join("\n")}`);

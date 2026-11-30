@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { describe, it } from "node:test";
+import { describe, it, before } from "node:test";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { ANSUR_STATURE_MM } from "./body.ts";
 import { SKIN_BONES } from "./body-skin.ts";
 import { parseBodyPartsSkeleton, type SkeletonMeta } from "./bp3d-bones.ts";
-import { parseBodyPartsMuscles, type MusclesMeta } from "./bp3d-muscles.ts";
+import { decodeBodyPartsMuscles, type MusclesMeta } from "./bp3d-muscles.ts";
 import { parseMakeHumanSkin } from "./mh-skin.ts";
 import { LIMB_MUSCLES } from "./limb-muscles.ts";
 import { PERRY_EMG, perryActivation } from "./muscle-activation.ts";
@@ -55,9 +55,12 @@ const REQUIRED = [
 describe("BodyParts3D muscles", () => {
   const raw = readFileSync(muscleBin);
   const meta = JSON.parse(readFileSync(muscleMeta, "utf8")) as MusclesMeta;
-  const parsed = parseBodyPartsMuscles(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), meta);
+  let parsed: MusclesData;
+  before(async () => {
+    parsed = await decodeBodyPartsMuscles(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), meta);
+  });
 
-  it("is a MUS1 mesh at ANSUR stature with BodyParts3D attribution", () => {
+  it("is a packed muscle mesh at ANSUR stature with BodyParts3D attribution", () => {
     assert.equal(meta.license, "CC-BY-4.0");
     assert.match(meta.attribution, /BodyParts3D/);
     assert.match(meta.attribution, /Database Center for Life Science/);

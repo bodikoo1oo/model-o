@@ -12,7 +12,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { parseBodyPartsSkeleton, type SkeletonMeta } from "./bp3d-bones.ts";
-import { parseBodyPartsMuscles, type MusclesMeta, type MuscleCatalogEntry } from "./bp3d-muscles.ts";
+import { decodeBodyPartsMuscles, type MusclesMeta, type MuscleCatalogEntry } from "./bp3d-muscles.ts";
 import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -112,10 +112,10 @@ describe("laterality of bilateral structures", () => {
     assert.equal(fails.length, 0, fails.join("\n"));
   });
 
-  it("places every sided muscle on the labeled side and has flexor pollicis brevis unswapped", () => {
+  it("places every sided muscle on the labeled side and has flexor pollicis brevis unswapped", async () => {
     const raw = readFileSync(join(publicDir, "muscles/muscles.bin"));
     const meta = JSON.parse(readFileSync(join(publicDir, "muscles/muscles.meta.json"), "utf8")) as MusclesMeta;
-    const muscles = parseBodyPartsMuscles(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), meta);
+    const muscles = await decodeBodyPartsMuscles(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), meta);
     const fails: string[] = [];
     let n = 0;
     const byId = new Map<string, MuscleCatalogEntry>();
