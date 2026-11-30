@@ -143,3 +143,31 @@ After the hanging-arm bake, isolated posterior spikes at the iliac lip
 to that neighbourhood, and any remaining back-silhouette outliers in the
 upper-gluteal / waist band are pushed in to a Gaussian-faired envelope.
 This is a geometric fairing of this mesh, not an ANSUR measurement.
+
+## Head proxies: hair, eyebrows, eyelashes, eyes
+
+`public/skin/head/head-proxies.json` and the PNG textures beside it are
+built by `scripts/build-mh-head-proxies.py` from the MakeHuman system
+asset pack `makehuman_system_assets_cc0.zip`
+(https://mirror1.makehuman.net/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip,
+SHA-256 `b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107`,
+the "Standard Asset Pack" MakeHuman II lists in `makehuman2_version.json`).
+Every file used carries the upstream header "This asset was explicitly
+released as CC0 in september 2020" (Data Collection AB, Joel Palmius,
+Jonas Hauquier).
+
+| Proxy | Files | Texture shipped |
+| --- | --- | --- |
+| hair | `hair/ponytail01/ponytail01.{mhclo,obj}` | `ponytail01_diffuse.png` → `hair.png` (1024²) |
+| eyebrows | `eyebrows/eyebrow001/eyebrow001.{mhclo,obj}` | `eyebrow001.png` → `eyebrows.png` (256²) |
+| eyelashes | `eyelashes/eyelashes01/eyelashes01.{mhclo,obj}` | `eyelashes01.png` → `eyelashes.png` (256²) |
+| eyes | `eyes/low-poly/low-poly.{mhclo,obj}` | `eyes/materials/brownlight_eye.png` → `eyes.png` (512²) |
+
+Binding is MakeHuman's own `.mhclo` rule on the shipped fitted skin
+(barycentric weights on three hm08 vertices plus the x/y/z-scaled offset).
+The eye and ponytail proxies reference hm08 *helper* vertices, which are
+not in the shipped body; they are carried into the fitted frame by a
+least-squares affine on nearby fitted body vertices (eyes: 120 nearest,
+0.5 mm RMS; hair helper: all head vertices above y = 1.44 m, 4 mm RMS).
+All proxies are skinned rigidly to the skin `head` bone. Textures are only
+downsampled (Lanczos); no geometry is added.

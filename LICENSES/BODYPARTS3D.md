@@ -332,3 +332,16 @@ the hip and that cap would pull the official meshes onto the thigh. The
 fingertip laterality cap uses the already-cited Serup 1984 1.7 mm dorsal
 middle-phalanx skin thickness (22 women); in this pack it did not need
 to move any vertices.
+
+## Trachea as the muscle-view neck fill
+
+The official trachea (`FMA 7394` / `FJ2541`) from the same 4.0 99% zip is
+packed as `public/organs/neck-airway.json` by
+`scripts/build-bp3d-trachea.py`, with the exact seat already recorded as
+`bp3d_trachea_reference` in `viscera.meta.json` (stature scale + bone-field
+rigid Kabsch). At runtime it gets one rigid translation that joins its top
+ring to the displayed cricoid's bottom ring (`src/model/neck-airway.ts`).
+Shape and calibre are unchanged. It is drawn only in muscle-only views
+(organs and skin layers off), behind the infrahyoid straps, where the
+missing thyroid gland otherwise left a black hole. The HRA trachea in the
+organs layer is unchanged.

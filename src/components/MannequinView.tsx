@@ -69,6 +69,9 @@ import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
 import type { MakeHumanSkinData } from "@/model/mh-skin";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
+import { createHeadBackdropMaterial, createHeadCoat, headBackdropActive, headCoatActive, headCoatClipUniform, headCraniumHiddenByCoat, prepareHeadCoatClip, headProxiesVisible, type HeadCoatHandle } from "@/model/head-neck-display";
+import { attachHeadProxies, loadHeadProxies, type HeadProxyHandle } from "@/model/mh-head-proxies";
+import { attachNeckAirway, loadNeckAirway, neckAirwayVisible, type NeckAirwayHandle } from "@/model/neck-airway";
 
 const BONE = 0xd7d2c4;
 const JOINT = 0xc6f25c;
@@ -877,6 +880,10 @@ export function MannequinView() {
     let realLineaAlba: RealOrganHandle | null = null;
     let realHandIntrinsics: RealOrganHandle | null = null;
     let realCartilage: RealOrganHandle | null = null;
+    let headCoat: HeadCoatHandle | null = null;
+    let headProxies: HeadProxyHandle | null = null;
+    let neckAirway: NeckAirwayHandle | null = null;
+    const headBackdropMat = createHeadBackdropMaterial();
     let hasRealMuscles = false;
     const realMuscleHi = createMuscleHighlightMaterial();
     let hasRealSkeleton = false;
@@ -1081,6 +1088,10 @@ export function MannequinView() {
       nacMat.opacity = ghost ? 0.4 : 1;
       nacMat.depthWrite = !ghost;
       if (bodySkin) bodySkin.mesh.renderOrder = ghost ? 2 : 0;
+      const headL = { ...state.layers, internals: Boolean(internals) };
+      if (headCoat) headCoat.mesh.visible = headCoatActive(headL);
+      headProxies?.setVisible(headProxiesVisible(headL));
+      if (neckAirway) neckAirway.mesh.visible = neckAirwayVisible(headL, headCoatActive(headL));
 
       scene.traverse((obj) => {
         const layer = obj.userData.layer as keyof Layers | undefined;
@@ -1105,6 +1116,14 @@ export function MannequinView() {
         }
         tintMusclesByActivation(realMuscles.meshes, state.gaitPhase, selectedId);
       }
+      headCoatClipUniform.value = headCoat && headCoatActive(headL) ? 1 : 0;
+      if (headCoat && headCoatActive(headL)) {
+        for (const mesh of realMuscles?.meshes ?? []) {
+          if (!mesh.visible) continue;
+          if (headCoat.covers(mesh)) mesh.visible = false;
+          else prepareHeadCoatClip(mesh, headCoat.axis, bodySkin?.mesh.skeleton);
+        }
+      }
       if (realLineaAlba) {
         for (const mesh of realLineaAlba.meshes) {
           mesh.visible = Boolean(state.layers.muscles);
@@ -1122,7 +1141,7 @@ export function MannequinView() {
       }
       if (realCartilage) {
         for (const mesh of realCartilage.meshes) {
-          mesh.visible = Boolean(state.layers.cartilage);
+          mesh.visible = Boolean(state.layers.cartilage) && !(headCoat && headCoatActive(headL) && headCoat.covers(mesh));
         }
       }
       // HRA eyes live on the organs layer; also show them with muscles
@@ -1148,7 +1167,14 @@ export function MannequinView() {
           const fma = (mesh.userData.bone as { fma?: string } | undefined)?.fma;
           const mode = occluderMode({ musclesOn, bonesOn, skinOn, fatOn, fma });
           const base = mesh.userData.baseMaterial as THREE.Material | undefined;
-          if (mode === "depth") {
+          const joint = (mesh.userData.bone as { joint?: string } | undefined)?.joint;
+          if (headBackdropActive({ muscles: musclesOn, bones: bonesOn, skin: skinOn, fat: fatOn }, joint)) {
+            mesh.visible = true;
+            mesh.material = headBackdropMat;
+            mesh.castShadow = false;
+          } else if (mode === "boneColor" && headCraniumHiddenByCoat(headL, joint)) {
+            mesh.visible = false;
+          } else if (mode === "depth") {
             mesh.visible = true;
             mesh.material = depthOccluderMat;
             mesh.castShadow = false;
@@ -1249,6 +1275,13 @@ export function MannequinView() {
           if (skinCancelled) return;
           mhSkinData = data;
           bodySkin = createMakeHumanSkin(scene, skinJoints, data, skinMat);
+          headCoat = createHeadCoat(bodySkin.mesh, skinMat);
+          const skinned = bodySkin.mesh;
+          loadHeadProxies()
+            .then((proxies) => {
+              if (!skinCancelled) headProxies = attachHeadProxies(skinned, proxies);
+            })
+            .catch((err) => console.warn("MakeHuman head proxies failed", err));
         }
       } catch (err) {
         console.warn("MakeHuman skin failed, using the procedural fallback", err);
@@ -1418,6 +1451,15 @@ export function MannequinView() {
       } catch (err) {
         console.warn("BodyParts3D laryngeal cartilage failed", err);
       }
+      try {
+        const airway = await loadNeckAirway();
+        if (!skinCancelled) {
+          const cricoid = realCartilage?.meshes.find((m) => m.name === "cricoid_cartilage") ?? null;
+          neckAirway = attachNeckAirway(skinJoints.neck, airway, { cricoid });
+        }
+      } catch (err) {
+        console.warn("BodyParts3D neck airway failed", err);
+      }
       if (skinCancelled) {
         bodySkin?.dispose();
         realBones?.dispose();
@@ -1427,6 +1469,9 @@ export function MannequinView() {
         realLineaAlba?.dispose();
         realHandIntrinsics?.dispose();
         realCartilage?.dispose();
+        headCoat?.dispose();
+        headProxies?.dispose();
+        neckAirway?.dispose();
         return;
       }
       loop();
@@ -1538,6 +1583,10 @@ export function MannequinView() {
       realLineaAlba?.dispose();
       realHandIntrinsics?.dispose();
       realCartilage?.dispose();
+      headCoat?.dispose();
+      headProxies?.dispose();
+      neckAirway?.dispose();
+      headBackdropMat.dispose();
       realOrganHi.dispose();
       realMuscleHi.dispose();
       controls.dispose();
