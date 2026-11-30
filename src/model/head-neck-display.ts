@@ -47,7 +47,7 @@ export function headSkinOverlayVisible(l: HeadLayers): boolean {
 
 /** Fade band of the overlay edge (m): soft instead of the stair-stepped
  *  face outline at the neck / shoulders (shot int-def-h34). */
-export const COAT_FADE_M = 0.035;
+export const COAT_FADE_M = 0.05;
 
 /** BP3D joints whose bones form the muscle-view backdrop. */
 const BACKDROP_JOINTS = new Set(["head", "neck"]);

@@ -10,7 +10,7 @@
  * official young_lightskinned_female diffuse (with MakeHuman's painted
  * lip and cheek tint and the scalp stubble shadow under the hair line),
  * scaled by `tone_ref_linear` so its neck matches the plain skin colour,
- * and fades to transparent toward the edge of the chosen region.
+ * and fades to transparent just outside the chosen region.
  *
  * Reusable by the trunk: pass `mask = null` for the whole body (no fade).
  * Source and license: LICENSES/MAKEHUMAN-ASSETS.md (CC0 1.0).
@@ -75,44 +75,52 @@ export function toneMatchedColor(base: THREE.Color, toneRef: [number, number, nu
 }
 
 /**
- * Per overlay-vertex fade (0…1): smoothstep of the rest-frame distance to
- * the region's outer ring (mask vertices that share a triangle with a
- * vertex outside it). The outer ring is fully transparent, so the drawn
- * faces' stair-stepped outline never shows; the overlay grows opaque
- * over `fadeM` inward.
+ * Soft edge outside a region: every skin vertex in `mask` is opaque (1);
+ * vertices up to `fadeM` (rest frame) beyond it are drawn too, fading by
+ * 1 − smoothstep(distance / fadeM); the outermost drawn ring is 0. So the
+ * fade lies over whatever is around the region (the body skin, or the fat
+ * coat in the skin + fat view) instead of eating into it, and the faces'
+ * stair-stepped outline never shows.
  */
-export function overlayFade(
-  data: SkinTextureData,
+export function overlayFadeOutside(
   skinPositions: ArrayLike<number>,
   skinIndex: ArrayLike<number>,
-  mask: Uint8Array | null,
+  mask: Uint8Array,
   fadeM: number,
-): Float32Array {
-  const fade = new Float32Array(data.vmap.length).fill(1);
-  if (!mask) return fade;
-  const border = new Set<number>();
+): { draw: Uint8Array; fade: Float32Array } {
+  const n = skinPositions.length / 3;
+  const inner: number[] = [];
   for (let t = 0; t < skinIndex.length; t += 3) {
     const a = skinIndex[t], b = skinIndex[t + 1], c = skinIndex[t + 2];
-    const inside = mask[a] + mask[b] + mask[c];
-    if (inside === 0 || inside === 3) continue;
-    for (const v of [a, b, c]) if (mask[v]) border.add(v);
+    const k = mask[a] + mask[b] + mask[c];
+    if (k === 0 || k === 3) continue;
+    for (const v of [a, b, c]) if (mask[v]) inner.push(v);
   }
-  const bp = [...border].map((v) => [skinPositions[v * 3], skinPositions[v * 3 + 1], skinPositions[v * 3 + 2]]);
-  const dist = new Map<number, number>();
-  for (let i = 0; i < data.vmap.length; i++) {
-    const v = data.vmap[i];
-    if (!mask[v]) { fade[i] = 0; continue; }
-    let d = dist.get(v);
-    if (d === undefined) {
-      d = Infinity;
-      const x = skinPositions[v * 3], y = skinPositions[v * 3 + 1], z = skinPositions[v * 3 + 2];
-      for (const p of bp) d = Math.min(d, Math.hypot(x - p[0], y - p[1], z - p[2]));
-      dist.set(v, d);
+  const ring = [...new Set(inner)].map((v) => [skinPositions[v * 3], skinPositions[v * 3 + 1], skinPositions[v * 3 + 2]]);
+  const draw = new Uint8Array(n);
+  const fade = new Float32Array(n);
+  for (let v = 0; v < n; v++) {
+    if (mask[v]) { draw[v] = 1; fade[v] = 1; continue; }
+    const x = skinPositions[v * 3], y = skinPositions[v * 3 + 1], z = skinPositions[v * 3 + 2];
+    let d = Infinity;
+    for (const p of ring) {
+      const dd = (x - p[0]) ** 2 + (y - p[1]) ** 2 + (z - p[2]) ** 2;
+      if (dd < d) d = dd;
     }
-    const u = Math.min(1, d / fadeM);
-    fade[i] = u * u * (3 - 2 * u);
+    d = Math.sqrt(d);
+    if (d > fadeM) continue;
+    draw[v] = 1;
+    const u = d / fadeM;
+    fade[v] = 1 - u * u * (3 - 2 * u);
   }
-  return fade;
+  // Outermost drawn ring: vertices sharing a triangle with an undrawn one.
+  for (let t = 0; t < skinIndex.length; t += 3) {
+    const a = skinIndex[t], b = skinIndex[t + 1], c = skinIndex[t + 2];
+    const k = draw[a] + draw[b] + draw[c];
+    if (k === 0 || k === 3) continue;
+    for (const v of [a, b, c]) if (draw[v] && !mask[v]) fade[v] = 0;
+  }
+  return { draw, fade };
 }
 
 /** Overlay triangles whose three skin vertices are in the mask. */
@@ -162,11 +170,15 @@ export function createSkinTextureOverlay(
   gather("skinWeight", 4, Float32Array);
   geo.setAttribute("uv", new THREE.BufferAttribute(data.uv, 2));
   const pos = src.getAttribute("position") as THREE.BufferAttribute;
-  const fade = overlayFade(data, pos.array as ArrayLike<number>, src.getIndex()!.array as ArrayLike<number>, mask, opts.fadeM ?? 0.03);
+  const edge = mask
+    ? overlayFadeOutside(pos.array as ArrayLike<number>, src.getIndex()!.array as ArrayLike<number>, mask, opts.fadeM ?? 0.03)
+    : null;
+  const fade = new Float32Array(n).fill(1);
+  if (edge) for (let i = 0; i < n; i++) fade[i] = edge.fade[data.vmap[i]];
   geo.setAttribute("aSkinFade", new THREE.BufferAttribute(fade, 1));
   geo.setAttribute("aSkinShade", new THREE.BufferAttribute(new Float32Array(n), 1));
   const shadeColor = { value: new THREE.Color(0x3b2a20) };
-  const index = overlayIndex(data, mask);
+  const index = overlayIndex(data, edge ? edge.draw : null);
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   geo.boundingSphere = src.boundingSphere;
   geo.boundingBox = src.boundingBox;
@@ -183,7 +195,11 @@ export function createSkinTextureOverlay(
   material.polygonOffset = true;
   material.polygonOffsetFactor = -1;
   material.polygonOffsetUnits = -4;
-  material.onBeforeCompile = (shader) => {
+  const baseCompile = base.onBeforeCompile;
+  const baseKey = base.customProgramCacheKey?.bind(base);
+  material.onBeforeCompile = (shader, renderer) => {
+    // Keep the base skin's own shading patch (trunk: wrap light + SSS tint).
+    baseCompile?.call(base, shader, renderer);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float aSkinFade;\nattribute float aSkinShade;\nvarying float vSkinFade;\nvarying float vSkinShade;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSkinFade = aSkinFade;\nvSkinShade = aSkinShade;");
@@ -192,7 +208,7 @@ export function createSkinTextureOverlay(
       .replace("#include <common>", "#include <common>\nvarying float vSkinFade;\nvarying float vSkinShade;\nuniform vec3 uSkinShadeColor;")
       .replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\ndiffuseColor.a *= vSkinFade;\ndiffuseColor.rgb = mix(diffuseColor.rgb, uSkinShadeColor, vSkinShade);");
   };
-  material.customProgramCacheKey = () => "mh-skin-texture-overlay";
+  material.customProgramCacheKey = () => `mh-skin-texture-overlay|${baseKey ? baseKey() : ""}`;
   const mesh = new THREE.SkinnedMesh(geo, material);
   mesh.name = opts.name ?? "mh-skin-texture";
   mesh.frustumCulled = false;

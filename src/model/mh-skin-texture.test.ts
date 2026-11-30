@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { parseMakeHumanSkin } from "./mh-skin.ts";
-import { overlayFade, overlayIndex, parseSkinTexture, toneMatchedColor, type SkinTextureFile } from "./mh-skin-texture.ts";
+import { overlayFadeOutside, overlayIndex, parseSkinTexture, toneMatchedColor, type SkinTextureFile } from "./mh-skin-texture.ts";
 import {
   COAT_FADE_M,
   HAIR_SHADE_MAX,
@@ -55,28 +55,29 @@ describe("MakeHuman skin texture sidecar", () => {
 });
 
 describe("head/neck overlay region and soft edge", () => {
-  it("draws the same head/neck faces as the coat", () => {
-    assert.equal(overlayIndex(tex, mask).length, headCoatIndex(skin.indices, mask).length);
+  const edge = overlayFadeOutside(skin.positions, skin.indices, mask, COAT_FADE_M);
+  it("draws every coat face opaque plus a fade band just outside it", () => {
+    const coatTris = headCoatIndex(skin.indices, mask).length;
+    const drawn = overlayIndex(tex, edge.draw).length;
+    assert.ok(drawn > coatTris, `${drawn / 3} drawn vs ${coatTris / 3} coat triangles`);
     assert.equal(overlayIndex(tex, null).length, tex.index.length);
+    for (let v = 0; v < mask.length; v++) if (mask[v]) assert.equal(edge.fade[v], 1);
   });
-  it(`fades over ${COAT_FADE_M * 1000} mm: 0 at the region edge, 1 on the face`, () => {
-    const fade = overlayFade(tex, skin.positions, skin.indices, mask, COAT_FADE_M);
-    let edge = 0, face = 0, faceN = 0, partial = 0;
-    for (let i = 0; i < tex.vmap.length; i++) {
-      const v = tex.vmap[i];
-      const y = skin.positions[v * 3 + 1], z = skin.positions[v * 3 + 2];
-      if (!mask[v]) { assert.equal(fade[i], 0); edge++; continue; }
-      if (y > 1.5 && z > 0.08) { face += fade[i]; faceN++; }
-      if (fade[i] > 0.05 && fade[i] < 0.95) partial++;
+  it(`fades over ${COAT_FADE_M * 1000} mm outside the region; the outermost drawn ring is transparent`, () => {
+    let partial = 0, maxD = 0;
+    const P = skin.positions;
+    for (let v = 0; v < mask.length; v++) {
+      if (!edge.draw[v] || mask[v]) continue;
+      if (edge.fade[v] > 0.05 && edge.fade[v] < 0.95) partial++;
+      // Never drawn far below the neck base (shoulders stay body skin).
+      maxD = Math.max(maxD, 1.335 - P[v * 3 + 1]);
     }
-    assert.ok(edge > 0);
-    assert.equal(face / faceN, 1);
-    assert.ok(partial > 50, `soft band has ${partial} partial vertices`);
-    // Every overlay vertex on the region border is fully transparent: no cut edge.
-    for (let t = 0; t < tex.index.length; t += 3) {
-      const ids = [tex.index[t], tex.index[t + 1], tex.index[t + 2]];
-      const inside = ids.filter((i) => mask[tex.vmap[i]]).length;
-      if (inside > 0 && inside < 3) for (const i of ids) if (mask[tex.vmap[i]]) assert.equal(fade[i], 0, "outer ring is transparent");
+    assert.ok(partial > 30, `soft band has ${partial} partial vertices`);
+    assert.ok(maxD <= COAT_FADE_M + 0.001, `band reaches ${(maxD * 1000).toFixed(0)} mm below the neck base`);
+    for (let t = 0; t < skin.indices.length; t += 3) {
+      const ids = [skin.indices[t], skin.indices[t + 1], skin.indices[t + 2]];
+      const k = ids.filter((v) => edge.draw[v]).length;
+      if (k > 0 && k < 3) for (const v of ids) if (edge.draw[v]) assert.equal(edge.fade[v], 0, "outer ring is transparent");
     }
   });
   it("shows on every opaque head (skin view and coat view), not in the x-ray view", () => {

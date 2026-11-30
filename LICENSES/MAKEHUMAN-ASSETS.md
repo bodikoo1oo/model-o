@@ -185,7 +185,7 @@ the skin vertex. `src/model/mh-skin-texture.ts` draws it as an overlay on the
 head and neck (same vertices, skeleton and bind as the skin; reusable for the
 whole body with `mask = null`). The map is scaled by the texture's own mean
 neck colour (`tone_ref_linear`) so the textured neck equals the plain skin
-colour where the overlay fades out (35 mm band). The asset pack has no CC0
+colour where the overlay fades out (50 mm band just outside the head/neck region, over the body skin or the fat coat). The asset pack has no CC0
 skin normal map, so no micro-normal is added.
 
 Display-only adjustments (documented, not tissue):
