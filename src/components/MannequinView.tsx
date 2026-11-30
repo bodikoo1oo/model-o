@@ -940,7 +940,12 @@ export function MannequinView() {
       return { muscle, positions, line };
     });
     for (const level of LEVELS) {
+      // Schematic trunk-level dots (lime). They used to be tagged as
+      // ordinary muscles, so they stayed visible — and showed through
+      // holes in the abdominal wall — whenever the muscle layer was on,
+      // even with the COM toggle off and real BodyParts3D meshes loaded.
       const marker = ball(0.011, JOINT, 1, "muscles");
+      marker.userData.schematic = true;
       marker.position.set(
         (level.left * scale) / 1000,
         ((level.up - TRUNK_Z0.torso_mid) * scale) / 1000,
@@ -1059,6 +1064,7 @@ export function MannequinView() {
         obj.visible = state.layers[layer] && !hideSchematic;
       });
       muscleGroup.visible = state.layers.muscles;
+      coms.visible = state.layers.com;
       if (realMuscles) {
         const showAll = state.muscleDepth === "all";
         const selectedId = state.selectedMuscle?.id ?? null;
