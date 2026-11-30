@@ -16,7 +16,10 @@ MakeHuman skin (arm-excluded). Organs that have a published female volume
 in src/model/body.ts are then uniformly scaled about their centroid to that
 volume. Thoracic organs are translated in z into the already-fitted
 BodyParts3D ribcage (behind the sternum, in front of the posterior costal
-margin). A final envelope clamp keeps vertices inside the skin torso.
+margin). The brain (and the eyes, with the same rigid transform) are
+seated in the BodyParts3D neurocranium — the inner vault surface, not the
+MakeHuman scalp. A final envelope clamp keeps trunk vertices inside the
+skin torso; the brain is not clamped toward the mid-coronal skin plane.
 
 No measurement is invented: stature comes from the HRA skin mesh, the
 target stature and body envelope from ANSUR / the already-fitted skin,
@@ -410,14 +413,31 @@ def main():
             raise SystemExit(f"bad skeleton magic in {bin_path}")
         n, ni, nb = struct.unpack_from("<III", raw, 4)
         pos = np.frombuffer(raw, dtype="<f4", count=n * 3, offset=36).reshape(n, 3).copy()
+        indices = np.frombuffer(raw, dtype="<u2", count=ni, offset=36 + n * 3 * 4)
         meta = json.loads(meta_path.read_text())
         if len(meta["catalog"]) != nb:
             raise SystemExit("skeleton catalog count does not match BPS1 header")
-        return pos, meta["catalog"]
+        return pos, indices, meta["catalog"]
 
     def bone_verts(pos, catalog, pred):
         chunks = [pos[b["v0"] : b["v0"] + b["verts"]] for b in catalog if pred(b["english"])]
         return np.vstack(chunks) if chunks else np.zeros((0, 3))
+
+    def bone_mesh(pos, indices, catalog, pred):
+        verts, faces, off = [], [], 0
+        for b in catalog:
+            if not pred(b["english"]):
+                continue
+            v = pos[b["v0"] : b["v0"] + b["verts"]]
+            loc = indices[b["i0"] : b["i0"] + b["indices"]].astype(np.int64)
+            if len(loc) < 3:
+                continue
+            faces.append(loc.reshape(-1, 3) + off)
+            verts.append(v)
+            off += len(v)
+        if not verts:
+            return np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64)
+        return np.vstack(verts), np.vstack(faces)
 
     def is_cage(english: str) -> bool:
         n = english.lower()
@@ -427,16 +447,102 @@ def main():
         n = english.lower()
         return any(s in n for s in ("sternum", "xiphoid", "manubrium"))
 
+    def is_neuro(english: str) -> bool:
+        n = english.lower()
+        return any(
+            s in n
+            for s in ("frontal bone", "parietal", "occipital", "temporal bone", "sphenoid", "ethmoid")
+        )
+
+    def is_orbit(english: str) -> bool:
+        n = english.lower()
+        return any(
+            s in n
+            for s in (
+                "frontal bone", "zygomatic", "maxilla", "lacrimal",
+                "sphenoid", "ethmoid", "palatine",
+            )
+        )
+
+    def first_hit_from_center(mid, points, verts, faces, tri_chunk=400, ray_chunk=800):
+        """First intersection of mid→point rays with the neurocranium mesh.
+
+        That hit is the inner vault (or the cranial-floor / fossa wall) in
+        that direction — taken from the BodyParts3D triangles themselves,
+        not from a published calvarial thickness or from every vertex in
+        an angular bin (base-bone vertices near the mid-point would crush
+        the cavity). Rays and triangles are chunked so the (R, C, 3)
+        temporaries stay bounded.
+        """
+        dirs = points - mid
+        r = np.linalg.norm(dirs, axis=1)
+        nd = dirs / np.maximum(r[:, None], 1e-9)
+        hit = np.full(len(points), np.inf, dtype=np.float64)
+        tri = verts[faces]
+        eps = 1e-7
+        for r0 in range(0, len(points), ray_chunk):
+            r1 = min(r0 + ray_chunk, len(points))
+            ndc = nd[r0:r1]
+            sub = np.full(r1 - r0, np.inf, dtype=np.float64)
+            for i0 in range(0, len(faces), tri_chunk):
+                T = tri[i0 : i0 + tri_chunk]
+                v0 = T[:, 0]
+                e1 = T[:, 1] - v0
+                e2 = T[:, 2] - v0
+                h = np.cross(ndc[:, None, :], e2[None, :, :])
+                a = np.einsum("rci,ci->rc", h, e1)
+                valid = np.abs(a) > eps
+                f = np.zeros_like(a)
+                np.divide(1.0, a, out=f, where=valid)
+                s = mid[None, :] - v0
+                u = f * np.einsum("rci,ci->rc", h, s)
+                valid &= (u >= 0.0) & (u <= 1.0)
+                q = np.cross(s[None, :, :], e1[None, :, :])
+                vcoord = f * np.einsum("ri,ci->rc", ndc, q[0])
+                valid &= (vcoord >= 0.0) & (u + vcoord <= 1.0)
+                t = f * np.einsum("ci,ci->c", e2, q[0])[None, :]
+                valid &= t > 1e-6
+                sub = np.minimum(sub, np.where(valid, t, np.inf).min(axis=1))
+            hit[r0:r1] = sub
+        hit[np.isinf(hit)] = np.nan
+        return r, hit, nd
+
+    def clamp_to_inner_surface(mesh, mid, verts, faces, margin=0.001):
+        """Pull only vertices that have crossed the inner vault back onto it.
+
+        A uniform shrink to the worst overshoot would crush the whole brain
+        against a single cranial-floor or clinoid hit. Open directions
+        (foramen magnum, no hit) are left alone; the AABB is already a
+        hard box after the rigid translation.
+        """
+        r, hit, nd = first_hit_from_center(mid, mesh, verts, faces)
+        out = mesh.copy()
+        ok = np.isfinite(hit)
+        limit = np.maximum(hit - margin, 0.0)
+        over = ok & (r > limit)
+        if over.any():
+            out[over] = mid + nd[over] * limit[over][:, None]
+        return out, int(over.sum()), int(ok.sum()), r, hit
+
     cage = np.zeros((0, 3))
     stern = np.zeros((0, 3))
+    cran = np.zeros((0, 3))
+    cran_f = np.zeros((0, 3), dtype=np.int64)
     if args.skeleton.exists() and args.skeleton_meta.exists():
-        skel_pos, skel_cat = load_bps1(args.skeleton, args.skeleton_meta)
+        skel_pos, skel_idx, skel_cat = load_bps1(args.skeleton, args.skeleton_meta)
         cage = bone_verts(skel_pos, skel_cat, is_cage)
         stern = bone_verts(skel_pos, skel_cat, is_sternum)
+        cran, cran_f = bone_mesh(skel_pos, skel_idx, skel_cat, is_neuro)
         print(
             f"ribcage z {cage[:,2].min():.3f} .. {cage[:,2].max():.3f}  "
             f"sternum z {stern[:,2].min():.3f} .. {stern[:,2].max():.3f}"
         )
+        if len(cran):
+            print(
+                f"neurocranium y {cran[:,1].min():.3f} .. {cran[:,1].max():.3f}  "
+                f"z {cran[:,2].min():.3f} .. {cran[:,2].max():.3f}  "
+                f"{len(cran)} verts, {len(cran_f)} tris"
+            )
     else:
         print("warning: fitted skeleton not found; thoracic organs will not be seated in the ribcage")
 
@@ -447,6 +553,7 @@ def main():
     vol_log = {}
     clamp_log = {}
     seat_log = {}
+    head_xf = None
     catalog = []
     all_v, all_i = [], []
     v_off = i_off = 0
@@ -496,13 +603,17 @@ def main():
                     }
         # Seat the viscera on the mid-coronal centre of our trunk cavity.
         # The VHF organ set sits behind the mid-coronal plane (large posterior
-        # mass); a pure envelope warp leaves the anterior abdomen/chest empty.
-        # Brain and eyes stay in the cranium and are not shifted.
+        # mass); a pure envelope warp leaves the anterior abdomen/chest empty
+        # and leaves the Allen brain behind the BodyParts3D vault (the skin
+        # clamp scales toward z=0, which is not the cranial mid-coronal).
         # Abdominal viscera that occupy the anterior peritoneal cavity are
         # mid-coronal seated against the skin. Thoracic organs are translated
         # in z into the already-fitted BodyParts3D ribcage, staying behind
         # the sternum at the organ's height. Kidneys and spleen stay in the
-        # posterior third of the cage (retroperitoneal / subcostal).
+        # posterior third of the cage (retroperitoneal / subcostal). The
+        # brain is translated (and, only if needed, uniformly shrunk) into
+        # the BP3D neurocranium; the eyes follow the same rigid transform
+        # so the HRA head set stays internally consistent.
         dz_applied = 0.0
         seat_kind = None
         cy = float(v[:, 1].mean())
@@ -511,7 +622,39 @@ def main():
         if len(sl) >= 12:
             z_front = float(sl[:, 2].max()) - 0.012
             z_back = float(sl[:, 2].min()) + 0.012
-        if oid in ("liver", "gallbladder", "small_intestine", "large_intestine") and z_front is not None:
+        if oid == "brain" and len(cran) >= 32 and len(cran_f) >= 16:
+            mid = 0.5 * (cran.min(0) + cran.max(0))
+            c = v.mean(0)
+            trans = mid - c
+            v = v + trans
+            # AABB inset is a hard box; translate-only already lands the
+            # HRA brain inside it. The inner-surface clamp runs after
+            # decimation so we do not ray-cast hundreds of thousands of
+            # source vertices.
+            lo, hi = cran.min(0) + 0.002, cran.max(0) - 0.002
+            v = np.minimum(np.maximum(v, lo), hi)
+            head_xf = {
+                "mid": mid.tolist(),
+                "translation": trans.tolist(),
+                "scale": 1.0,
+                "clamped_verts": 0,
+                "hit_verts": 0,
+                "max_overshoot_mm": 0.0,
+            }
+            dz_applied = float(trans[2])
+            seat_kind = "neurocranium"
+            print(
+                f"  brain neurocranium seat  Δ=({trans[0]:+.3f},{trans[1]:+.3f},{trans[2]:+.3f})  "
+                f"(inner-surface clamp after decimation)"
+            )
+        elif oid in ("eye_l", "eye_r") and head_xf is not None:
+            trans = np.asarray(head_xf["translation"], dtype=float)
+            # Same rigid translation as the brain; do not inherit a shrink
+            # (there is none) and do not clamp globes to the vault.
+            v = v + trans
+            dz_applied = float(trans[2])
+            seat_kind = "neurocranium_follow"
+        elif oid in ("liver", "gallbladder", "small_intestine", "large_intestine") and z_front is not None:
             cavity_z = 0.5 * (float(sl[:, 2].min()) + float(sl[:, 2].max()))
             dz = cavity_z - float(v[:, 2].mean())
             max_dz = z_front - float(v[:, 2].max())
@@ -563,7 +706,18 @@ def main():
                 seat_kind = "posterior_cavity"
         if seat_kind:
             seat_log[oid] = {"kind": seat_kind, "dz": dz_applied}
-        v, nclamp = clamp_inside(v)
+            if oid == "brain" and head_xf is not None:
+                seat_log[oid]["translation"] = head_xf["translation"]
+                seat_log[oid]["scale"] = head_xf["scale"]
+                seat_log[oid]["clamped_verts"] = head_xf["clamped_verts"]
+                seat_log[oid]["max_overshoot_mm"] = head_xf["max_overshoot_mm"]
+        # Do not clamp the brain or eyes toward the skin mid-coronal (z=0):
+        # that plane is behind the BP3D vault and was leaving the brain
+        # outside the skull.
+        if oid in ("brain", "eye_l", "eye_r"):
+            nclamp = 0
+        else:
+            v, nclamp = clamp_inside(v)
         clamp_log[oid] = nclamp
         cell = args.cell
         if oid in ("ovary_l", "ovary_r", "gallbladder", "eye_l", "eye_r", "uterine_tube_l", "uterine_tube_r"):
@@ -571,6 +725,28 @@ def main():
         if oid in ("small_intestine", "large_intestine", "brain"):
             cell = max(cell, 0.0055)
         v, f = cluster_decimate(v, f, cell)
+        if oid == "brain" and head_xf is not None and len(cran_f) >= 16:
+            mid = np.asarray(head_xf["mid"], dtype=float)
+            v, n_clamp, n_hit, r, hit = clamp_to_inner_surface(
+                v, mid, cran, cran_f, margin=0.001
+            )
+            over_mm = 0.0
+            ok = np.isfinite(hit)
+            if ok.any():
+                over_mm = float(np.nanmax(np.maximum((r - hit)[ok], 0.0)) * 1000)
+            head_xf["clamped_verts"] = n_clamp
+            head_xf["hit_verts"] = n_hit
+            head_xf["max_overshoot_mm"] = over_mm
+            if seat_kind == "neurocranium":
+                seat_log.setdefault(oid, {"kind": seat_kind, "dz": dz_applied})
+                seat_log[oid]["clamped_verts"] = n_clamp
+                seat_log[oid]["max_overshoot_mm"] = over_mm
+                seat_log[oid]["translation"] = head_xf["translation"]
+                seat_log[oid]["scale"] = 1.0
+            print(
+                f"  brain inner-surface clamp  {n_clamp} verts "
+                f"(max overshoot {over_mm:.1f} mm), no uniform shrink"
+            )
         if len(v) < 3 or len(f) < 1:
             print(f"  drop {oid}: too small after decimation")
             continue

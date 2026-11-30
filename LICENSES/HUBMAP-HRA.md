@@ -66,13 +66,26 @@ https://cdn.humanatlas.io/digital-objects/ref-organ/united-female/v1.10/assets/3
   front of the posterior skin. Kidneys, spleen, and pancreas are
   translated to the posterior third of that cage (retroperitoneal /
   subcostal). Liver, gallbladder, and intestines are seated on the
-  mid-coronal centre of the skin trunk cavity. No new measurements
-  are invented for this step: the targets are the existing skeleton
-  and skin meshes.
-- Vertices that still fall outside the skin torso envelope are scaled
-  in toward the mid-sagittal / mid-coronal axis. A vertex-cluster
-  decimation keeps the packed asset small; the binary is stored as a
-  git-friendly gzip+base64 sidecar (`organs.bin.b64`).
+  mid-coronal centre of the skin trunk cavity. The brain is translated
+  so its centroid coincides with the BodyParts3D neurocranium AABB
+  centre (frontal, parietal, occipital, temporal, sphenoid and ethmoid
+  meshes — not the MakeHuman scalp). Vertices that still cross a
+  cranial triangle are pulled back along the ray from that centre onto
+  the inner surface, minus a 1 mm numerical margin. No published
+  calvarial thickness is assumed, and the mesh is not uniformly shrunk
+  to the worst cranial-floor hit (that would crush the vault). The
+  published female brain volume of 1281.3 ml is kept as the cited
+  target and is not used to grow the mesh past the cavity. The eyes
+  follow the same rigid translation so the HRA head set stays
+  internally consistent and the globes sit in the bony orbits. No new
+  measurements are invented for this step: the targets are the
+  existing skeleton and skin meshes.
+- Vertices of trunk organs that still fall outside the skin torso
+  envelope are scaled in toward the mid-sagittal / mid-coronal axis.
+  The brain and eyes are not clamped that way: that plane is behind
+  the BodyParts3D vault and was leaving the brain outside the skull.
+  A vertex-cluster decimation keeps the packed asset small; the binary
+  is stored as a git-friendly gzip+base64 sidecar (`organs.bin.b64`).
 
 ## Not in this source release
 

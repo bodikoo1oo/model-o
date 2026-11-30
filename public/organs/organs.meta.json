@@ -12,15 +12,15 @@
   "source_stature_note": "Measured crown-to-toe of VH_F_skin in the v1.10 united GLB (the organ set is not a complete body; published VHF stature is 1.712 m).",
   "ansur_stature_m": 1.62843,
   "scale": 0.9822967713477062,
-  "verts": 47905,
-  "tris": 148212,
+  "verts": 49504,
+  "tris": 154095,
   "organs": 25,
   "index_format": "uint16-local",
-  "bytes": 1464168,
-  "gzip_bytes": 1101245,
+  "bytes": 1518654,
+  "gzip_bytes": 1148262,
   "bbox": {
     "miny": 0.7276670373093611,
-    "maxy": 1.619664240827124
+    "maxy": 1.6181329313494737
   },
   "catalog": [
     {
@@ -32,9 +32,9 @@
       "joint": "head",
       "jointIndex": 4,
       "v0": 0,
-      "verts": 7822,
+      "verts": 9432,
       "i0": 0,
-      "indices": 109845,
+      "indices": 128370,
       "parts": [
         "VH_F_optic_chiasm",
         "Allen_olfactory_bulb_L",
@@ -319,20 +319,20 @@
         "Allen_tail_of_hippocampus_R"
       ],
       "centroid": [
-        0.00037488625937512153,
-        1.5522353535582627,
-        -0.05628214078063993
+        -0.0007455293544456706,
+        1.552101021552643,
+        0.07555768079298023
       ],
       "bbox": {
         "min": [
-          -0.06667077197571057,
-          1.4775935639355093,
-          -0.10650076943055715
+          -0.06695562665329777,
+          1.4776451587677002,
+          0.004850652662571608
         ],
         "max": [
-          0.06628595309893422,
-          1.619664240827124,
-          0.017652101440993065
+          0.06396081875406362,
+          1.6181329313494737,
+          0.15991666105240476
         ]
       }
     },
@@ -344,10 +344,10 @@
       "ontology": "UBERON:0004548",
       "joint": "head",
       "jointIndex": 4,
-      "v0": 7822,
-      "verts": 525,
-      "i0": 109845,
-      "indices": 7794,
+      "v0": 9432,
+      "verts": 517,
+      "i0": 128370,
+      "indices": 7320,
       "parts": [
         "VH_F_retina_L",
         "VH_F_fovea_L",
@@ -373,20 +373,20 @@
         "VH_F_sclera_L"
       ],
       "centroid": [
-        0.036959560830993235,
-        1.5299942636627462,
-        0.017984946351418517
+        0.0359599963285062,
+        1.5281112617481152,
+        0.1600459686238536
       ],
       "bbox": {
         "min": [
-          0.024955228364749647,
-          1.5192235007587835,
-          0.0067629688415305755
+          0.0240803122840224,
+          1.516788243709961,
+          0.14945341147436625
         ],
         "max": [
-          0.04835196375332967,
-          1.5407567072558574,
-          0.030090496066592507
+          0.04789936420529723,
+          1.5400592642426454,
+          0.1714869060882916
         ]
       }
     },
@@ -398,10 +398,10 @@
       "ontology": "UBERON:0004549",
       "joint": "head",
       "jointIndex": 4,
-      "v0": 8347,
-      "verts": 533,
-      "i0": 117639,
-      "indices": 7920,
+      "v0": 9949,
+      "verts": 530,
+      "i0": 135690,
+      "indices": 7518,
       "parts": [
         "VH_F_retina_R",
         "VH_F_fovea_R",
@@ -427,20 +427,20 @@
         "VH_F_vitreous_humor_R"
       ],
       "centroid": [
-        -0.034755423527641285,
-        1.5302498399722917,
-        0.018709938127347548
+        -0.03545543729694923,
+        1.5285688181347592,
+        0.16100582176583475
       ],
       "bbox": {
         "min": [
-          -0.04575452118821112,
-          1.5193125232460427,
-          0.00704458514066582
+          -0.04754118947740057,
+          1.5165952517113754,
+          0.14916807615490882
         ],
         "max": [
-          -0.024230328752157203,
-          1.5408734921328051,
-          0.030252733468788044
+          -0.02419736861571063,
+          1.5404415043277544,
+          0.17270926040013806
         ]
       }
     },
@@ -452,9 +452,9 @@
       "ontology": "UBERON:0000948",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 8880,
+      "v0": 10479,
       "verts": 5340,
-      "i0": 125559,
+      "i0": 143208,
       "indices": 41982,
       "parts": [
         "VH_F_interventricular_septum",
@@ -494,9 +494,9 @@
       "ontology": "UBERON:0001004",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 14220,
+      "v0": 15819,
       "verts": 3802,
-      "i0": 167541,
+      "i0": 185190,
       "indices": 24099,
       "parts": [
         "VH_F_hilum_L",
@@ -539,9 +539,9 @@
       "ontology": "UBERON:0001003",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 18022,
+      "v0": 19621,
       "verts": 4548,
-      "i0": 191640,
+      "i0": 209289,
       "indices": 30648,
       "parts": [
         "VH_F_hilum_R",
@@ -585,9 +585,9 @@
       "ontology": "UBERON:0003126",
       "joint": "neck",
       "jointIndex": 3,
-      "v0": 22570,
+      "v0": 24169,
       "verts": 328,
-      "i0": 222288,
+      "i0": 239937,
       "indices": 3087,
       "parts": [
         "VH_F_trachea",
@@ -620,9 +620,9 @@
       "ontology": "UBERON:0002370",
       "joint": "thoracic",
       "jointIndex": 2,
-      "v0": 22898,
+      "v0": 24497,
       "verts": 673,
-      "i0": 225375,
+      "i0": 243024,
       "indices": 4311,
       "parts": [
         "VH_F_thymus_lobe_L",
@@ -654,9 +654,9 @@
       "ontology": "UBERON:0002107",
       "joint": "lumbar",
       "jointIndex": 1,
-      "v0": 23571,
+      "v0": 25170,
       "verts": 6245,
-      "i0": 229686,
+      "i0": 247335,
       "indices": 60585,
       "parts": [
         "VH_F_porta_hepatis",
@@ -700,9 +700,9 @@
       "ontology": "UBERON:0002110",
       "joint": "lumbar",
       "jointIndex": 1,
-      "v0": 29816,
+      "v0": 31415,
       "verts": 605,
-      "i0": 290271,
+      "i0": 307920,
       "indices": 4230,
       "parts": [
         "VH_F_gallbladder"
@@ -733,9 +733,9 @@
       "ontology": "UBERON:0002106",
       "joint": "lumbar",
       "jointIndex": 1,
-      "v0": 30421,
+      "v0": 32020,
       "verts": 1181,
-      "i0": 294501,
+      "i0": 312150,
       "indices": 7107,
       "parts": [
         "VH_F_gastric_surface_of_spleen",
@@ -770,9 +770,9 @@
       "ontology": "UBERON:0001264",
       "joint": "lumbar",
       "jointIndex": 1,
-      "v0": 31602,
+      "v0": 33201,
       "verts": 1097,
-      "i0": 301608,
+      "i0": 319257,
       "indices": 6636,
       "parts": [
         "VH_F_tail_of_pancreas",
@@ -807,9 +807,9 @@
       "ontology": "UBERON:0004538",
       "joint": "lumbar",
       "jointIndex": 1,
-      "v0": 32699,
+      "v0": 34298,
       "verts": 2596,
-      "i0": 308244,
+      "i0": 325893,
       "indices": 28698,
       "parts": [
         "VH_F_kidney_capsule_L",
@@ -865,9 +865,9 @@
       "ontology": "UBERON:0004539",
       "joint": "lumbar",
       "jointIndex": 1,
-      "v0": 35295,
+      "v0": 36894,
       "verts": 2198,
-      "i0": 336942,
+      "i0": 354591,
       "indices": 25359,
       "parts": [
         "VH_F_kidney_capsule_R",
@@ -921,9 +921,9 @@
       "ontology": "UBERON:0000056",
       "joint": "lumbar",
       "jointIndex": 1,
-      "v0": 37493,
+      "v0": 39092,
       "verts": 138,
-      "i0": 362301,
+      "i0": 379950,
       "indices": 444,
       "parts": [
         "VH_F_left_ureter"
@@ -954,9 +954,9 @@
       "ontology": "UBERON:0000056",
       "joint": "lumbar",
       "jointIndex": 1,
-      "v0": 37631,
+      "v0": 39230,
       "verts": 150,
-      "i0": 362745,
+      "i0": 380394,
       "indices": 576,
       "parts": [
         "VH_F_right_ureter"
@@ -987,9 +987,9 @@
       "ontology": "UBERON:0001255",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 37781,
+      "v0": 39380,
       "verts": 591,
-      "i0": 363321,
+      "i0": 380970,
       "indices": 4470,
       "parts": [
         "VH_F_fundus_of_urinary_bladder_dome",
@@ -1025,9 +1025,9 @@
       "ontology": "UBERON:0002108",
       "joint": "lumbar",
       "jointIndex": 1,
-      "v0": 38372,
+      "v0": 39971,
       "verts": 3648,
-      "i0": 367791,
+      "i0": 385440,
       "indices": 31965,
       "parts": [
         "VH_F_duodenum_superior",
@@ -1066,9 +1066,9 @@
       "ontology": "UBERON:0000059",
       "joint": "lumbar",
       "jointIndex": 1,
-      "v0": 42020,
+      "v0": 43619,
       "verts": 4490,
-      "i0": 399756,
+      "i0": 417405,
       "indices": 34053,
       "parts": [
         "VH_F_hepatic_flexure_of_colon",
@@ -1108,9 +1108,9 @@
       "ontology": "UBERON:0000995",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 46510,
+      "v0": 48109,
       "verts": 391,
-      "i0": 433809,
+      "i0": 451458,
       "indices": 3408,
       "parts": [
         "VH_F_abdominal_ostium_of_uterine_tube",
@@ -1150,9 +1150,9 @@
       "ontology": "UBERON:0002119",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 46901,
+      "v0": 48500,
       "verts": 95,
-      "i0": 437217,
+      "i0": 454866,
       "indices": 558,
       "parts": [
         "VH_F_left_ovary"
@@ -1183,9 +1183,9 @@
       "ontology": "UBERON:0002118",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 46996,
+      "v0": 48595,
       "verts": 98,
-      "i0": 437775,
+      "i0": 455424,
       "indices": 576,
       "parts": [
         "VH_F_right_ovary"
@@ -1216,9 +1216,9 @@
       "ontology": "UBERON:0003889",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 47094,
+      "v0": 48693,
       "verts": 173,
-      "i0": 438351,
+      "i0": 456000,
       "indices": 1134,
       "parts": [
         "VH_F_isthmus_of_fallopian_tube_L",
@@ -1252,9 +1252,9 @@
       "ontology": "UBERON:0003889",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 47267,
+      "v0": 48866,
       "verts": 128,
-      "i0": 439485,
+      "i0": 457134,
       "indices": 861,
       "parts": [
         "VH_F_isthmus_of_fallopian_tube_R",
@@ -1288,9 +1288,9 @@
       "ontology": "UBERON:0000996",
       "joint": "pelvis",
       "jointIndex": 0,
-      "v0": 47395,
+      "v0": 48994,
       "verts": 510,
-      "i0": 440346,
+      "i0": 457995,
       "indices": 4290,
       "parts": [
         "VH_F_vagina",
@@ -1426,7 +1426,7 @@
     }
   },
   "clamp_verts": {
-    "brain": 59299,
+    "brain": 0,
     "eye_l": 0,
     "eye_r": 0,
     "heart": 9106,
@@ -1453,6 +1453,26 @@
     "vagina": 0
   },
   "seat": {
+    "brain": {
+      "kind": "neurocranium",
+      "dz": 0.1421822494498895,
+      "translation": [
+        -0.0009053924147077981,
+        -0.0018592280420570706,
+        0.1421822494498895
+      ],
+      "scale": 1.0,
+      "clamped_verts": 944,
+      "max_overshoot_mm": 30.157459215542346
+    },
+    "eye_l": {
+      "kind": "neurocranium_follow",
+      "dz": 0.1421822494498895
+    },
+    "eye_r": {
+      "kind": "neurocranium_follow",
+      "dz": 0.1421822494498895
+    },
     "heart": {
       "kind": "ribcage",
       "dz": 0.14269386156374136

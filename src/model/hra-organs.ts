@@ -38,6 +38,7 @@ export type OrgansMeta = {
   catalog: OrganCatalogEntry[];
   joints: string[];
   volume_fit?: Record<string, { target_ml: number; result_ml: number; applied: boolean }>;
+  seat?: Record<string, { kind?: string; dz?: number; scale?: number; translation?: number[]; clamped_verts?: number; max_overshoot_mm?: number }>;
 };
 
 export type OrgansData = {

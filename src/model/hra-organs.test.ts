@@ -78,13 +78,16 @@ describe("HuBMAP HRA female organs", () => {
     }
   });
 
-  it("keeps organs inside the skin body cavity", () => {
+  it("keeps trunk organs inside the skin body cavity", () => {
+    // Head organs are tested against the neurocranium and orbits in
+    // containment.test.ts: the BP3D vault sits anterior of a mid-coronal
+    // envelope centred on z = 0, which is the wrong container for the brain.
     const skinRaw = readFileSync(skinBin);
     const skin = parseMakeHumanSkin(skinRaw.buffer.slice(skinRaw.byteOffset, skinRaw.byteOffset + skinRaw.byteLength));
     const sv = skin.positions;
     const n = sv.length / 3;
-    const stations: Array<{ y: number; hx: number; hz: number }> = [];
-    for (let y = 0.6; y <= 1.62; y += 0.03) {
+    const stations: Array<{ y: number; xmin: number; xmax: number; zmin: number; zmax: number }> = [];
+    for (let y = 0.6; y <= 1.45; y += 0.03) {
       const xs: number[] = [];
       const zs: number[] = [];
       for (let i = 0; i < n; i++) {
@@ -98,39 +101,43 @@ describe("HuBMAP HRA female organs", () => {
       if (xs.length < 12) continue;
       stations.push({
         y,
-        hx: 0.5 * (Math.max(...xs) - Math.min(...xs)) + 0.02,
-        hz: 0.5 * (Math.max(...zs) - Math.min(...zs)) + 0.02,
+        xmin: Math.min(...xs) - 0.02,
+        xmax: Math.max(...xs) + 0.02,
+        zmin: Math.min(...zs) - 0.02,
+        zmax: Math.max(...zs) + 0.02,
       });
     }
     assert.ok(stations.length > 10, `skin stations ${stations.length}`);
-    const envelope = (y: number, axis: "x" | "z") => {
-      if (y <= stations[0].y) return axis === "x" ? stations[0].hx : stations[0].hz;
-      if (y >= stations[stations.length - 1].y) {
-        const last = stations[stations.length - 1];
-        return axis === "x" ? last.hx : last.hz;
-      }
+    const stationAt = (y: number) => {
+      if (y <= stations[0].y) return stations[0];
+      if (y >= stations[stations.length - 1].y) return stations[stations.length - 1];
       for (let i = 1; i < stations.length; i++) {
         if (y <= stations[i].y) {
           const t = (y - stations[i - 1].y) / (stations[i].y - stations[i - 1].y);
-          const a = axis === "x" ? stations[i - 1].hx : stations[i - 1].hz;
-          const b = axis === "x" ? stations[i].hx : stations[i].hz;
-          return a + t * (b - a);
+          const a = stations[i - 1], b = stations[i];
+          return {
+            y,
+            xmin: a.xmin + t * (b.xmin - a.xmin),
+            xmax: a.xmax + t * (b.xmax - a.xmax),
+            zmin: a.zmin + t * (b.zmin - a.zmin),
+            zmax: a.zmax + t * (b.zmax - a.zmax),
+          };
         }
       }
-      return 0.2;
+      return stations[stations.length - 1];
     };
-    let outside = 0;
-    const total = parsed.positions.length / 3;
-    for (let i = 0; i < total; i++) {
-      const x = parsed.positions[i * 3];
-      const y = parsed.positions[i * 3 + 1];
-      const z = parsed.positions[i * 3 + 2];
-      const hx = Math.max(envelope(y, "x"), 0.03);
-      const hz = Math.max(envelope(y, "z"), 0.03);
-      if (Math.abs(x) > hx || Math.abs(z) > hz) outside++;
+    for (const organ of parsed.catalog) {
+      if (organ.joint === "head") continue;
+      let outside = 0;
+      for (let i = 0; i < organ.verts; i++) {
+        const s = (organ.v0 + i) * 3;
+        const x = parsed.positions[s], y = parsed.positions[s + 1], z = parsed.positions[s + 2];
+        const e = stationAt(y);
+        if (x < e.xmin || x > e.xmax || z < e.zmin || z > e.zmax) outside++;
+      }
+      const frac = outside / organ.verts;
+      assert.ok(frac < 0.05, `${organ.id} verts outside the skin torso AABB+20 mm: ${(frac * 100).toFixed(2)}%`);
     }
-    const frac = outside / total;
-    assert.ok(frac < 0.05, `organ verts outside the skin torso envelope: ${(frac * 100).toFixed(2)}%`);
   });
 
   it("does not grossly intersect the skeleton", () => {
