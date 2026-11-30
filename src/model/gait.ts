@@ -56,7 +56,7 @@ import {
   statureScale,
   type SegId,
 } from "./body.ts";
-import { JOINTS, STATES } from "./catalog.ts";
+import { JOINTS } from "./catalog.ts";
 import {
   capturePointOf,
   convexHull,
@@ -331,21 +331,38 @@ function worldSupport(feet: { side: FootSide; plant: FootPlant }[], statureMm: n
 }
 
 function catalogArmPose(phase: number): PoseMap {
-  const frames = (["strike", "mid", "push", "swing"] as const).map((id) => {
-    const spec = STATES.find((item) => item.id === `gait_${id}`);
-    return { ...restPoseMap(), ...(spec?.pose ?? {}) };
-  });
-  const n = frames.length;
-  const u = wrap01(phase) * n;
-  const i = Math.floor(u) % n;
-  const t = u - Math.floor(u);
-  const a = frames[i];
-  const b = frames[(i + 1) % n];
-  const out: PoseMap = {};
-  for (const id of ["shoulder_flex_l", "shoulder_flex_r", "shoulder_abd_l", "shoulder_abd_r"]) {
-    out[id] = lerp(a[id] ?? 0, b[id] ?? 0, t);
+  // Smooth out-of-phase arm swing. Amplitude ~20° is taken from the
+  // peaks already stored on the schematic gait_* poses in catalog.ts
+  // (16–20°), not a measured arm series. A little abduction and a
+  // carrying-flex at the elbow are modelling heuristics so the arms
+  // do not glue to the torso.
+  const A = 20;
+  const abd = 6;
+  const elbowRest = 14;
+  const elbowSwing = 8;
+  const c = Math.cos(2 * Math.PI * wrap01(phase));
+  return {
+    shoulder_flex_l: -A * c,
+    shoulder_flex_r: A * c,
+    shoulder_abd_l: abd,
+    shoulder_abd_r: abd,
+    elbow_flex_l: elbowRest + elbowSwing * 0.5 * (1 - c),
+    elbow_flex_r: elbowRest + elbowSwing * 0.5 * (1 + c),
+  };
+}
+
+/** MTP dorsiflexion (deg) for a heel-to-toe roll. Timing and 28° peak are a controller heuristic, not a measured series. */
+function ballRollDeg(psi: number, stanceFrac: number): number {
+  const start = Math.max(stanceFrac - 0.2, 0.4);
+  if (psi >= start && psi <= stanceFrac) {
+    const u = (psi - start) / Math.max(stanceFrac - start, 1e-6);
+    return 28 * (u * u * (3 - 2 * u));
   }
-  return out;
+  if (psi > stanceFrac && psi < stanceFrac + 0.15) {
+    const u = (psi - stanceFrac) / 0.15;
+    return 28 * (1 - u);
+  }
+  return 0;
 }
 
 /**
@@ -741,6 +758,8 @@ function buildPose(
   };
   applyLeg("L", psiL);
   applyLeg("R", psiR);
+  pose.ball_l = ballRollDeg(psiL, stanceFrac);
+  pose.ball_r = ballRollDeg(psiR, stanceFrac);
 
   const body = getState(pose, { statureMm, massKg });
   return { pose, body };

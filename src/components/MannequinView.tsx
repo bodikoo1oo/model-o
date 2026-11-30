@@ -46,6 +46,7 @@ import { DEFAULT_STATURE_MM,
 } from "@/model/body";
 import { endometriumOn } from "@/model/catalog";
 import { useModel, numSlot, type Layers } from "@/model/store";
+import { createSkinnedBody, type BodySkinHandle } from "@/model/body-skin";
 
 const BONE = 0xd7d2c4;
 const JOINT = 0xc6f25c;
@@ -214,9 +215,14 @@ export function MannequinView() {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x10140f);
     const camera = new THREE.PerspectiveCamera(34, 1, 0.02, 80);
-    camera.position.set(1.45, 0.9, 2.65);
+    camera.position.set(1.5, 0.95, 2.85);
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     const controls = new OrbitControls(camera, canvas);
     controls.target.set(0, 0.82, 0);
     controls.enablePan = false;
@@ -224,12 +230,33 @@ export function MannequinView() {
     controls.maxDistance = 16;
     controls.update();
 
-    scene.add(new THREE.HemisphereLight(0xf7f4ee, 0x2a2620, 0.72));
-    const key = new THREE.DirectionalLight(0xfff4e6, 1.45);
-    key.position.set(1.8, 3.6, 2.2);
+    scene.add(new THREE.HemisphereLight(0xfff1ea, 0x3a342f, 1.15));
+    const key = new THREE.DirectionalLight(0xfff4e8, 1.05);
+    key.position.set(1.6, 3.8, 2.8);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.camera.near = 0.5;
+    key.shadow.camera.far = 18;
+    key.shadow.camera.left = -2.2;
+    key.shadow.camera.right = 2.2;
+    key.shadow.camera.top = 2.6;
+    key.shadow.camera.bottom = -0.5;
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.03;
+    key.shadow.intensity = 0.42;
+    const keyTarget = new THREE.Object3D();
+    keyTarget.position.set(0, 0.85, 0);
+    scene.add(keyTarget);
+    key.target = keyTarget;
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0xc5d4ff, 0.55);
-    rim.position.set(-2.6, 2.1, -1.8);
+    const fill = new THREE.DirectionalLight(0xffd4c4, 0.55);
+    fill.position.set(-1.4, 1.8, 1.6);
+    scene.add(fill);
+    const bounce = new THREE.DirectionalLight(0xffe6d2, 0.28);
+    bounce.position.set(0.2, 0.35, 2.0);
+    scene.add(bounce);
+    const rim = new THREE.DirectionalLight(0xc5d4ff, 0.42);
+    rim.position.set(-2.4, 2.2, -1.6);
     scene.add(rim);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(40, 40),
@@ -237,6 +264,7 @@ export function MannequinView() {
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.002;
+    ground.receiveShadow = true;
     scene.add(ground);
     scene.add(new THREE.GridHelper(40, 80, 0x31402c, 0x232b20));
     const shadow = new THREE.Mesh(
@@ -247,16 +275,22 @@ export function MannequinView() {
     shadow.position.y = 0.001;
     scene.add(shadow);
 
-    const skinMat = new THREE.MeshStandardMaterial({
-      color: PLASTER,
-      roughness: 0.62,
-      metalness: 0.03,
+    const skinMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe6bea8,
+      roughness: 0.5,
+      metalness: 0,
+      sheen: 0.5,
+      sheenColor: new THREE.Color(0xffc8b4),
+      sheenRoughness: 0.55,
+      clearcoat: 0.06,
+      clearcoatRoughness: 0.65,
+      specularIntensity: 0.25,
+      vertexColors: true,
     });
     const nacMat = new THREE.MeshStandardMaterial({
       color: 0xa68478,
       roughness: 0.48,
       metalness: 0.02,
-      side: THREE.DoubleSide,
     });
     const boneMat = new THREE.MeshStandardMaterial({ color: BONE, roughness: 0.45, metalness: 0.12 });
     const boneBox = (wMm: number, hMm: number, dMm: number) => {
@@ -337,25 +371,6 @@ export function MannequinView() {
     const trunkTop = len.pelvis + len.mid + len.up;
     const yShoulder = len.pelvis + len.mid + len.up * 0.5;
     const rShoulder = mm("width_bideltoid", BREADTH.bideltoidMm) / 2000;
-    wear(
-      loftGeometry(
-        [
-          { y: -0.03, rx: hipBreadth / 2, rz: hipDepth },
-          { y: len.pelvis * 0.28, rx: (hipBreadth / 2) * 0.96, rz: hipDepth * 0.93 },
-          { y: len.pelvis * 0.72, rx: (hipBreadth / 2 + rWaist) / 2, rz: (hipDepth + rWaist) / 2 },
-          { y: len.pelvis, rx: rWaist, rz: rWaist },
-          { y: len.pelvis + len.mid * 0.45, rx: rWaist * 0.4 + rChest * 0.6, rz: rWaist * 0.4 + rChest * 0.6 },
-          { y: len.pelvis + len.mid, rx: rChest, rz: rChest },
-          { y: len.pelvis + len.mid + len.up * 0.32, rx: (rChest + rShoulder) / 2, rz: rChest * 0.95 },
-          { y: yShoulder, rx: rShoulder, rz: rChest * 0.9 },
-          { y: yShoulder + len.up * 0.28, rx: (rShoulder + rNeck) / 2, rz: rChest * 0.55 },
-          { y: trunkTop, rx: rNeck * 1.15, rz: rNeck },
-        ],
-        40,
-        "none",
-      ),
-      pelvis,
-    );
 
     const comPelvis = ball(0.014, JOINT, 1, "com");
     comPelvis.position.y = len.pelvis * (1 - row("pelvis").comPct / 100);
@@ -389,24 +404,13 @@ export function MannequinView() {
     const neck = new THREE.Group();
     neck.position.y = len.up;
     thoracic.add(neck);
-    const head = ball(Math.max(env("head"), len.head * 0.28), BONE, 0.5, "envelope");
-    head.position.y = len.head * 0.42;
-    envelope.add(head);
+    const headEnvelope = ball(Math.max(env("head"), len.head * 0.28), BONE, 0.5, "envelope");
+    headEnvelope.position.y = len.head * 0.42;
+    envelope.add(headEnvelope);
+    neck.add(headEnvelope);
+    const head = new THREE.Group();
+    head.position.y = neckLen;
     neck.add(head);
-    wear(
-      loftGeometry(
-        [
-          { y: -0.02, rx: rNeck * 1.15, rz: rNeck },
-          { y: neckLen * 0.4, rx: rNeck, rz: rNeck },
-          { y: neckLen, rx: rNeck * 0.92, rz: rNeck * 0.92 },
-        ],
-        20,
-        "none",
-      ),
-      neck,
-    );
-    const headSkin = wear(new THREE.SphereGeometry(rHead, 32, 24), neck);
-    headSkin.position.y = neckLen + rHead * 0.62;
     const comHead = ball(0.012, JOINT, 1, "com");
     comHead.position.y = len.head * (1 - row("head").comPct / 100);
     coms.add(comHead);
@@ -433,34 +437,8 @@ export function MannequinView() {
 
     const bustR = sphereRadiusM(561);
     const breastRightR = sphereRadiusM(567);
-    const breastL = new THREE.Mesh(new THREE.SphereGeometry(bustR, 24, 18), skinMat);
-    const breastRight = new THREE.Mesh(new THREE.SphereGeometry(breastRightR, 24, 18), skinMat);
-    breastL.userData.layer = "skin";
-    breastRight.userData.layer = "skin";
     const nipX = mm("internipple_mm", INTERNIPPLE_MM) / 2000;
-    const chestFront = Math.sqrt(Math.max(rChest * rChest - nipX * nipX, 0.0004));
-    const bustZ = chestFront - bustR * 0.72;
-    breastL.position.set(nipX, len.up * 0.42, bustZ);
-    breastRight.position.set(-nipX, len.up * 0.42, bustZ);
-    thoracic.add(breastL, breastRight);
     const areolaR = mm("areola_mm", NAC.areolaMm) / 2000;
-    const nippleR = mm("nipple_mm", NAC.nippleMm) / 2000;
-    const nippleProj = mm("nipple_proj_mm", NAC.projectionMm) / 1000;
-    for (const [breast, radius] of [
-      [breastL, bustR],
-      [breastRight, breastRightR],
-    ] as const) {
-      const areola = new THREE.Mesh(new THREE.CylinderGeometry(areolaR, areolaR, 0.003, 24), nacMat);
-      areola.rotation.x = Math.PI / 2;
-      areola.position.z = radius + 0.002;
-      areola.userData.layer = "skin";
-      breast.add(areola);
-      const nipple = new THREE.Mesh(new THREE.SphereGeometry(nippleR, 12, 10), nacMat);
-      nipple.scale.z = nippleProj / Math.max(nippleR * 2, 0.001);
-      nipple.position.z = radius + nippleProj / 2;
-      nipple.userData.layer = "skin";
-      breast.add(nipple);
-    }
 
     const uterus = ball(sphereRadiusM(31.4), MARK, 0.7, "organs");
     uterus.position.set(0, len.pelvis * 0.42, 0.02);
@@ -516,18 +494,6 @@ export function MannequinView() {
       envelope.add(upper);
       shoulder.add(upper);
       const rElbow = Math.max(rFore, mm("elbow_breadth", ELBOW_BREADTH_MM) / 2000);
-      wear(
-        loftGeometry(
-          [
-            { y: -0.015, rx: rBiceps * 1.05, rz: rBiceps },
-            { y: -len.uarm * 0.22, rx: rBiceps, rz: rBiceps },
-            { y: -len.uarm, rx: rElbow, rz: rFore },
-          ],
-          22,
-          "none",
-        ),
-        shoulder,
-      );
       const humerus = placeBone(boneM("bone_humerus", 282.75), len.uarm);
       humerus.position.y = -len.uarm * 0.5;
       bones.add(humerus);
@@ -545,18 +511,6 @@ export function MannequinView() {
       fore.position.y = -len.farm * 0.5;
       envelope.add(fore);
       elbow.add(fore);
-      wear(
-        loftGeometry(
-          [
-            { y: 0, rx: rElbow, rz: rFore },
-            { y: -len.farm * 0.35, rx: rFore * 0.96, rz: rFore * 0.96 },
-            { y: -len.farm, rx: rWrist, rz: rWrist * 0.75 },
-          ],
-          18,
-          "none",
-        ),
-        elbow,
-      );
       const ulna = placeBone(boneM("bone_ulna", 237.04), len.farm, 0.005);
       ulna.position.set(side * -0.008, -len.farm * 0.45, 0);
       const radiusBone = placeBone(boneM("bone_radius", 219.44), len.farm, 0.005);
@@ -574,18 +528,6 @@ export function MannequinView() {
       handMesh.position.y = -len.hand * 0.5;
       envelope.add(handMesh);
       wrist.add(handMesh);
-      wear(
-        loftGeometry(
-          [
-            { y: 0, rx: rWrist, rz: rWrist * 0.72 },
-            { y: -palm * 0.5, rx: handW / 2, rz: rWrist * 0.48 },
-            { y: -palm, rx: handW * 0.4, rz: rWrist * 0.36 },
-          ],
-          16,
-          "none",
-        ),
-        wrist,
-      );
 
       for (const digit of DIGITS) {
         const finger = new THREE.Group();
@@ -598,8 +540,6 @@ export function MannequinView() {
         }
         wrist.add(finger);
         let cursor = 0;
-        const skinBones = digit.id === "I" ? digit.bones : digit.bones.slice(1);
-        let skinCursor = 0;
         for (const bone of digit.bones) {
           const length = bone / 1000;
           const piece = rod(length, digit.id === "I" ? 0.005 : 0.004);
@@ -607,22 +547,6 @@ export function MannequinView() {
           bones.add(piece);
           finger.add(piece);
           cursor += length;
-        }
-        const fingerR = digit.id === "I" ? handW * 0.09 : handW / 12;
-        for (const bone of skinBones) {
-          const length = bone / 1000;
-          const piece = wear(
-            loftGeometry(
-              [
-                { y: 0, rx: fingerR, rz: fingerR },
-                { y: -length, rx: Math.max(fingerR * 0.74, 0.003), rz: Math.max(fingerR * 0.74, 0.003) },
-              ],
-              7,
-            ),
-            finger,
-          );
-          piece.position.y = -skinCursor;
-          skinCursor += length;
         }
       }
 
@@ -639,20 +563,6 @@ export function MannequinView() {
       envelope.add(thigh);
       hip.add(thigh);
       const rKnee = mm("femur_condyle", FEMUR_CONDYLE_MM) / 2000;
-      wear(
-        loftGeometry(
-          [
-            { y: 0.07, rx: Math.max(rThigh * 1.05, hipBreadth * 0.22), rz: rThigh },
-            { y: -len.thigh * 0.12, rx: rThigh, rz: rThigh },
-            { y: -len.thigh * 0.55, rx: (rThigh + rThighLow) / 2, rz: (rThigh + rThighLow) / 2 },
-            { y: -len.thigh * 0.86, rx: rThighLow, rz: rThighLow },
-            { y: -len.thigh, rx: rKnee, rz: rThighLow },
-          ],
-          22,
-          "none",
-        ),
-        hip,
-      );
       const femur = placeBone(boneM("bone_femur", 442.19), len.thigh, 0.008);
       femur.position.y = -len.thigh * 0.5;
       bones.add(femur);
@@ -669,26 +579,16 @@ export function MannequinView() {
       const patW = mm("patella_width", PATELLA.widthMm) / 2000;
       const patH = mm("patella_height", PATELLA.heightMm) / 2000;
       const patT = mm("patella_thick", PATELLA.thickMm) / 2000;
-      const patella = wear(new THREE.SphereGeometry(1, 18, 14), knee);
+      const patella = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), boneMat);
+      patella.userData.layer = "bones";
       patella.scale.set(patW, patH, patT);
       patella.position.set(0, 0.01, rThighLow - patT + 0.007);
+      knee.add(patella);
+      bones.add(patella);
       const shank = capsule(len.shank, env("shank"), BONE, 0.55, "envelope");
       shank.position.y = -len.shank * 0.5;
       envelope.add(shank);
       knee.add(shank);
-      wear(
-        loftGeometry(
-          [
-            { y: 0, rx: rKnee, rz: rThighLow },
-            { y: -len.shank * 0.08, rx: mm("tibia_plateau", TIBIA_PLATEAU_MM) / 2000, rz: rThighLow * 0.86 },
-            { y: -len.shank * 0.32, rx: rCalf, rz: rCalf },
-            { y: -len.shank, rx: rAnkle, rz: rAnkle },
-          ],
-          20,
-          "none",
-        ),
-        knee,
-      );
       const tibia = placeBone(boneM("bone_tibia", 377.7), len.shank, 0.007);
       tibia.position.y = -Math.min(boneM("bone_tibia", 377.7), len.shank * 0.98) * 0.5;
       bones.add(tibia);
@@ -711,21 +611,9 @@ export function MannequinView() {
       const footLen = mm("len_foot_surface", FOOT_LENGTH_MM) / 1000;
       const ballAt = Math.min(mm("len_ball_foot", BALL_FOOT_MM) / 1000, footLen - 0.02);
       const neckSum = FOOT_RAYS.reduce((sum, ray) => sum + ray.neckMm, 0);
-      const ballH = (footW * FOOT_RAYS[0].neckMm) / neckSum;
-      const midW = (heelW + footW) / 4;
-      wear(
-        loftZ(
-          [
-            { z: -heelBack, rx: heelW / 2, h: calcH },
-            { z: -heelBack * 0.25, rx: heelW / 2, h: footH },
-            { z: footLen * 0.5 - heelBack, rx: midW, h: archH },
-            { z: ballAt - heelBack, rx: footW / 2, h: Math.min(ballH, archH) },
-          ],
-          footH,
-          18,
-        ),
-        subtalar,
-      );
+      const forefoot = new THREE.Group();
+      forefoot.position.set(0, -footH * 0.35, ballAt - heelBack);
+      subtalar.add(forefoot);
       const calc = new THREE.Mesh(
         new THREE.CapsuleGeometry(CALCANEUS.widthMm / 2000, Math.max(heelBack - CALCANEUS.widthMm / 1000, 0.01), 4, 8),
         new THREE.MeshStandardMaterial({ color: BONE, roughness: 0.45, metalness: 0.12 }),
@@ -746,24 +634,7 @@ export function MannequinView() {
         toe.position.set(center, -footH + radius * 0.85, ballAt - heelBack);
         if (ray.id === "I") toe.rotation.y = (side * HALLUX_ABD_DEG * Math.PI) / 180;
         subtalar.add(toe);
-        let along = 0;
-        for (const bone of ray.bones) {
-          const length = bone / 1000;
-          const thick = Math.max(Math.min(radius * 0.86, length * 0.42), 0.0035);
-          const piece = wear(
-            loftGeometry(
-              [
-                { y: 0, rx: thick, rz: thick * 0.62 },
-                { y: length, rx: Math.max(thick * 0.7, 0.003), rz: Math.max(thick * 0.45, 0.0025) },
-              ],
-              8,
-            ),
-            toe,
-          );
-          piece.rotation.x = -Math.PI / 2;
-          piece.position.set(0, 0, along);
-          along += length;
-        }
+        // Skin toes are part of the skinned body; only the metatarsal rod stays on the bone layer.
         const mt = rod(ray.mtMm / 1000, Math.max(ray.neckMm / 2000, 0.003));
         mt.rotation.x = Math.PI / 2;
         mt.position.set(center * 0.55, -footH + calcH * 0.7, ballAt - heelBack - ray.mtMm / 2000);
@@ -803,7 +674,7 @@ export function MannequinView() {
         ],
       };
 
-      return { hip, knee, ankle, subtalar, ligaments };
+      return { hip, knee, ankle, subtalar, forefoot, ligaments };
     };
 
     const l3 = LEVELS.find((level) => level.id === "L3");
@@ -898,6 +769,73 @@ export function MannequinView() {
     const leftLeg = leg(1);
     const rightLeg = leg(-1);
 
+    const skinMeasures = {
+      hipY,
+      len,
+      rHead,
+      rNeck,
+      rChest,
+      rWaist,
+      rThigh,
+      rThighLow,
+      rCalf,
+      rAnkle,
+      rBiceps,
+      rFore,
+      rWrist,
+      hipBreadth,
+      hipDepth,
+      shoulderX,
+      hipX,
+      handW,
+      footW,
+      heelW,
+      palm,
+      footH,
+      neckLen,
+      rShoulder,
+      bustR,
+      breastRightR,
+      nipX,
+      areolaR,
+      heelBack: mm("len_calcaneus", CALCANEUS.lengthMm) / 1000,
+      calcH: mm("height_calcaneus", CALCANEUS.heightMm) / 1000,
+      archH: mm("height_arch", DORSAL_ARCH_MM) / 1000,
+      footLen: mm("len_foot_surface", FOOT_LENGTH_MM) / 1000,
+      ballAt: Math.min(mm("len_ball_foot", BALL_FOOT_MM) / 1000, mm("len_foot_surface", FOOT_LENGTH_MM) / 1000 - 0.02),
+      elbowBreadth: mm("elbow_breadth", ELBOW_BREADTH_MM) / 1000,
+      kneeR: mm("femur_condyle", FEMUR_CONDYLE_MM) / 2000,
+      halluxAbdDeg: HALLUX_ABD_DEG,
+    };
+    worldRoot.updateMatrixWorld(true);
+    const bodySkin: BodySkinHandle = createSkinnedBody(
+      scene,
+      {
+        pelvis,
+        lumbar,
+        thoracic,
+        neck,
+        head,
+        shoulderL: leftArm.shoulder,
+        elbowL: leftArm.elbow,
+        wristL: leftArm.wrist,
+        shoulderR: rightArm.shoulder,
+        elbowR: rightArm.elbow,
+        wristR: rightArm.wrist,
+        hipL: leftLeg.hip,
+        kneeL: leftLeg.knee,
+        ankleL: leftLeg.ankle,
+        ballL: leftLeg.forefoot,
+        hipR: rightLeg.hip,
+        kneeR: rightLeg.knee,
+        ankleR: rightLeg.ankle,
+        ballR: rightLeg.forefoot,
+      },
+      skinMeasures,
+      skinMat,
+      0.012,
+    );
+
     const world = new THREE.Vector3();
     const local = new THREE.Vector3();
     const linkPoint = new THREE.Vector3();
@@ -906,7 +844,7 @@ export function MannequinView() {
     linkGroup.userData.layer = "links";
     scene.add(linkGroup);
     const chains: THREE.Object3D[][] = [
-      [pelvis, lumbar, thoracic, neck, headSkin],
+      [pelvis, lumbar, thoracic, neck, head],
       [thoracic, leftArm.shoulder, leftArm.elbow, leftArm.wrist],
       [thoracic, rightArm.shoulder, rightArm.elbow, rightArm.wrist],
       [pelvis, leftLeg.hip, leftLeg.knee, leftLeg.ankle],
@@ -1028,13 +966,14 @@ export function MannequinView() {
         joints.knee.rotation.x = deg(`knee_flex_${tag}`);
         joints.ankle.rotation.x = -deg(`ankle_${tag}`);
         joints.subtalar.rotation.z = side * deg(`subtalar_${tag}`);
+        // Positive ball_* is MTP dorsiflexion (heuristic roll). Sign matches ankle.
+        joints.forefoot.rotation.x = -deg(`ball_${tag}`);
       };
       poseLeg(leftLeg, "l", 1);
       poseLeg(rightLeg, "r", -1);
 
       const bScale = breastScale(state.mensesDay);
-      breastL.scale.setScalar(bScale);
-      breastRight.scale.setScalar(bScale);
+      bodySkin.setBreastScale(bScale);
       const uScale = Math.cbrt(uterusMl(state.mensesDay) / 31.4);
       uterus.scale.setScalar(uScale);
       const oScale = Math.cbrt(ovaryMl(state.mensesDay) / 6.43);
@@ -1119,8 +1058,10 @@ export function MannequinView() {
       controls.target.copy(follow);
       shadow.position.x = threeX;
       shadow.position.z = threeZ;
-      key.position.set(threeX + 1.8, 3.6, threeZ + 2.2);
-      rim.position.set(threeX - 2.6, 2.1, threeZ - 1.8);
+      key.position.set(threeX + 1.6, 3.8, threeZ + 2.8);
+      keyTarget.position.set(threeX, 0.85, threeZ);
+      fill.position.set(threeX - 1.4, 1.8, threeZ + 1.6);
+      rim.position.set(threeX - 2.4, 2.2, threeZ - 1.6);
       controls.update();
       renderer.render(scene, camera);
       if (!painted) {
@@ -1134,6 +1075,7 @@ export function MannequinView() {
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      bodySkin.dispose();
       controls.dispose();
       skinMat.dispose();
       nacMat.dispose();
