@@ -175,7 +175,7 @@ mixed into this pack, so the combined derivative can stay CC BY 4.0.
 The official archives are not vendored; a decimated, grouped, and fitted
 subset is stored as:
 
-- `public/muscles/muscles.bin.b64` — committed (gzip+Base64)
+- `public/muscles/muscles.bin.b64` or `public/muscles/muscles.bin.b64.partNN` + `.manifest` — committed (gzip+Base64; split when the sidecar exceeds 7.5 MB)
 - `public/muscles/muscles.bin` — decoded on `npm` prepare / predev / prebuild / pretest
 - `public/muscles/muscles.meta.json` — catalog, scale, and per-muscle names
 

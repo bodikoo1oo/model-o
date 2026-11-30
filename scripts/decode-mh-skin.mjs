@@ -1,19 +1,49 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+/** A single *.b64 sidecar, or ordered *.b64.part01, .part02, … when the gzip+Base64 is too large for one Git file. */
+function readB64Text(b64Path) {
+  const dir = dirname(b64Path);
+  const prefix = basename(b64Path) + ".part";
+  const parts = existsSync(dir)
+    ? readdirSync(dir).filter((n) => n.startsWith(prefix)).sort()
+    : [];
+  const manifestPath = `${b64Path}.manifest`;
+  let expected = 0;
+  if (existsSync(manifestPath)) {
+    try {
+      const doc = JSON.parse(readFileSync(manifestPath, "utf8"));
+      expected = Number(doc.parts) || 0;
+    } catch {
+      expected = 0;
+    }
+  }
+  // Prefer a complete part set (manifest lists the count) so a mid-push
+  // clone still decodes the previous single sidecar.
+  if (expected > 0 && parts.length >= expected) {
+    return parts.map((n) => readFileSync(join(dir, n), "utf8")).join("");
+  }
+  if (existsSync(b64Path)) return readFileSync(b64Path, "utf8");
+  if (parts.length) {
+    return parts.map((n) => readFileSync(join(dir, n), "utf8")).join("");
+  }
+  return null;
+}
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function decodeAsset({ b64Path, binPath, magic, label }) {
-  if (!existsSync(b64Path)) {
+  const b64Text = readB64Text(b64Path);
+  if (b64Text == null) {
     if (!existsSync(binPath)) {
       console.warn(`no ${label} sidecar or binary at ${binPath}`);
       return false;
     }
     return true;
   }
-  let data = Buffer.from(readFileSync(b64Path, "utf8").replace(/\s+/g, ""), "base64");
+  let data = Buffer.from(b64Text.replace(/\s+/g, ""), "base64");
   if (data.length >= 2 && data[0] === 0x1f && data[1] === 0x8b) {
     data = gunzipSync(data);
   }

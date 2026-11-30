@@ -78,6 +78,42 @@ spec = importlib.util.spec_from_file_location(
 bones_mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bones_mod)
 
+B64_PART_LIMIT = 7_500_000
+
+
+def write_gzip_b64(path: Path, gz: bytes) -> list:
+    """Write gzip+Base64 as one sidecar, or as .partNN files if it would exceed B64_PART_LIMIT."""
+    payload = base64.b64encode(gz).decode("ascii")
+    wrapped = "\n".join(payload[i : i + 76] for i in range(0, len(payload), 76)) + "\n"
+    for stale in path.parent.glob(path.name + ".part*"):
+        stale.unlink()
+    written = []
+    manifest = path.with_name(path.name + ".manifest")
+    if len(wrapped) <= B64_PART_LIMIT:
+        if manifest.exists():
+            manifest.unlink()
+        path.write_text(wrapped)
+        return [path]
+    if path.exists():
+        path.unlink()
+    i = 0
+    n = 1
+    while i < len(wrapped):
+        chunk = wrapped[i : i + B64_PART_LIMIT]
+        if i + B64_PART_LIMIT < len(wrapped):
+            nl = chunk.rfind("\n")
+            if nl > 0:
+                chunk = chunk[: nl + 1]
+        part = path.with_name(f"{path.name}.part{n:02d}")
+        part.write_text(chunk)
+        written.append(part)
+        i += len(chunk)
+        n += 1
+    manifest.write_text(json.dumps({"parts": len(written)}) + "\n")
+    return written
+
+
+
 ANSUR_STATURE = 1.62843
 SKIN_BONES = bones_mod.SKIN_BONES
 cluster_decimate = bones_mod.cluster_decimate
@@ -85,6 +121,7 @@ cluster_decimate = bones_mod.cluster_decimate
 from shape_preserving import (
     shape_preserving_skin_fit,
     kabsch_rigid,
+    kabsch_similarity,
     cluster_decimate_oriented,
     mesh_quality,
     kabsch_align_clouds,
@@ -1476,16 +1513,35 @@ def main():
         _dump("3-packed", v, fcs, color=(0x8C, 0x4A, 0x42))
 
         q = mesh_quality(v, fcs)
+        resid = {}
         try:
-            # Compare packed shape to the stature-scaled official mesh
-            # (before the bone field), after rigid+scale alignment.
-            _, resid = kabsch_align_clouds(v, source_shape, k=48)
+            # Corresponding-vertex residual after Kabsch similarity to the
+            # stature-scaled official mesh (before the bone field). Fall back
+            # to an unmatched-cloud diagnostic only when topology changed.
+            if len(v) == len(source_shape):
+                scale, _R, _t, aligned = kabsch_similarity(v, source_shape)
+                err = ((aligned - source_shape) ** 2).sum(axis=1) ** 0.5
+                resid = {
+                    "mean": float(err.mean()),
+                    "hausdorff": float(err.max()),
+                    "scale": float(scale),
+                    "method": "corresponding",
+                }
+            else:
+                _, resid = kabsch_align_clouds(v, source_shape, k=min(512, len(v)))
+                resid["method"] = "cloud"
         except Exception as exc:
             resid = {"mean": float("inf"), "hausdorff": float("inf"), "error": str(exc)}
+        mean_m = resid.get("mean", float("inf"))
+        haus_m = resid.get("hausdorff", float("inf"))
         quality_log[oid] = {
             **q,
-            "mean_to_source_mm": round(resid.get("mean", float("inf")) * 1000, 3) if resid.get("mean", 0) < 1e8 else None,
-            "hausdorff_to_source_mm": round(resid.get("hausdorff", float("inf")) * 1000, 3) if resid.get("hausdorff", 0) < 1e8 else None,
+            "mean_to_source_mm": round(mean_m * 1000, 3) if mean_m < 1e8 else None,
+            "hausdorff_to_source_mm": round(haus_m * 1000, 3) if haus_m < 1e8 else None,
+            "corr_mean_to_source_mm": round(mean_m * 1000, 3) if resid.get("method") == "corresponding" and mean_m < 1e8 else None,
+            "corr_hausdorff_to_source_mm": round(haus_m * 1000, 3) if resid.get("method") == "corresponding" and haus_m < 1e8 else None,
+            "align_method": resid.get("method"),
+            "align_scale": resid.get("scale"),
             "fit": fit_log,
             "joint": joint,
         }
@@ -1545,9 +1601,7 @@ def main():
     gz_path = Path(str(args.out) + ".gz")
     gz_path.write_bytes(gz)
     b64 = Path(str(args.out) + ".b64")
-    payload = base64.b64encode(gz).decode("ascii")
-    wrapped = "\n".join(payload[i : i + 76] for i in range(0, len(payload), 76))
-    b64.write_text(wrapped + "\n")
+    b64_paths = write_gzip_b64(b64, gz)
 
     meta = {
         "source": (
@@ -1587,7 +1641,7 @@ def main():
     args.out.with_suffix(".meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
     print(f"packed {len(catalog)} muscles, {len(V)} verts, {len(I)//3} tris")
     print(f"y {V[:,1].min():.4f} .. {V[:,1].max():.4f}")
-    print(f"wrote {args.out} ({len(buf)} bytes), {gz_path} ({len(gz)} bytes), {b64} ({b64.stat().st_size} bytes)")
+    print(f"wrote {args.out} ({len(buf)} bytes), {gz_path} ({len(gz)} bytes), {[str(x) for x in b64_paths]} ({sum(x.stat().st_size for x in b64_paths)} bytes)")
 
     qpath = args.out.with_name("shape-quality.json")
     leftover = [k for k, v in quality_log.items() if (v.get("fit") or {}).get("leftover", 0) > 0]
