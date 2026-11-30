@@ -397,8 +397,14 @@ def orient_faces(v: np.ndarray, f: np.ndarray, source_faces=None, source_verts=N
     return f
 
 
-def cluster_decimate_oriented(verts, faces, cell):
-    """Vertex-cluster decimation that preserves winding and drops slivers."""
+def cluster_decimate_oriented(verts, faces, cell, min_angle_deg=3.0):
+    """Vertex-cluster decimation that preserves winding and drops slivers.
+
+    min_angle_deg=3 drops needle faces. Large official superficial sheets
+    (abdominal wall, trapezius) lose coverage when those slivers are the
+    only triangles spanning a thin region; pass a lower cut (0.5) there
+    so the wall stays closed. Degenerate zero-area faces are always dropped.
+    """
     if len(verts) <= 200 or cell <= 0 or len(faces) == 0:
         return verts, faces
     keys = np.floor(verts / cell).astype(np.int64)
@@ -436,40 +442,99 @@ def cluster_decimate_oriented(verts, faces, cell):
         seen.add(canon)
         new_f.append(key)
     f = np.asarray(new_f, dtype=np.int32) if new_f else np.zeros((0, 3), dtype=np.int32)
-    # Drop slivers / degenerates
+    # Drop degenerates; optionally drop needle faces.
     if len(f):
         areas = triangle_areas(new_v, f)
-        angs = min_angles_deg(new_v, f)
-        keep = (areas > 1e-14) & (angs >= 3.0)
+        keep = areas > 1e-14
+        if min_angle_deg > 0:
+            angs = min_angles_deg(new_v, f)
+            keep &= angs >= min_angle_deg
         f = f[keep]
     return new_v, f
 
 
-def reduce_for_sidecar(verts, faces, *, face=False, tendon=False):
-    """Light grid decimation so the gzip+Base64 sidecar stays within the git push limit,
-    keeping official shape (typical residual vs the seated official mesh < 2 mm mean).
-    Cell size is a fraction of the mesh diagonal so small facial sheets are not swallowed.
+# Large official open sheets that form the default OpenStax-style
+# superficial wall / scalp / back. Keep in sync with SUPERFICIAL_STEMS
+# in src/model/muscle-layers.ts for the first set; this list is the
+# density priority, not the visibility set.
+SHEET_STEMS = {
+    "trapezius", "latissimus_dorsi", "external_oblique", "rectus_abdominis",
+    "serratus_anterior", "frontalis", "temporalis", "occipitalis",
+    "pectoralis_major", "deltoid",
+}
+
+
+def load_superficial_stems(repo_root=None):
+    """Parse the TypeScript visibility set so packer density tracks the toggle."""
+    import re
+    root = Path(repo_root) if repo_root else Path(__file__).resolve().parents[1]
+    text = (root / "src/model/muscle-layers.ts").read_text()
+    stems = set()
+    in_set = False
+    for line in text.splitlines():
+        if "SUPERFICIAL_STEMS" in line and "new Set" in line:
+            in_set = True
+            continue
+        if in_set and line.strip().startswith("]"):
+            in_set = False
+        if in_set:
+            m = re.search(r'"([a-z0-9_]+)"', line)
+            if m:
+                stems.add(m.group(1))
+    if len(stems) < 40:
+        raise RuntimeError(f"failed to parse SUPERFICIAL_STEMS ({len(stems)} stems)")
+    return stems
+
+
+def reduce_for_sidecar(verts, faces, *, face=False, tendon=False, stem=None, oid=""):
+    """Grid-decimate so the gzip+Base64 sidecar stays within the git push limit
+    (~4.0–4.2 MB). Default-visible superficial sheets (OpenStax 1105 wall,
+    scalp, back, face) keep much more of the official 99% mesh; default-hidden
+    deep muscles are reduced more aggressively. No invented vertices.
+    Typical residual vs the seated official mesh stays under the 4/16 mm caps.
     """
     import numpy as np
     if len(verts) < 3 or len(faces) < 1:
         return verts, faces
     diag = float(np.linalg.norm(verts.max(0) - verts.min(0)))
     diag_mm = diag * 1000.0
-    if tendon:
+    stem = stem or ""
+    if not hasattr(reduce_for_sidecar, "_super"):
+        reduce_for_sidecar._super = load_superficial_stems()
+    super_ = stem in reduce_for_sidecar._super
+    min_ang = 3.0
+    if super_ and stem in SHEET_STEMS:
+        cap = int(np.clip(diag_mm * 11, 1600, 3000))
+        base = 0.0019
+        min_ang = 0.5
+    elif super_ and face:
+        cap = int(np.clip(diag_mm * 14, 800, 1800))
+        base = 0.00085
+        min_ang = 0.5
+    elif super_:
+        cap = int(np.clip(diag_mm * 6.5, 480, 1000))
+        base = 0.0028
+    elif tendon:
         cap = int(np.clip(diag_mm * 6, 500, 1200))
         base = 0.0020
-    elif face:
-        cap = int(np.clip(diag_mm * 12, 400, 1000))
-        base = 0.0008
     else:
-        cap = int(np.clip(diag_mm * 3.2, 280, 700))
-        base = 0.0050
+        # Deep (default-hidden) muscles. Large official sheets still need
+        # enough remaining verts that decimation stays within the 4/16 mm
+        # residual caps used by shape-quality tests.
+        cap = int(np.clip(diag_mm * 1.15, 100, 200))
+        if len(verts) > 3500:
+            cap = max(cap, 400)
+        if len(verts) > 8000:
+            cap = max(cap, 500)
+        if len(verts) > 20000:
+            cap = max(cap, 750)
+        base = 0.0100
     if len(verts) <= cap:
         return verts, faces
     cell = min(base, max(diag / 70.0, 0.00035))
     cur_v, cur_f = verts, faces
     for _ in range(10):
-        nv, nf = cluster_decimate_oriented(cur_v, cur_f, cell)
+        nv, nf = cluster_decimate_oriented(cur_v, cur_f, cell, min_angle_deg=min_ang)
         if len(nv) < 24 or len(nf) < 12:
             break
         cur_v, cur_f = nv, nf

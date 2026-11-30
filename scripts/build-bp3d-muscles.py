@@ -1500,10 +1500,11 @@ def main():
             "levator anguli", "depressor",
         ))
         # Official 99% meshes stay at full density when they already fit the
-        # sidecar budget; otherwise a diagonal-aware grid reduce keeps official
-        # shape (typical residual < 2 mm mean) so the gzip+Base64 stays pushable.
+        # sidecar budget; otherwise a layer-aware grid reduce keeps official
+        # shape so the gzip+Base64 stays pushable (~4.0–4.2 MB). Default-
+        # visible superficial sheets keep more official faces than deep layers.
         tendon = any(k in (oid + " " + g["stem"]).lower() for k in ("tendon", "aponeuros", "tendo"))
-        v, fcs = reduce_for_sidecar(v, fcs, face=face, tendon=tendon)
+        v, fcs = reduce_for_sidecar(v, fcs, face=face, tendon=tendon, stem=stem_slug, oid=oid)
         if len(v) < 3 or len(fcs) < 1:
             print(f"  drop {oid}: too small after decimation")
             continue
