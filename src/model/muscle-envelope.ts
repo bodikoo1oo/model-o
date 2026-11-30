@@ -5,8 +5,10 @@
  * containment seat applied at attach time (and in tests): vertices that
  * poke through the MakeHuman skin, or through official HRA breast /
  * abdominal fat, are capped back to that envelope. Axis-aligned caps
- * (Z front/back, X laterality) plus a short Laplacian fair, not a
- * nearest-normal clamp — the latter crushed official sheet topology.
+ * (Z front/back, X laterality) as a rigid median plus a low-frequency
+ * (σ ≈ 45 mm) residual, not a per-vertex clamp or a position Laplacian
+ * — those smeared tendinous intersections on rectus and the obliques,
+ * and a nearest-normal clamp crushed official sheet topology.
  *
  * Margin where no official fat mesh is present: Lemon et al. 2021,
  * already used as SOFT_TISSUE_M.sternum in scripts/bp3d_regional_fit.py,
@@ -141,7 +143,7 @@ function isLegRJoint(j: string) {
  *  anterior wall muscles that sit behind those sheets are capped to it
  *  — not every thoracic muscle (trapezius, erector, etc.). */
 function usesFatCap(id: string, _joint: string): boolean {
-  return /pectoralis_major|pectoralis_minor|rectus_abdominis|external_oblique|internal_oblique|transversus_abdominis|pyramidalis|serratus_anterior/.test(id);
+  return /pectoralis_major|pectoralis_minor|rectus_abdominis|external_oblique|internal_oblique|transversus_abdominis|pyramidalis/.test(id);
 }
 
 /** A 20 mm XY cell can contain only the front or only the back of the
@@ -208,14 +210,99 @@ function columnFor(
  *  mismatch, not muscle bulk, and is left for a later rig pass. */
 const LIMB_POSE_MISMATCH_M = 0.040;
 
+/** Official abdominal HRA patches are ~2 mm pancakes (measured on the
+ *  packed mesh, three closed components, local thickness median 1.7–2.4 mm).
+ *  Capping muscle to their posterior face puts the wall through the
+ *  patch and z-fights. Only a pad at least this thick is used as a
+ *  muscle cap; official breast fat is ~80 mm and still qualifies. */
+export const FAT_PAD_THICKNESS_M = 0.010;
+
 function capToFat(z: number, x: number, y: number, fatGrid: Map<number, Cell>): { z: number; d: number } | null {
   const fC = gather(fatGrid, x, y, 1);
   if (fC.n < 4) return null;
   // The vertex must actually sit in this fat column, not merely in a
   // neighbouring 20 mm cell 5–6 cm away (axillary tail, groin).
   if (x < fC.xmin - 0.01 || x > fC.xmax + 0.01) return null;
+  if (fC.zmax - fC.zmin < FAT_PAD_THICKNESS_M) return null;
   if (z <= fC.zmin) return null;
   return { z: fC.zmin, d: z - fC.zmin };
+}
+
+/** Taper slope of the low-frequency envelope (metre of offset per metre
+ *  of XY). A plateau of required caps is preserved at its peak; the
+ *  field falls to zero over (peak / slope). 0.4 keeps official
+ *  inscriptions (~50–80 mm apart) moving together without the 20 mm
+ *  cap-grid stairstep, and without averaging a muscle's front and back
+ *  surfaces that share an XY cell (a Gaussian mean would do that and
+ *  crush the sheet). */
+const OFFSET_CELL = 0.020;
+const OFFSET_SLOPE = 0.40;
+
+function taperedEnvelopeField(
+  xs: Float32Array,
+  ys: Float32Array,
+  dx: Float32Array,
+  dz: Float32Array,
+  n: number,
+): { dx: Float32Array; dz: Float32Array } {
+  type OffCell = { minX: number; maxX: number; minZ: number; maxZ: number; cx: number; cy: number };
+  const g = new Map<number, OffCell>();
+  const key = (ix: number, iy: number) => iy * 1024 + ix;
+  const ixOf = (x: number) => Math.floor((x + 0.5) / OFFSET_CELL);
+  const iyOf = (y: number) => Math.floor(y / OFFSET_CELL);
+  let peak = 0;
+  for (let i = 0; i < n; i++) {
+    const ox = dx[i]!, oz = dz[i]!;
+    if (Math.hypot(ox, oz) < 1e-6) continue;
+    peak = Math.max(peak, Math.abs(ox), Math.abs(oz));
+    const ix = ixOf(xs[i]!), iy = iyOf(ys[i]!);
+    const k = key(ix, iy);
+    let c = g.get(k);
+    if (!c) {
+      c = {
+        minX: ox, maxX: ox, minZ: oz, maxZ: oz,
+        cx: (ix + 0.5) * OFFSET_CELL - 0.5,
+        cy: (iy + 0.5) * OFFSET_CELL,
+      };
+      g.set(k, c);
+    } else {
+      if (ox < c.minX) c.minX = ox;
+      if (ox > c.maxX) c.maxX = ox;
+      if (oz < c.minZ) c.minZ = oz;
+      if (oz > c.maxZ) c.maxZ = oz;
+    }
+  }
+  const outX = new Float32Array(n);
+  const outZ = new Float32Array(n);
+  if (g.size === 0) return { dx: outX, dz: outZ };
+  const ring = Math.min(16, Math.ceil(peak / OFFSET_SLOPE / OFFSET_CELL) + 1);
+  for (let i = 0; i < n; i++) {
+    const x = xs[i]!, y = ys[i]!;
+    const ix = ixOf(x), iy = iyOf(y);
+    let minX = 0, maxX = 0, minZ = 0, maxZ = 0;
+    for (let dy = -ring; dy <= ring; dy++) {
+      for (let dcx = -ring; dcx <= ring; dcx++) {
+        const c = g.get(key(ix + dcx, iy + dy));
+        if (!c) continue;
+        // Treat the 20 mm cell as a plateau so a vertex at the cell
+        // edge does not lose peak * (cell/2) * slope ≈ 4–6 mm.
+        const dist = Math.max(0, Math.hypot(x - c.cx, y - c.cy) - OFFSET_CELL * 0.75);
+        const t = OFFSET_SLOPE * dist;
+        if (c.minX < 0) minX = Math.min(minX, c.minX + t);
+        if (c.maxX > 0) maxX = Math.max(maxX, c.maxX - t);
+        if (c.minZ < 0) minZ = Math.min(minZ, c.minZ + t);
+        if (c.maxZ > 0) maxZ = Math.max(maxZ, c.maxZ - t);
+      }
+    }
+    // minX/maxX were initialized at 0 and only grow toward the cap;
+    // clamp so a taper cannot reverse sign past zero.
+    // Front and back surfaces of a thin sheet share an XY cell: the
+    // most-negative and most-positive caps are both applied so the
+    // whole thickness translates together (a mean would crush it).
+    outX[i] = (minX < 0 ? minX : 0) + (maxX > 0 ? maxX : 0);
+    outZ[i] = (minZ < 0 ? minZ : 0) + (maxZ > 0 ? maxZ : 0);
+  }
+  return { dx: outX, dz: outZ };
 }
 
 function skinGridFor(
@@ -257,65 +344,6 @@ function sideSign(joint: string, id: string): number {
   return 0;
 }
 
-function laplacianFair(
-  pos: Float32Array,
-  muscle: MuscleCatalogEntry,
-  indices: Uint16Array,
-  moved: Uint8Array,
-  iters: number,
-) {
-  const n = muscle.verts;
-  const adj: number[][] = Array.from({ length: n }, () => []);
-  const seen = new Set<number>();
-  const i0 = muscle.i0;
-  for (let t = 0; t < muscle.indices; t += 3) {
-    const a = indices[i0 + t], b = indices[i0 + t + 1], c = indices[i0 + t + 2];
-    const e: [number, number][] = [[a, b], [b, c], [c, a]];
-    for (const [u, v] of e) {
-      const key = u < v ? u * 65536 + v : v * 65536 + u;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      adj[u].push(v);
-      adj[v].push(u);
-    }
-  }
-  const v0 = muscle.v0;
-  const mark = new Uint8Array(n);
-  for (let i = 0; i < n; i++) {
-    if (moved[v0 + i]) {
-      mark[i] = 1;
-      for (const j of adj[i]) mark[j] = 1;
-    }
-  }
-  const tmp = new Float32Array(n * 3);
-  for (let iter = 0; iter < iters; iter++) {
-    for (let i = 0; i < n; i++) {
-      const s = (v0 + i) * 3;
-      tmp[i * 3] = pos[s];
-      tmp[i * 3 + 1] = pos[s + 1];
-      tmp[i * 3 + 2] = pos[s + 2];
-      if (!mark[i] || adj[i].length === 0) continue;
-      let sx = 0, sy = 0, sz = 0;
-      for (const j of adj[i]) {
-        const t = (v0 + j) * 3;
-        sx += pos[t]; sy += pos[t + 1]; sz += pos[t + 2];
-      }
-      const inv = 1 / adj[i].length;
-      // 50% toward the 1-ring mean. Y is free to move a little so a Z cap does not leave a shelf.
-      tmp[i * 3] = 0.5 * pos[s] + 0.5 * sx * inv;
-      tmp[i * 3 + 1] = 0.5 * pos[s + 1] + 0.5 * sy * inv;
-      tmp[i * 3 + 2] = 0.5 * pos[s + 2] + 0.5 * sz * inv;
-    }
-    for (let i = 0; i < n; i++) {
-      if (!mark[i]) continue;
-      const s = (v0 + i) * 3;
-      pos[s] = tmp[i * 3];
-      pos[s + 1] = tmp[i * 3 + 1];
-      pos[s + 2] = tmp[i * 3 + 2];
-    }
-  }
-}
-
 export function seatMusclesInsideEnvelope(
   muscles: MusclesData,
   skin: MakeHumanSkinData,
@@ -341,108 +369,99 @@ export function seatMusclesInsideEnvelope(
   let considered = 0;
   let maxPull = 0;
 
-  const capMuscle = (muscle: MuscleCatalogEntry, margin: number) => {
+  const requiredAt = (
+    muscle: MuscleCatalogEntry,
+    margin: number,
+    x: number,
+    y: number,
+    z: number,
+  ): { dx: number; dz: number } => {
     const sign = sideSign(muscle.joint, muscle.id);
     const useGrid = skinGridFor(muscle.joint, torso, armL, armR, legL, legR);
     const fatOk = usesFatCap(muscle.id, muscle.joint);
+    let nx = x, nz = z;
+    const skinFb = columnFor(useGrid, torso, x, y, muscle.joint);
+    if (skinFb) {
+      const zMax = skinFb.zmax - margin;
+      const zMin = skinFb.zmin + margin;
+      if (z > zMax) nz = zMax;
+      else if (z < zMin && zMin < zMax) nz = zMin;
+      if (sign !== 0) {
+        const lat = sign > 0 ? skinFb.xmax : -skinFb.xmin;
+        const cap = lat - margin;
+        if (x * sign > cap && cap > 0.02) nx = sign * cap;
+      }
+    }
+    if (fatOk && fatGrid) {
+      const hit = capToFat(nz, nx, y, fatGrid);
+      if (hit) nz = hit.z;
+    }
+    const dx = nx - x, dz = nz - z;
+    if (isLimbJoint(muscle.joint) && Math.hypot(dx, dz) > LIMB_POSE_MISMATCH_M) {
+      return { dx: 0, dz: 0 };
+    }
+    return { dx, dz };
+  };
+
+  const applyLowFrequencySeat = (muscle: MuscleCatalogEntry, margin: number, residualOnly: boolean) => {
+    const n = muscle.verts;
+    const xs = new Float32Array(n);
+    const ys = new Float32Array(n);
+    const dx = new Float32Array(n);
+    const dz = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const s = (muscle.v0 + i) * 3;
+      const x = pos[s], y = pos[s + 1], z = pos[s + 2];
+      xs[i] = x;
+      ys[i] = y;
+      if (!residualOnly) considered += 1;
+      const req = requiredAt(muscle, margin, x, y, z);
+      dx[i] = req.dx;
+      dz[i] = req.dz;
+    }
+    const sm = taperedEnvelopeField(xs, ys, dx, dz, n);
     let nMoved = 0;
     let pull = 0;
-    for (let i = 0; i < muscle.verts; i++) {
+    for (let i = 0; i < n; i++) {
+      const ox = sm.dx[i]!;
+      const oz = sm.dz[i]!;
+      const d = Math.hypot(ox, oz);
+      if (d <= 1e-6) continue;
       const s = (muscle.v0 + i) * 3;
-      let x = pos[s], y = pos[s + 1], z = pos[s + 2];
-      considered += 1;
-      const skinFb = columnFor(useGrid, torso, x, y, muscle.joint);
-      let dx = 0, dz = 0;
-      if (skinFb) {
-        const zMax = skinFb.zmax - margin;
-        const zMin = skinFb.zmin + margin;
-        if (z > zMax) {
-          dz = z - zMax;
-          z = zMax;
-        } else if (z < zMin && zMin < zMax) {
-          dz = zMin - z;
-          z = zMin;
-        }
-        if (sign !== 0) {
-          const lat = sign > 0 ? skinFb.xmax : -skinFb.xmin;
-          const cap = lat - margin;
-          if (x * sign > cap && cap > 0.02) {
-            const nx = sign * cap;
-            dx = Math.abs(x - nx);
-            x = nx;
-          }
-        }
-      }
-      if (fatOk && fatGrid) {
-        const hit = capToFat(z, x, y, fatGrid);
-        if (hit) {
-          if (hit.d > dz) dz = hit.d;
-          z = hit.z;
-        }
-      }
-      if (isLimbJoint(muscle.joint) && Math.hypot(dx, dz) > LIMB_POSE_MISMATCH_M) {
-        // Leave official limb topology in place; do not drag a forearm
-        // muscle onto the MH hand, or a heel muscle onto the shin.
-        continue;
-      }
-      const d = Math.hypot(dx, dz);
-      if (d > 1e-6) {
-        pos[s] = x;
-        pos[s + 1] = y;
-        pos[s + 2] = z;
-        moved[muscle.v0 + i] = 1;
-        nMoved += 1;
-        if (d > pull) pull = d;
-        if (d > maxPull) maxPull = d;
-      }
+      pos[s] += ox;
+      pos[s + 2] += oz;
+      moved[muscle.v0 + i] = 1;
+      nMoved += 1;
+      if (d > pull) pull = d;
+      if (d > maxPull) maxPull = d;
     }
-    if (nMoved) {
+    if (nMoved && !residualOnly) {
       movedN += nMoved;
       byMuscle[muscle.id] = { moved: nMoved, max_pull_mm: pull * 1000 };
-      laplacianFair(pos, muscle, muscles.indices, moved, 2);
+    } else if (nMoved && byMuscle[muscle.id]) {
+      byMuscle[muscle.id]!.moved += nMoved;
     }
+    return nMoved;
   };
 
   for (const muscle of muscles.catalog) {
     const margin = marginFor(muscle.joint);
     if (margin === null) continue;
-    capMuscle(muscle, margin);
-  }
-  // Re-cap after the fair so a smoothed vert cannot re-enter the fat / skin.
-  for (const muscle of muscles.catalog) {
-    const margin = marginFor(muscle.joint);
-    if (margin === null) continue;
-    const sign = sideSign(muscle.joint, muscle.id);
-    const useGrid = skinGridFor(muscle.joint, torso, armL, armR, legL, legR);
-    const fatOk = usesFatCap(muscle.id, muscle.joint);
+    applyLowFrequencySeat(muscle, margin, false);
+    // Second pass: leftover cap only, also low-frequency, so a tapered
+    // residual cannot leave a shelf and is not a per-vertex clamp.
+    applyLowFrequencySeat(muscle, margin, true);
+    // Tiny leftover (cell-edge / raster) is applied directly. Anything
+    // larger stays on the low-frequency field so inscriptions are not
+    // stairstepped again.
+    const CLEANUP_M = 0.016;
     for (let i = 0; i < muscle.verts; i++) {
       const s = (muscle.v0 + i) * 3;
-      let x = pos[s], y = pos[s + 1], z = pos[s + 2];
-      const skinFb = columnFor(useGrid, torso, x, y, muscle.joint);
-      let changed = false;
-      if (skinFb) {
-        const zMax = skinFb.zmax - margin;
-        const zMin = skinFb.zmin + margin;
-        if (z > zMax) { z = zMax; changed = true; }
-        else if (z < zMin && zMin < zMax) { z = zMin; changed = true; }
-        if (sign !== 0) {
-          const lat = sign > 0 ? skinFb.xmax : -skinFb.xmin;
-          const cap = lat - margin;
-          if (x * sign > cap && cap > 0.02) { x = sign * cap; changed = true; }
-        }
-      }
-      if (fatOk && fatGrid) {
-        const hit = capToFat(z, x, y, fatGrid);
-        if (hit) { z = hit.z; changed = true; }
-      }
-      if (changed && isLimbJoint(muscle.joint)) {
-        const dx = Math.abs(x - pos[s]);
-        const dz = Math.abs(z - pos[s + 2]);
-        if (Math.hypot(dx, dz) > LIMB_POSE_MISMATCH_M) changed = false;
-      }
-      if (changed) {
-        pos[s] = x;
-        pos[s + 2] = z;
+      const req = requiredAt(muscle, margin, pos[s], pos[s + 1], pos[s + 2]);
+      const d = Math.hypot(req.dx, req.dz);
+      if (d > 1e-6 && d <= CLEANUP_M) {
+        pos[s] += req.dx;
+        pos[s + 2] += req.dz;
       }
     }
   }

@@ -205,3 +205,62 @@ export function sourceAlignFails(row: SourceAlignment, t = SOURCE_ALIGN): string
   }
   return fails;
 }
+
+
+export type EdgeLengthDelta = {
+  edges: number;
+  meanAbsMm: number;
+  p99AbsMm: number;
+  meanRel: number;
+  p99Rel: number;
+};
+
+/** Corresponding-edge length change between two embeddings of the same mesh.
+ *  A rigid (or low-frequency) offset should leave this small; a per-vertex
+ *  clamp that smears inscriptions will not. */
+export function edgeLengthDelta(
+  src: ArrayLike<number>,
+  seat: ArrayLike<number>,
+  v0: number,
+  indices: ArrayLike<number>,
+  i0: number,
+  indexCount: number,
+): EdgeLengthDelta {
+  const faces = indexCount / 3;
+  const seen = new Set<string>();
+  const abs: number[] = [];
+  const rel: number[] = [];
+  const len = (pos: ArrayLike<number>, i: number, j: number) => {
+    const a = (v0 + i) * 3, b = (v0 + j) * 3;
+    return Math.hypot(pos[a]! - pos[b]!, pos[a + 1]! - pos[b + 1]!, pos[a + 2]! - pos[b + 2]!);
+  };
+  const add = (i: number, j: number) => {
+    const key = i < j ? `${i}_${j}` : `${j}_${i}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const L0 = len(src, i, j);
+    const L1 = len(seat, i, j);
+    const d = Math.abs(L1 - L0);
+    abs.push(d);
+    rel.push(L0 > 1e-8 ? d / L0 : 0);
+  };
+  for (let t = 0; t < faces; t++) {
+    const ia = indices[i0 + t * 3] as number;
+    const ib = indices[i0 + t * 3 + 1] as number;
+    const ic = indices[i0 + t * 3 + 2] as number;
+    add(ia, ib);
+    add(ib, ic);
+    add(ic, ia);
+  }
+  abs.sort((a, b) => a - b);
+  rel.sort((a, b) => a - b);
+  const mean = (arr: number[]) => (arr.length ? arr.reduce((s, x) => s + x, 0) / arr.length : 0);
+  const p99 = (arr: number[]) => (arr.length ? arr[Math.min(arr.length - 1, Math.floor(0.99 * arr.length))]! : 0);
+  return {
+    edges: abs.length,
+    meanAbsMm: mean(abs) * 1000,
+    p99AbsMm: p99(abs) * 1000,
+    meanRel: mean(rel),
+    p99Rel: p99(rel),
+  };
+}

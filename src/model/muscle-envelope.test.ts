@@ -12,6 +12,7 @@ import {
   LEMON_STERNUM_SKIN_TO_CORTEX_M,
   seatMusclesInsideEnvelope,
 } from "./muscle-envelope.ts";
+import { meshQuality, edgeLengthDelta } from "./shape-quality.ts";
 import { CHEST_HEIGHT_MM, INTERNIPPLE_MM } from "./body.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -100,5 +101,44 @@ describe("HRA breast complex on the MH bust", () => {
       assert.ok(ant.x * sign > 0.05, `breast_fat_${side} is not on the labeled side`);
       void INTERNIPPLE_MM;
     }
+  });
+});
+
+const WALL = /pectoralis_major|rectus_abdominis|external_oblique|internal_oblique|deltoid/;
+
+describe("capped muscle shape vs official packed source", () => {
+  it("keeps a rigid or low-frequency seat from smearing official inscriptions and inventing folds", async () => {
+    const { skin, mRaw, mMeta, fat } = loadAll();
+    const raw = await decodeBodyPartsMuscles(mRaw.buffer.slice(mRaw.byteOffset, mRaw.byteOffset + mRaw.byteLength), mMeta);
+    const { muscles } = seatMusclesInsideEnvelope(raw, skin, fat);
+    const bad: string[] = [];
+    for (const m of raw.catalog) {
+      if (!WALL.test(m.id)) continue;
+      const q0 = meshQuality(raw.positions, m.v0, m.verts, raw.indices, m.i0, m.indices);
+      const q1 = meshQuality(muscles.positions, m.v0, m.verts, muscles.indices, m.i0, m.indices);
+      if (q1.degenerate > q0.degenerate) {
+        bad.push(`${m.id}  new degenerates ${q1.degenerate} > source ${q0.degenerate}`);
+      }
+      if (q1.foldEdges > q0.foldEdges + 8) {
+        bad.push(`${m.id}  new folds ${q1.foldEdges} > source ${q0.foldEdges}`);
+      }
+      const e = edgeLengthDelta(raw.positions, muscles.positions, m.v0, raw.indices, m.i0, m.indices);
+      // Engineering bounds, not published anatomical tolerances. Official
+      // 99% sheets include sub-5 mm slivers whose relative change is
+      // noisy; judge the seat in millimetres. A per-vertex Z clamp
+      // smeared inscriptions by well more than this.
+      if (e.meanAbsMm > 1.5 || e.p99AbsMm > 6) {
+        bad.push(
+          `${m.id}  edge mean ${e.meanAbsMm.toFixed(2)} mm / ${(e.meanRel * 100).toFixed(2)}%  ` +
+            `p99 ${e.p99AbsMm.toFixed(2)} mm / ${(e.p99Rel * 100).toFixed(1)}%`,
+        );
+      }
+      console.log(
+        `${m.id}  folds ${q0.foldEdges}->${q1.foldEdges}  deg ${q0.degenerate}->${q1.degenerate}  ` +
+          `edge mean ${e.meanAbsMm.toFixed(2)} mm (${(e.meanRel * 100).toFixed(2)}%)  ` +
+          `p99 ${e.p99AbsMm.toFixed(2)} mm (${(e.p99Rel * 100).toFixed(1)}%)`,
+      );
+    }
+    assert.equal(bad.length, 0, `capped muscles lost official shape:\n${bad.join("\n")}`);
   });
 });

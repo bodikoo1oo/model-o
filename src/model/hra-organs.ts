@@ -194,6 +194,28 @@ export function attachHraOrgans(
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setIndex(new THREE.BufferAttribute(idx.slice(), 1));
+    // Official abdominal adipose is three thin "area" patches (HRA v1.10,
+    // not watertight in the source). After packing they are closed shells
+    // with median local thickness ~2 mm and a 10th-percentile of 0 mm —
+    // the coplanar back wall z-fights the front and reads as dark holes.
+    // Keep only anterior faces and a 1.5 mm display offset; this does not
+    // invent volume. If a patch still has official openings they stay.
+    if (layer === "fat" && organ.id === "subcutaneous_abdominal_fat") {
+      const p = geo.getAttribute("position") as THREE.BufferAttribute;
+      const src = geo.getIndex()!;
+      const keep: number[] = [];
+      for (let t = 0; t < src.count; t += 3) {
+        const ia = src.getX(t), ib = src.getX(t + 1), ic = src.getX(t + 2);
+        const ax = p.getX(ia), ay = p.getY(ia), az = p.getZ(ia);
+        const bx = p.getX(ib), by = p.getY(ib), bz = p.getZ(ib);
+        const cx = p.getX(ic), cy = p.getY(ic), cz = p.getZ(ic);
+        const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+        if (nz > 0) keep.push(ia, ib, ic);
+      }
+      geo.setIndex(keep);
+      for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + 0.0015);
+      p.needsUpdate = true;
+    }
     geo.computeVertexNormals();
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
@@ -208,10 +230,20 @@ export function attachHraOrgans(
             sheen: 0.35,
             sheenColor: new THREE.Color(0xf3e0c8),
             sheenRoughness: 0.7,
-            side: THREE.FrontSide,
-            transparent: layer === "fat",
-            opacity: layer === "fat" ? 0.92 : 1,
-            depthWrite: layer !== "fat",
+            // Official abdominal adipose is three thin (~2 mm) closed
+            // patches, not a missing-face mesh. FrontSide + depthWrite
+            // off let the back wall drop out and z-fight the abs, which
+            // reads as dark holes. DoubleSide + depth write + a slight
+            // pull toward the camera fixes the holes without inventing
+            // volume. Breast fat stays slightly translucent so the
+            // official glands remain visible on the mound.
+            side: layer === "fat" ? THREE.DoubleSide : THREE.FrontSide,
+            transparent: layer === "fat" && organ.id !== "subcutaneous_abdominal_fat",
+            opacity: layer === "fat" && organ.id !== "subcutaneous_abdominal_fat" ? 0.92 : 1,
+            depthWrite: true,
+            polygonOffset: layer === "fat",
+            polygonOffsetFactor: layer === "fat" ? -2 : 0,
+            polygonOffsetUnits: layer === "fat" ? -2 : 0,
           });
       materials.set(organ.id, mat);
     }
