@@ -92,7 +92,10 @@ export function attachBp3dLineaAlba(
     mesh.name = organ.id;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    mesh.renderOrder = 1;
+    // Official abdominal fat is subcutaneous, so it must draw in front of
+    // the linea (fat already uses renderOrder 1). Do not invent volume;
+    // this is paint order only.
+    mesh.renderOrder = 0;
     mesh.userData.layer = "muscles";
     mesh.userData.organ = organ;
     mesh.userData.highlight = highlight;
