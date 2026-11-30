@@ -67,6 +67,7 @@ import { computeHandPoseSeat, applyHandPoseSeatToSkeleton, applyHandPoseSeatToMu
 import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
   wrapLarynxWithInfrahyoids, loadHeadFollow, type HeadFollow } from "@/model/head-follow";
 import type { MakeHumanSkinData } from "@/model/mh-skin";
+import { finishLegMuscles, loadLegSidecars, reseatLegMuscles, seatLegSkeleton, type LegPipeline } from "@/model/leg-seat-pipeline";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
 
@@ -1257,8 +1258,19 @@ export function MannequinView() {
       }
       let skeletonData: Awaited<ReturnType<typeof loadBodyPartsSkeleton>> | null = null;
       let handSeat: HandPoseSeat | null = null;
+      let legPipeline: LegPipeline | null = null;
       try {
-        const skel = await skeletonPromise;
+        let skel = await skeletonPromise;
+        if (mhSkinData) {
+          try {
+            const side = await loadLegSidecars();
+            const legSeated = seatLegSkeleton(mhSkinData, skel, side.fibula, side.reseat);
+            skel = legSeated.skeleton;
+            legPipeline = legSeated.legs;
+          } catch (err) {
+            console.warn("leg seat failed, legs stay packed", err);
+          }
+        }
         if (mhSkinData) {
           handSeat = computeHandPoseSeat(mhSkinData, skel);
           skeletonData = applyHandPoseSeatToSkeleton(skel, handSeat);
@@ -1293,7 +1305,8 @@ export function MannequinView() {
       try {
         const muscleData = await loadBodyPartsMuscles();
         if (!skinCancelled) {
-          const followed = headFollow ? followHeadMuscles(muscleData, headFollow) : muscleData;
+          const legPacked = reseatLegMuscles(muscleData, legPipeline);
+          const followed = headFollow ? followHeadMuscles(legPacked, headFollow) : legPacked;
           let wrapped = followed;
           let earlyCartilage: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;
           let earlySeatedCartilage: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;
@@ -1316,6 +1329,7 @@ export function MannequinView() {
           const seated = mhSkinData
             ? seatMusclesInsideEnvelope(handSeated, mhSkinData, fatDataForSeat).muscles
             : handSeated;
+          if (mhSkinData) finishLegMuscles(handSeated, seated, mhSkinData, legPipeline);
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
