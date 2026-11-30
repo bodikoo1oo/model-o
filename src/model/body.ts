@@ -42,15 +42,24 @@ export function statureScale(statureMm: number): number {
   return statureMm > 0 ? statureMm / DELEVA_STATURE_MM : 1;
 }
 
-/** ANSUR II women, n=1985. Absolute mm, not scaled to the de Leva stature. Mean stature of that sample is 1628 mm. */
+/** ANSUR II women. Absolute mm, not scaled to the de Leva stature. Mean stature of that sample is 1628 mm.
+ * biacromial / bideltoid / hip / bicristal / hand / foot / heel: project catalog, n=1985 (DP76A01).
+ * chest / waist breadth and depth: public working data, n=1986, same survey (Gordon et al. 2014, NATICK/TR-15/007).
+ * Chest depth is a surface (bust-inclusive) depth and is not a bony ribcage AP. */
 export const BREADTH = {
   biacromialMm: 365.34,
   bideltoidMm: 450.34,
   hipMm: 353.83,
   bicristalMm: 273.31,
+  chestMm: 269.33,
+  waistMm: 299.89,
   handMm: 78.15,
   footMm: 92.71,
   heelMm: 67.16,
+};
+export const DEPTH = {
+  chestMm: 247.40,
+  waistMm: 213.03,
 };
 
 /** Tape circumferences, same sample. A circular section uses r = C / 2π. */

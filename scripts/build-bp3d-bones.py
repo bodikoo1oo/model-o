@@ -34,6 +34,10 @@ from pathlib import Path
 
 import numpy as np
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bp3d_regional_fit import fit as regional_female_fit
+
 ANSUR_STATURE = 1.62843  # m, ANSUR II women, same as body.ts
 SKIN_BONES = [
     "pelvis", "lumbar", "thoracic", "neck", "head",
@@ -419,6 +423,17 @@ def main():
         out[:, 2] = -v[:, 1] * s / 1000.0
         return out
 
+    # Convert every mesh first, then apply the published female regional fit
+    # (breadths + articular ends on the MANN-K joints) before decimation.
+    scaled = {}
+    for fj, (fma, name, v, fcs) in raw.items():
+        scaled[fj] = (fma, name, xform(v), fcs)
+    fit_log = regional_female_fit(scaled)
+    print("regional female fit:")
+    for k, val in fit_log.items():
+        print(f"  {k}: {val}")
+    raw = scaled
+
     all_v = []
     all_i = []
     catalog = []
@@ -426,7 +441,6 @@ def main():
     i_off = 0
     joint_counts = defaultdict(int)
     for fj, (fma, name, v, fcs) in sorted(raw.items(), key=lambda kv: kv[1][1]):
-        v = xform(v)
         v, fcs = cluster_decimate(v, fcs, args.cell)
         if len(v) < 3 or len(fcs) < 1:
             continue
@@ -508,6 +522,7 @@ def main():
         "bbox": {"miny": float(V[:, 1].min()), "maxy": float(V[:, 1].max())},
         "catalog": catalog,
         "joints": SKIN_BONES,
+        "regional_fit": fit_log,
     }
     args.out.with_suffix(".meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
     print(f"wrote {args.out} ({len(buf)} bytes) and {b64} ({b64.stat().st_size} bytes)")

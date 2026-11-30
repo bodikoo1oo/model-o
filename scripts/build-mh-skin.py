@@ -730,6 +730,71 @@ def _bone_frame(head, tail):
     return M
 
 
+
+def fair_posterior_profile(verts, faces, *, y0=0.84, y1=1.02, n=BODY_N):
+    """Remove isolated posterior spikes / a waist peplum at the iliac lip.
+
+    1. Snap verts in the upper-gluteal / waist band whose z is much more
+       posterior than their 1-ring mean (typical leftover of arm-weight
+       bake or a two-vertex flap).
+    2. Gaussian-fair the back silhouette and push only remaining outliers
+       in to that envelope. Main gluteal volume below y0 is left alone.
+    This is a geometric fairing of this mesh, not an ANSUR tape.
+    """
+    body = verts[:n]
+    from collections import defaultdict
+    adj = defaultdict(set)
+    for f in faces:
+        for k in range(len(f)):
+            a, b = int(f[k]), int(f[(k + 1) % len(f)])
+            if a < n and b < n:
+                adj[a].add(b)
+                adj[b].add(a)
+    snapped = 0
+    for _pass in range(3):
+        for i in range(n):
+            y, z = body[i, 1], body[i, 2]
+            if y < y0 or y > y1 or abs(body[i, 0]) > 0.20:
+                continue
+            nbs = [j for j in adj[i] if y0 - 0.04 <= body[j, 1] <= y1 + 0.04]
+            if len(nbs) < 3:
+                continue
+            z_mean = float(np.mean(body[nbs, 2]))
+            # 15 mm more posterior than the ring = isolated spike / flap.
+            if z < z_mean - 0.015:
+                body[i, 2] = z_mean
+                snapped += 1
+    # Envelope fair on the remaining silhouette.
+    ys = np.linspace(y0, y1, 36)
+    env = np.zeros_like(ys)
+    for i, y in enumerate(ys):
+        m = (np.abs(body[:, 1] - y) < 0.015) & (np.abs(body[:, 0]) < 0.18)
+        env[i] = (np.percentile(body[m, 2], 2) if m.sum() >= 8 else np.nan)
+    ok = np.isfinite(env)
+    if ok.sum() < 8:
+        print(f"snapped posterior spike verts: {snapped}; envelope skipped")
+        return snapped
+    env = np.interp(ys, ys[ok], env[ok])
+    sigma, slack = 0.025, 0.004
+    dy = ys[1] - ys[0]
+    rad = max(int(round(3 * sigma / dy)), 1)
+    k = np.arange(-rad, rad + 1)
+    kern = np.exp(-0.5 * (k * dy / sigma) ** 2)
+    kern /= kern.sum()
+    faired = np.convolve(np.pad(env, rad, mode="edge"), kern, mode="valid")
+    pushed = 0
+    for i in range(n):
+        y, z = body[i, 1], body[i, 2]
+        if y < y0 or y > y1 or abs(body[i, 0]) > 0.20:
+            continue
+        target = float(np.interp(y, ys, faired)) + slack
+        if z < target:
+            body[i, 2] = target
+            pushed += 1
+    print(f"snapped posterior spike verts: {snapped}; faired shelf verts: {pushed}")
+    return snapped + pushed
+
+
 def repose_arms_hanging(verts, skel, raw_weights, faces, *, n_body=BODY_N):
     """Bake A-pose → hanging arms with the full default MH rig and DQ skinning.
 
@@ -852,12 +917,6 @@ def repose_arms_hanging(verts, skel, raw_weights, faces, *, n_body=BODY_N):
     for c in range(K):
         for bi in arm_idx:
             w_arm += wgt[:, c] * (idx[:, c] == bi)
-    # Smoothstep on arm weight, then restore any waist "peplum" verts
-    # that ended far from the posed arm chain (they carried leftover
-    # shoulder weights but are part of the torso wall).
-    w = np.clip((w_arm - 0.10) / 0.45, 0, 1)
-    mix = (w * w * (3 - 2 * w))[:, None]
-    verts[:n] = body * (1 - mix) + posed * mix
     def dist_to_chain(pts, joints):
         dmin = np.full(len(pts), 1e9)
         for a, b in zip(joints[:-1], joints[1:]):
@@ -867,33 +926,45 @@ def repose_arms_hanging(verts, skel, raw_weights, faces, *, n_body=BODY_N):
             closest = a + tpar[:, None] * ab
             dmin = np.minimum(dmin, np.linalg.norm(pts - closest, axis=1))
         return dmin
-    d_posed = np.full(n, 1e9)
+    # Classify the torso wall in the *rest* (A-pose) configuration. The hanging
+    # arm sits next to the waist, so a posed-chain distance test would leave
+    # shoulder-weighted waist verts unrestored and form a peplum / back shelf.
+    d_rest = np.full(n, 1e9)
     for side in ("L", "R"):
         joints = np.vstack([
-            posed_ht[f"shoulder01.{side}"][0],
-            posed_ht[f"lowerarm01.{side}"][0],
-            posed_ht[f"wrist.{side}"][0],
-            posed_ht[f"wrist.{side}"][1],
+            rest_ht[f"upperarm01.{side}"][0],
+            rest_ht[f"lowerarm01.{side}"][0],
+            rest_ht[f"wrist.{side}"][0],
+            rest_ht[f"wrist.{side}"][1],
         ])
-        d_posed = np.minimum(d_posed, dist_to_chain(verts[:n], joints))
-    skirt = (
-        (body[:, 1] > 0.62) & (body[:, 1] < 1.18)
-        & (d_posed > 0.09)
-        & (np.abs(body[:, 0]) < 0.24)
-        & (w_arm < 0.85)
+        d_rest = np.minimum(d_rest, dist_to_chain(body, joints))
+    torso_wall = (
+        (d_rest > 0.07)
+        & (w_arm < 0.35)
+        & (body[:, 1] > 0.62)
+        & (body[:, 1] < 1.30)
+        & (np.abs(body[:, 0]) < 0.22)
     )
-    verts[:n][skirt] = body[skirt]
-    # The hanging arm sits at z ≈ 0; a posterior waist shelf is leftover
-    # lats/oblique skin that followed the shoulder. Push it back.
+    # Smoothstep on arm weight, but never mix the rest-pose torso wall.
+    w = np.clip((w_arm - 0.10) / 0.45, 0, 1)
+    w = np.where(torso_wall, 0.0, w)
+    mix = (w * w * (3 - 2 * w))[:, None]
+    verts[:n] = body * (1 - mix) + posed * mix
+    verts[:n][torso_wall] = body[torso_wall]
+    # Any leftover posterior displacement of the lumbar / waist wall (a shelf
+    # or "peplum") is restored to the pre-hang surface.
     flap = (
-        (verts[:n, 2] < -0.04)
-        & (body[:, 1] > 0.70)
+        (body[:, 1] > 0.70)
         & (body[:, 1] < 1.22)
-        & (d_posed > 0.05)
-        & (w_arm < 0.9)
+        & (d_rest > 0.05)
+        & (w_arm < 0.35)
+        & (
+            (verts[:n, 2] < body[:, 2] - 0.004)
+            | (verts[:n, 2] < -0.03)
+        )
     )
     verts[:n][flap] = body[flap]
-    print(f"  restored peplum verts: {int(skirt.sum())}  posterior flap: {int(flap.sum())}")
+    print(f"  torso-wall held: {int(torso_wall.sum())}  posterior flap restored: {int(flap.sum())}")
 
     seam = (w_arm > 0.08) & (w_arm < 0.85)
     if np.any(seam):
@@ -1305,6 +1376,7 @@ def main():
     h = stature_of(verts)
     verts[:, 1] *= ANSUR_STATURE / h
     place_on_ground(verts)
+    fair_posterior_profile(verts, body_faces, n=BODY_N)
     # Recompute A-pose marker: should now be near 0 (hanging).
     sh = J("joint-l-shoulder")
     el = J("joint-l-elbow")

@@ -49,11 +49,52 @@ Coordinate mapping (BodyParts3D is millimetres, Z-up, +X = person’s left,
 This matches MANN-K / Three.js (Y-up, +X left, +Z toes). Each bone is then
 parented to the matching joint of the 19-bone graph so it follows pose and gait.
 
+## Regional female fit
+
+After the uniform stature scale, a second pass fits regions to published
+*female* lengths and breadths (implemented in `scripts/bp3d_regional_fit.py`).
+No value in that pass is invented.
+
+- Pelvis (hip bones + sacrum): bi-iliac width to ANSUR II bicristal breadth
+  273.31 mm (project catalog, n=1985); iliac AP and innominate height to the
+  project’s `PELVIS_BONE` table (Turkish CT, women, n=100). The pelvis is then
+  translated in Y and Z so the acetabula share the hip-joint height and the
+  mid-coronal plane. It is *not* spread in X to the hip joints: those joints
+  are placed at ±bicristal/2 (stance width in `MannequinView`), which is wider
+  than the anatomical inter-acetabular distance. Spreading would push the
+  iliac crests past the ANSUR hip breadth (353.83 mm) and out of the skin.
+- Ribcage: lateral span to ANSUR II chest breadth 269.33 mm (public working
+  data, n=1986, same survey as Gordon et al. 2014). Chest *depth* (247.40 mm)
+  includes the bust and is not used as a bony AP target.
+- Clavicle: axial length 139.12 mm (Ghorpade 2026, women, n=60), sternal end
+  at the manubrium, acromial end toward the shoulder joint.
+- Long bones: articular ends are mapped onto the MANN-K joints with an
+  *axial* scale that keeps shaft girth. Animation length follows the
+  stature-scaled de Leva 1996 female segments (the same chain as the rig).
+  Catalog osteology (femur 442.19 mm, tibia 377.7 mm, humerus 282.75 mm, …)
+  is kept as a reference; those maxima are longer or shorter than the joint
+  span and would leave a distal end drifting past the next joint.
+- Feet: sole on the floor, heel-to-toe toward ANSUR II foot length 246.28 mm.
+
+A complete open-license *female* skeleton was considered (HuBMAP / Visible
+Human). The publicly described HuBMAP female skeletal set is incomplete for
+this rig (no full skull, rib, arm and foot complement in the extract we
+reviewed). Mixing a female pelvis from a second source was deferred so this
+release stays on one mesh set and one license; the TARO pelvis is instead
+scaled to the published female osteology above.
+
 ## Limitations
 
-- Male (TARO) proportions on a female ANSUR-scaled skin: a uniform height
-  scale does not equalize segment lengths, pelvic inlet, or shoulder breadth.
-  Per-region fitting to published ANSUR / de Leva lengths is future work.
+- The hip joints sit slightly lateral of the acetabula, because the rig uses
+  bicristal breadth as stance width. A future change of the 19-bone graph
+  (and a rebind of the skin) would be needed to use a published
+  inter-acetabular distance.
+- Pelvic *inlet* ML (133.46 mm) is not applied as a mesh morph: a robust
+  landmark for the linea terminalis is not isolated from the pubic
+  symphysis on these meshes, and a uniform X-scale cannot hit both inlet
+  and bicristal at once on a male pelvis.
+- Male pelvic shape (android inlet, subpubic angle) is only scaled, not
+  replaced with a female bone.
 - No separate coccyx mesh is present in this BodyParts3D IS-A extract.
 - The two hyoid files in the archive are kept as two meshes, both labelled
   «під'язикова кістка».
@@ -69,3 +110,6 @@ parented to the matching joint of the 19-bone graph so it follows pose and gait.
 - Gordon C.C. et al. (2014). *2012 Anthropometric Survey of U.S. Army
   Personnel: Methods and Summary Statistics.* NATICK/TR-15/007.
 - License page: https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html
+- de Leva P. (1996). Adjustments to Zatsiorsky–Seluyanov’s segment inertia parameters. *J Biomech* 29(9):1223–1230.
+- Ghorpade et al. (2026), women, n=60: clavicle length (catalog `len_clavicle`).
+- Turkish CT, women, n=100: pelvic osteology in `PELVIS_BONE` (`src/model/body.ts`).
