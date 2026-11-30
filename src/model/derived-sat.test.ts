@@ -33,6 +33,8 @@ import {
   SAT_CAP_M,
   SAT_CLEARANCE_M,
   OFFICIAL_FAT_SKIP_M,
+  OFFICIAL_FAT_BLEND_M,
+  officialBlendCap,
   DERIVED_SAT_OPACITY,
   BURBRIDGE_GLUTEAL_SAT_M,
   TUGRUL_VENTROGLUTEAL_SAT_M,
@@ -369,31 +371,65 @@ describe("derived SAT continuity and official overlap", () => {
     assert.equal(islands, 0, `fillable zero-thickness islands in the trochanter band:\n${worst}`);
   });
 
-  it("leaves official HRA breast fat columns to the official mesh", async () => {
+  it("leaves official HRA breast fat columns to the official mesh and blends beside them", async () => {
     const { skin, derived, fat } = await loaded;
     const officialHash = buildObstacleHash([
       { pos: officialBreastFatPositions(fat), partAt: () => 1 as const },
     ]);
-    let overlap = 0;
-    let checked = 0;
+    const n = derived.skinVerts;
+    const nrm = new Float32Array(skin.normals);
+    let covered = 0, coveredThick = 0, ring = 0, ringThick = 0, overBlend = 0;
+    const near = new Float32Array(n).fill(Infinity);
+    const isCovered = new Uint8Array(n);
     const samples: string[] = [];
-    for (let i = 0; i < derived.skinVerts; i++) {
+    for (let i = 0; i < n; i++) {
       const s = i * 3;
-      const near = nearestObstacleDistance(
+      const d = nearestObstacleDistance(
         skin.positions[s]!, skin.positions[s + 1]!, skin.positions[s + 2]!,
-        officialHash, OFFICIAL_FAT_SKIP_M, 0x7fffffff,
+        officialHash, OFFICIAL_FAT_BLEND_M, 0x7fffffff,
       );
-      if (!Number.isFinite(near) || near > OFFICIAL_FAT_SKIP_M) continue;
-      checked++;
-      if (derived.thickness[i]! > 0) {
-        overlap++;
-        if (samples.length < 6) {
-          samples.push(`th=${(derived.thickness[i]! * 1000).toFixed(1)} near=${(near * 1000).toFixed(1)} y=${(skin.positions[s + 1]! * 1000).toFixed(0)}`);
-        }
+      if (!Number.isFinite(d) || d >= OFFICIAL_FAT_BLEND_M) continue;
+      near[i] = d;
+      const hit = inwardHitDistance(
+        skin.positions[s]!, skin.positions[s + 1]!, skin.positions[s + 2]!,
+        nrm[s]!, nrm[s + 1]!, nrm[s + 2]!, officialHash, OFFICIAL_FAT_SKIP_M, 0x7fffffff,
+      );
+      const th = derived.thickness[i]!;
+      if (Number.isFinite(hit) && hit <= OFFICIAL_FAT_SKIP_M) {
+        covered++;
+        isCovered[i] = 1;
+        if (th > 0) coveredThick++;
+        continue;
+      }
+      ring++;
+      if (th > 0) ringThick++;
+      // Same normals as the builder are recomputed there; allow 0.5 mm for that.
+      if (th > officialBlendCap(SAT_CAP_M.abdomen, d) + 0.0005) {
+        overBlend++;
+        if (samples.length < 6) samples.push(`th=${(th * 1000).toFixed(1)} near=${(d * 1000).toFixed(1)}`);
       }
     }
-    console.log(`official breast overlap: ${checked} skin verts within ${OFFICIAL_FAT_SKIP_M * 1000} mm, ${overlap} still have derived thickness, opacity=${DERIVED_SAT_OPACITY}`);
-    assert.ok(checked >= 20, `expected official-fat-adjacent verts, got ${checked}`);
-    assert.equal(overlap, 0, `${overlap}/${checked} official-breast-adjacent verts still carry derived SAT${samples.length ? ": " + samples.join("; ") : ""}`);
+    console.log(`official breast: ${covered} covered columns (${coveredThick} with derived SAT), ${ring} blend-ring columns (${ringThick} with derived SAT)`);
+    assert.ok(covered >= 20 && ring >= 20, `covered ${covered}, ring ${ring}`);
+    assert.equal(coveredThick, 0, "a column owned by official breast tissue carries derived SAT");
+    assert.equal(overBlend, 0, `derived SAT above the contact taper: ${samples.join("; ")}`);
+    assert.ok(ringThick > ring * 0.3, `blend ring mostly bare: ${ringThick}/${ring}`);
+
+    // No bare ring: every skin triangle in the blend ring that is not wholly
+    // owned by official tissue has a derived outer face (outer = vertex i).
+    const faces = new Set<string>();
+    for (let t = 0; t < derived.indices.length; t += 3) {
+      const a = derived.indices[t]!, b = derived.indices[t + 1]!, c = derived.indices[t + 2]!;
+      if (a < n && b < n && c < n) faces.add([a, b, c].sort((x, y) => x - y).join(","));
+    }
+    let bare = 0;
+    for (let t = 0; t < skin.indices.length; t += 3) {
+      const v = [skin.indices[t]!, skin.indices[t + 1]!, skin.indices[t + 2]!];
+      if (!v.every((q) => Number.isFinite(near[q]!))) continue;
+      if (v.every((q) => isCovered[q])) continue;
+      if (v.some((q) => derived.regions[q] === "none")) continue;
+      if (!faces.has([...v].sort((x, y) => x - y).join(","))) bare++;
+    }
+    assert.equal(bare, 0, `${bare} bare skin triangles round the official breast`);
   });
 });

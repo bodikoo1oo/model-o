@@ -202,3 +202,28 @@ Display-only adjustments (documented, not tissue):
   stubble lies under the hair cap, so skin within 10 mm of a hair vertex is
   tinted toward `#3b2a20` (42 %) with a 14 mm smoothstep fall-off onto the
   uncovered forehead, temples and nape.
+
+## Display-time changes to the fitted skin (polish-trunk)
+
+The baked asset `public/skin/female-ansur.bin` is unchanged. At load time
+`src/components/MannequinView.tsx` applies three derived steps before any
+muscle / fat seating reads the skin:
+
+- `src/model/breast-envelope.ts` lifts the bust along its normals so the
+  official HuBMAP HRA v1.10 breast tissue (Visible Human Female; CC BY 4.0,
+  see LICENSES/HUBMAP-HRA.md) sits ≥ 1.45 mm under the skin — mean breast
+  skin thickness, Huang, Boone, Yang, Kwan & Packard 2008, Med Phys
+  35(4):1199–1206 (range 0.8–3.0 mm in Willson, Adam & Tucker 1982, Clin
+  Radiol 33:691–693). Max lift 14.7 mm; arm skin is pinned.
+- `src/model/hip-fairing.ts` fairs the flank step the buttock-girth fit
+  left at y ≈ 0.88–0.90 m: a Taubin λ|μ pass (Taubin 1995, SIGGRAPH '95)
+  limited to the band 0.855–0.965 m, half normal / half tangential, with a
+  fold guard (no flipped or < 30 %-area triangles). 185 vertices move, by
+  ≤ 34 mm; the ANSUR station girths (waist, hips station, thighs) change
+  < 1 % and the band's largest girth goes from 1125 mm to 1029 mm (ANSUR
+  buttock circumference 1021.22 mm). Geometric fairing, not a measurement.
+- `src/model/skin-shading.ts` relaxes the normals (not positions) in the
+  pelvic band 0.76–1.06 m so the remaining crease reads softer.
+
+The resulting surface remains CC0 MakeHuman geometry plus an attribution-
+carrying (CC BY 4.0) shape constraint from HRA.

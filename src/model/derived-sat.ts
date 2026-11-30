@@ -59,13 +59,47 @@ export const SAT_CLEARANCE_M = 0.002;
 const OUTER_INSET_M = 0.0006;
 const MIN_THICK_M = 0.0008;
 const HASH_CELL = 0.008;
-/** If official HRA breast / mammary tissue is within this distance,
- *  derived SAT leaves the column to the official mesh (overlapping
- *  shells had z-fought as dark speckles on the breast, shot 255).
- *  Official abdominal patches are thin and incomplete, so they stay
- *  in the obstacle hash as a cap but do not blank a 20 mm neighbourhood
- *  of derived SAT (that had opened red windows on the midriff). */
+/** If the inward ray from a skin vertex meets official HRA breast /
+ *  mammary tissue within this depth, the column belongs to the official
+ *  mesh and derived SAT leaves it empty (overlapping shells had z-fought
+ *  as dark speckles on the breast, shot 255). Official abdominal patches
+ *  are thin and incomplete, so they stay in the obstacle hash as a cap
+ *  only (blanking them had opened red windows on the midriff).
+ *
+ *  Columns the official tissue merely sits *beside* used to be blanked
+ *  too (any official vertex within 20 mm), which left a bare ring round
+ *  the breast in the fat-only view (polish-trunk, shot final-fat-torso).
+ *  They now keep derived SAT, tapered to zero thickness at contact over
+ *  OFFICIAL_FAT_BLEND_M (see officialBlendCap), and their outer sheet is
+ *  drawn even at zero thickness so it meets the official shell's outline. */
 export const OFFICIAL_FAT_SKIP_M = 0.020;
+export const OFFICIAL_FAT_BLEND_M = 0.020;
+/** Where the blend sheet meets the official shell it stops this far above it (no coplanar faces). */
+export const OFFICIAL_TUCK_M = 0.0008;
+/** Deepest the sheet dives; deeper official surfaces get a short lip, not a wall of long facets. */
+export const OFFICIAL_TUCK_MAX_M = 0.006;
+
+/** Outer inset (m under skin) of the derived sheet beside official breast
+ *  tissue `depthM` under skin, `nearM` away: dives from the usual 0.6 mm
+ *  to just above the official surface as it reaches it, so the sheet
+ *  tucks onto the official outline instead of ending in a lip above it. */
+export function officialTuckInset(depthM: number, nearM: number): number {
+  const t = Math.min(1, Math.max(0, nearM / OFFICIAL_FAT_BLEND_M));
+  const s = t * t * (3 - 2 * t);
+  const tuck = Math.min(OFFICIAL_TUCK_MAX_M, Math.max(OUTER_INSET_M, depthM - OFFICIAL_TUCK_M));
+  return tuck + (OUTER_INSET_M - tuck) * s;
+}
+
+/** Thickness ceiling for a column whose nearest official breast vertex is
+ *  `nearM` away (ray misses it): never closer to the official shell than
+ *  the SAT clearance, and a smoothstep from 0 at contact to the regional
+ *  cap at OFFICIAL_FAT_BLEND_M, so the two layers meet without a step. */
+export function officialBlendCap(cap: number, nearM: number): number {
+  if (!Number.isFinite(nearM) || nearM >= OFFICIAL_FAT_BLEND_M) return cap;
+  const t = Math.min(1, Math.max(0, nearM / OFFICIAL_FAT_BLEND_M));
+  const s = t * t * (3 - 2 * t);
+  return Math.max(0, Math.min(cap * s, nearM - SAT_CLEARANCE_M));
+}
 export const OFFICIAL_BREAST_FAT_ID_RE = /breast_fat_|mammary_|suspensory_ligament_breast_/;
 /** Derived SAT opacity. 0.62 read as a window onto muscle (shot 255)
  *  and into the trochanter void (shots 257, 310). Official non-abdominal
@@ -547,6 +581,9 @@ export function buildDerivedSat(opts: DerivedSatBuildOpts): DerivedSatMesh {
 
   const local = new Float32Array(n);
   const blocked = new Uint8Array(n);
+  const veneer = new Uint8Array(n);
+  const inset = new Float32Array(n).fill(OUTER_INSET_M);
+  const officialDepth = new Float32Array(n);
   const breastPos = officialFat ? officialBreastFatPositions(officialFat) : new Float32Array(0);
   const officialHash = breastPos.length
     ? buildObstacleHash([{ pos: breastPos, partAt: () => 1 }])
@@ -574,22 +611,27 @@ export function buildDerivedSat(opts: DerivedSatBuildOpts): DerivedSatMesh {
         OFFICIAL_FAT_SKIP_M,
         mask,
       );
+      if (Number.isFinite(officialHit) && officialHit <= OFFICIAL_FAT_SKIP_M) {
+        thickness[i] = 0;
+        local[i] = 0;
+        blocked[i] = 1;
+        veneer[i] = 2;
+        officialDepth[i] = officialHit;
+        continue;
+      }
       const officialNear = nearestObstacleDistance(
         skin.positions[s]!,
         skin.positions[s + 1]!,
         skin.positions[s + 2]!,
         officialHash,
-        OFFICIAL_FAT_SKIP_M,
+        OFFICIAL_FAT_BLEND_M,
         mask,
       );
-      if (
-        (Number.isFinite(officialHit) && officialHit <= OFFICIAL_FAT_SKIP_M) ||
-        (Number.isFinite(officialNear) && officialNear <= OFFICIAL_FAT_SKIP_M)
-      ) {
-        thickness[i] = 0;
-        local[i] = 0;
-        blocked[i] = 1;
-        continue;
+      if (Number.isFinite(officialNear) && officialNear < OFFICIAL_FAT_BLEND_M) {
+        caps[i] = officialBlendCap(cap, officialNear);
+        veneer[i] = 1;
+        officialDepth[i] = officialNear;
+        inset[i] = officialTuckInset(officialNear, officialNear);
       }
     }
     const hit = inwardHitDistance(
@@ -604,7 +646,7 @@ export function buildDerivedSat(opts: DerivedSatBuildOpts): DerivedSatMesh {
       mask,
     );
     local[i] = Number.isFinite(hit) ? Math.max(0, hit - SAT_CLEARANCE_M - OUTER_INSET_M) : cap;
-    thickness[i] = Math.min(cap, local[i]!);
+    thickness[i] = Math.min(caps[i]!, local[i]!);
   }
   smoothScalar(thickness, skin.indices, 4);
   for (let i = 0; i < n; i++) {
@@ -626,7 +668,20 @@ export function buildDerivedSat(opts: DerivedSatBuildOpts): DerivedSatMesh {
     if (thickness[i]! < MIN_THICK_M) thickness[i] = 0;
   }
 
-  return buildShell(skin, nrm, regions, caps, thickness);
+  // Covered columns on the edge of the blend ring carry the sheet's last
+  // ring: tuck it down to just above the official surface there.
+  for (let t = 0; t < skin.indices.length; t += 3) {
+    const v = [skin.indices[t]!, skin.indices[t + 1]!, skin.indices[t + 2]!];
+    if (!v.some((q) => veneer[q] === 1)) continue;
+    for (const q of v) if (veneer[q] === 2) inset[q] = officialTuckInset(officialDepth[q]!, 0);
+  }
+  // A dived sheet keeps its inner face where it was (never deeper).
+  for (let i = 0; i < n; i++) {
+    if (inset[i]! > OUTER_INSET_M) thickness[i] = Math.max(0, thickness[i]! - (inset[i]! - OUTER_INSET_M));
+    if (thickness[i]! < MIN_THICK_M) thickness[i] = 0;
+  }
+
+  return buildShell(skin, nrm, regions, caps, thickness, veneer, inset);
 }
 
 function buildShell(
@@ -635,6 +690,8 @@ function buildShell(
   regions: SatRegion[],
   caps: Float32Array,
   thickness: Float32Array,
+  veneer: Uint8Array = new Uint8Array(thickness.length),
+  insets: Float32Array = new Float32Array(thickness.length).fill(OUTER_INSET_M),
 ): DerivedSatMesh {
   const n = thickness.length;
   const outer = new Float32Array(n * 3);
@@ -642,7 +699,7 @@ function buildShell(
   for (let i = 0; i < n; i++) {
     const s = i * 3;
     const th = thickness[i]!;
-    const inset = OUTER_INSET_M;
+    const inset = insets[i]!;
     const inn = inset + th;
     const nx = nrm[s]!, ny = nrm[s + 1]!, nz = nrm[s + 2]!;
     const x = skin.positions[s]!, y = skin.positions[s + 1]!, z = skin.positions[s + 2]!;
@@ -661,8 +718,14 @@ function buildShell(
     const k = a < b ? `${a},${b}` : `${b},${a}`;
     edgeUse.set(k, (edgeUse.get(k) ?? 0) + 1);
   };
+  // Veneer verts (blend ring round official breast fat) draw their outer
+  // sheet even at zero thickness, so it reaches the official outline.
+  // (veneer: 1 = blend ring, 2 = column owned by official tissue; a
+  // triangle between the two is drawn so the sheet tucks one ring over
+  // the official shell's edge, 0.6 mm under skin vs ≥ 1.45 mm for it.)
   const live = (a: number, b: number, c: number) =>
-    thickness[a]! > 0 || thickness[b]! > 0 || thickness[c]! > 0;
+    thickness[a]! > 0 || thickness[b]! > 0 || thickness[c]! > 0 ||
+    (veneer[a]! > 0 && veneer[b]! > 0 && veneer[c]! > 0 && (veneer[a] === 1 || veneer[b] === 1 || veneer[c] === 1));
 
   for (let t = 0; t < tris; t++) {
     const a = skin.indices[t * 3]!, b = skin.indices[t * 3 + 1]!, c = skin.indices[t * 3 + 2]!;

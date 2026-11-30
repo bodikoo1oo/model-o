@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { VIEW_PRESETS, matchPreset, presetLayers } from "@/model/view-look";
 import { createFileRoute } from "@tanstack/react-router";
 import { MannequinView } from "@/components/MannequinView";
 import { DEFAULT_MASS_KG, DEFAULT_STATURE_MM,
@@ -38,6 +39,8 @@ function Home() {
   const setOvDay = useModel((s) => s.setOvDay);
   const layers = useModel((s) => s.layers);
   const setLayer = useModel((s) => s.setLayer);
+  const setLayers = useModel((s) => s.setLayers);
+  const activePreset = matchPreset(layers);
   const skinMode = useModel((s) => s.skinMode);
   const setSkinMode = useModel((s) => s.setSkinMode);
   const muscleDepth = useModel((s) => s.muscleDepth);
@@ -176,6 +179,21 @@ function Home() {
                     ? "немає опори"
                     : `поза опорою · ${(snapshot.support.marginM * 100).toFixed(1)} см`}
             </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1 border-b border-border px-3 py-2" aria-label="Вигляд">
+            <span className="mr-1 text-xs text-muted">Вигляд</span>
+            {VIEW_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                title={preset.title}
+                aria-pressed={activePreset === preset.id}
+                className={`min-h-11 rounded-md px-3 text-sm ${activePreset === preset.id ? "bg-primary text-primary-ink" : "border border-border text-muted"}`}
+                onClick={() => setLayers(presetLayers(preset.id))}
+              >
+                {preset.uk}
+              </button>
+            ))}
           </div>
           <div className="flex flex-wrap gap-1 border-b border-border px-3 py-2">
             {(

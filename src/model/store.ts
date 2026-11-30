@@ -17,14 +17,16 @@ export type Layers = {
   ligaments: boolean;
 };
 
+/** First view is the natural body: opaque skin, every inner layer off
+ *  (fat + cartilage on had ghosted the skin over yellow SAT, shot 355). */
 export const DEFAULT_LAYERS: Layers = {
   skin: true,
   envelope: false,
   bones: false,
   muscles: false,
   organs: false,
-  fat: true,
-  cartilage: true,
+  fat: false,
+  cartilage: false,
   com: false,
   links: false,
   ligaments: false,
@@ -95,6 +97,7 @@ type ModelState = Persisted & {
   setMuscle: (id: string) => void;
   applyState: (id: string) => void;
   setLayer: (id: keyof Layers, on: boolean) => void;
+  setLayers: (layers: Layers) => void;
   skinMode: SkinMode;
   setSkinMode: (mode: SkinMode) => void;
   setMuscleDepth: (depth: MuscleDepth) => void;
@@ -135,6 +138,8 @@ function load(): Persisted {
     }
     if ((parsed.layersRev ?? 0) < 2) layers.ligaments = false;
     if ((parsed.layersRev ?? 0) < 3 && !("cartilage" in savedLayers)) layers.cartilage = true;
+    // Rev 4: the default view became the opaque natural body; reset once.
+    if ((parsed.layersRev ?? 0) < 4) Object.assign(layers, DEFAULT_LAYERS);
     return {
       pose: { ...base.pose, ...(parsed.pose ?? {}) },
       overrides: parsed.overrides ?? {},
@@ -169,7 +174,7 @@ function save(state: Persisted) {
       muscleId: state.muscleId,
       stateId: state.stateId,
       layers: state.layers,
-      layersRev: 3,
+      layersRev: 4,
       skinMode: state.skinMode ?? "makehuman",
       muscleDepth: state.muscleDepth ?? "superficial",
     }),
@@ -244,6 +249,11 @@ export const useModel = create<ModelState>((set, get) => ({
   setGaitPhase: (gaitPhase) => set({ gaitPhase }),
   setLayer: (id, on) => {
     const layers = { ...get().layers, [id]: on };
+    set({ layers });
+    save({ ...get(), layers });
+  },
+  setLayers: (next) => {
+    const layers = { ...next };
     set({ layers });
     save({ ...get(), layers });
   },
