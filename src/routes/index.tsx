@@ -40,6 +40,7 @@ function Home() {
   const setLayer = useModel((s) => s.setLayer);
   const skinMode = useModel((s) => s.skinMode);
   const setSkinMode = useModel((s) => s.setSkinMode);
+  const selectedBone = useModel((s) => s.selectedBone);
   const applyState = useModel((s) => s.applyState);
   const resetPose = useModel((s) => s.resetPose);
   const stateId = useModel((s) => s.stateId);
@@ -198,6 +199,13 @@ function Home() {
               {skinMode === "procedural" ? "Процедурна оболонка" : "Сітка MakeHuman"}
             </button>
           </div>
+          {layers.bones && (
+            <p className="border-b border-border px-4 py-2 text-xs text-muted">
+              {selectedBone
+                ? `${selectedBone.uk} · ${selectedBone.latin}`
+                : "Натисніть кістку, щоб побачити українську та латинську назву."}
+            </p>
+          )}
           <p className="px-3 pb-2 text-xs text-muted">
             {[...STATES, ...EXTRA_STATES].find((item) => item.id === stateId)?.note ?? "Кут змінено вручну, це вже не іменований стан."}
           </p>

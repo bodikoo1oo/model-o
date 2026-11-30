@@ -48,6 +48,7 @@ import { endometriumOn } from "@/model/catalog";
 import { useModel, numSlot, type Layers } from "@/model/store";
 import { createSkinnedBody, type BodySkinHandle } from "@/model/body-skin";
 import { createMakeHumanSkin, loadMakeHumanSkin, MH_APOSE_ABD_DEG } from "@/model/mh-skin";
+import { attachBodyPartsSkeleton, createBoneMaterial, loadBodyPartsSkeleton, setHighlightedBone, type RealBoneHandle } from "@/model/bp3d-bones";
 
 const BONE = 0xd7d2c4;
 const JOINT = 0xc6f25c;
@@ -208,6 +209,8 @@ function FigureMark() {
 export function MannequinView() {
   const host = useRef<HTMLCanvasElement>(null);
   const [live, setLive] = useState(false);
+  const selectedBone = useModel((s) => s.selectedBone);
+  const bonesOn = useModel((s) => s.layers.bones);
 
   useEffect(() => {
     const canvas = host.current;
@@ -837,6 +840,16 @@ export function MannequinView() {
     };
     let bodySkin: BodySkinHandle | null = null;
     let skinCancelled = false;
+    let realBones: RealBoneHandle | null = null;
+    let hasRealSkeleton = false;
+    const realBoneMat = createBoneMaterial();
+    const realBoneHi = createBoneMaterial();
+    realBoneHi.emissive.setHex(0x6a9c32);
+    realBoneHi.emissiveIntensity = 0.6;
+
+    scene.traverse((obj) => {
+      if (obj.userData.layer === "bones" && !obj.userData.realBone) obj.userData.schematic = true;
+    });
 
     const world = new THREE.Vector3();
     const local = new THREE.Vector3();
@@ -998,7 +1011,9 @@ export function MannequinView() {
 
       scene.traverse((obj) => {
         const layer = obj.userData.layer as keyof Layers | undefined;
-        if (layer) obj.visible = state.layers[layer];
+        if (!layer) return;
+        const hideSchematic = hasRealSkeleton && layer === "bones" && obj.userData.schematic;
+        obj.visible = state.layers[layer] && !hideSchematic;
       });
       muscleGroup.visible = state.layers.muscles;
 
@@ -1074,6 +1089,7 @@ export function MannequinView() {
     };
     const skinMode = useModel.getState().skinMode ?? "makehuman";
     const bootSkin = async () => {
+      const skeletonPromise = loadBodyPartsSkeleton();
       try {
         if (skinMode === "procedural") {
           if (skinCancelled) return;
@@ -1088,23 +1104,73 @@ export function MannequinView() {
         if (skinCancelled) return;
         bodySkin = createSkinnedBody(scene, skinJoints, skinMeasures, skinMat, 0.012);
       }
+      try {
+        const skel = await skeletonPromise;
+        if (!skinCancelled) {
+          realBones = attachBodyPartsSkeleton(skinJoints, skel, realBoneMat, realBoneHi);
+          hasRealSkeleton = true;
+        }
+      } catch (err) {
+        console.warn("BodyParts3D skeleton failed, keeping schematic bones", err);
+      }
       if (skinCancelled) {
         bodySkin?.dispose();
+        realBones?.dispose();
         return;
       }
       loop();
     };
     void bootSkin();
 
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downX = 0;
+    let downY = 0;
+    const onPointerDown = (event: PointerEvent) => {
+      downX = event.clientX;
+      downY = event.clientY;
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      if (Math.hypot(event.clientX - downX, event.clientY - downY) > 5) return;
+      if (!realBones || !useModel.getState().layers.bones) return;
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(realBones.meshes, false);
+      if (hits.length) {
+        const bone = hits[0].object.userData.bone;
+        setHighlightedBone(realBones.meshes, bone.fj);
+        useModel.getState().setSelectedBone({
+          uk: bone.uk,
+          latin: bone.latin,
+          english: bone.english,
+          fma: bone.fma,
+          fj: bone.fj,
+          joint: bone.joint,
+        });
+      } else {
+        setHighlightedBone(realBones.meshes, null);
+        useModel.getState().setSelectedBone(null);
+      }
+    };
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointerup", onPointerUp);
+
     return () => {
       skinCancelled = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointerup", onPointerUp);
       bodySkin?.dispose();
+      realBones?.dispose();
       controls.dispose();
       skinMat.dispose();
       nacMat.dispose();
       boneMat.dispose();
+      realBoneMat.dispose();
+      realBoneHi.dispose();
       linkMat.dispose();
       ligamentMat.dispose();
       renderer.dispose();
@@ -1115,6 +1181,15 @@ export function MannequinView() {
     <div className="relative h-full min-h-72 w-full">
       {!live && <FigureMark />}
       <canvas ref={host} className={`absolute inset-0 block h-full w-full ${live ? "opacity-100" : "opacity-0"}`} />
+      {live && bonesOn && selectedBone && (
+        <div className="pointer-events-none absolute bottom-3 left-3 max-w-[min(100%,20rem)] rounded-md border border-border bg-surface/90 px-3 py-2 shadow-sm">
+          <p className="text-sm">{selectedBone.uk}</p>
+          <p className="font-mono text-xs text-muted">
+            {selectedBone.latin}
+            {selectedBone.fma ? ` · ${selectedBone.fma}` : ""}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

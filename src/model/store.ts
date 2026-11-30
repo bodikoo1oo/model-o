@@ -43,6 +43,16 @@ export type WorldRoot = { x: number; z: number; heading: number; active: boolean
 
 export type SkinMode = "makehuman" | "procedural";
 
+export type SelectedBone = {
+  uk: string;
+  latin: string;
+  english: string;
+  fma: string;
+  fj: string;
+  joint: string;
+};
+
+
 type ModelState = Persisted & {
   hydrated: boolean;
   ligamentMm: Record<string, number>;
@@ -61,6 +71,8 @@ type ModelState = Persisted & {
   setLayer: (id: keyof Layers, on: boolean) => void;
   skinMode: SkinMode;
   setSkinMode: (mode: SkinMode) => void;
+  selectedBone: SelectedBone | null;
+  setSelectedBone: (bone: SelectedBone | null) => void;
   resetPose: () => void;
   applyPose: (pose: Record<string, number>, stateId?: string) => void;
   slotValue: (id: string) => string;
@@ -181,6 +193,8 @@ export const useModel = create<ModelState>((set, get) => ({
     set({ skinMode });
     save({ ...get(), skinMode });
   },
+  selectedBone: null,
+  setSelectedBone: (selectedBone) => set({ selectedBone }),
   setLayer: (id, on) => {
     const layers = { ...get().layers, [id]: on };
     set({ layers });

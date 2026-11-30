@@ -7,3 +7,6 @@ dist
 
 # Generated from public/skin/female-ansur.bin.b64 by scripts/decode-mh-skin.mjs
 public/skin/female-ansur.bin
+
+# Generated from public/bones/skeleton.bin.b64 by scripts/decode-mh-skin.mjs
+public/bones/skeleton.bin
