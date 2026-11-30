@@ -6,8 +6,9 @@
 import * as THREE from "three";
 import { SKIN_BONES, type BodySkinHandle, type SkinJoints } from "./body-skin.ts";
 
-/** Abduction of the MakeHuman young-female rest (A-pose), from the shoulder→elbow vector after the stature fit. Not an ANSUR measurement. */
-export const MH_APOSE_ABD_DEG = 42.48;
+/** The MakeHuman mesh is baked to a hanging-arm rest (ANSUR II standing protocol).
+ * Runtime shoulder_abd is 0 at bind; any residual 8° of clearance is in the vertices, not the joints. */
+export const MH_APOSE_ABD_DEG = 0;
 
 export const MH_SKIN_URL = "/skin/female-ansur.bin";
 

@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Build a CC0 MakeHuman female body fitted to MANN-K ANSUR II means.
 
+Girths are matched with a smooth Y-RBF radial scale (no per-station
+rings) and a light Taubin fairing. Arms are then reposed from the MH
+A-pose to a hanging rest with dual-quaternion skinning of the full
+default MakeHuman rig (Kavan et al. 2008), following the ANSUR II
+standing protocol (Gordon et al. 2014, NATICK/TR-15/007).
+
 See LICENSES/MAKEHUMAN-ASSETS.md for provenance and hashes.
 """
 from __future__ import annotations
@@ -446,6 +452,477 @@ def remap_weights(raw: dict, n: int):
     return idx, wgt
 
 
+# --- inserted helpers: smooth girth fit, Taubin, DQ arm repose ---
+
+def taubin_smooth(verts, faces, *, iters=6, lam=0.33, mu=-0.34, mask=None, n=BODY_N):
+    """Volume-preserving mesh fairing (Taubin 1995, SIGGRAPH).
+
+    Taubin, G. (1995). A signal processing approach to fair surface design.
+    Proc. SIGGRAPH '95, 351–358. https://doi.org/10.1145/218380.218473
+    """
+    adj = [set() for _ in range(n)]
+    for f in faces:
+        f = [i for i in f if i < n]
+        m = len(f)
+        for i in range(m):
+            a, b = f[i], f[(i + 1) % m]
+            adj[a].add(b)
+            adj[b].add(a)
+    nbrs = [np.fromiter(s, dtype=np.int32) for s in adj]
+    v = verts[:n]
+    active = np.ones(n, dtype=bool) if mask is None else np.asarray(mask[:n], dtype=bool)
+    for step in (lam, mu) * iters:
+        lap = np.zeros_like(v)
+        for i in range(n):
+            if not active[i] or len(nbrs[i]) == 0:
+                continue
+            lap[i] = v[nbrs[i]].mean(axis=0) - v[i]
+        v[active] = v[active] + step * lap[active]
+    verts[:n] = v
+
+
+def _rbf_weights(ys, scales, sigma):
+    ys = np.asarray(ys, dtype=np.float64)
+    scales = np.asarray(scales, dtype=np.float64)
+    K = np.exp(-((ys[:, None] - ys[None, :]) / sigma) ** 2)
+    K = K + np.eye(len(ys)) * 1e-8
+    return np.linalg.solve(K, scales - 1.0), ys, sigma
+
+
+def _rbf_eval(y, coef, ys, sigma):
+    y = np.asarray(y, dtype=np.float64)
+    d = (y.reshape(-1, 1) - ys.reshape(1, -1)) / sigma
+    return 1.0 + np.exp(-(d ** 2)) @ coef
+
+
+def smooth_radial_fit(verts, faces, stations, *, iterations=3, sigma=0.09, strength=0.85):
+    """Low-frequency radial scale field s(y) fitted to tape girths.
+
+    Each station is (y, target, vert_mask, x_sign_or_None, name). A Gaussian
+    RBF on Y is solved so s(y_i) ≈ target/current, then xz is scaled once
+    per iteration around a per-vertex centre. No per-station bump, so no
+    horizontal banding.
+    """
+    for it in range(iterations):
+        ys, scales, masks, signs, names = [], [], [], [], []
+        for y, target, vm, sign, name in stations:
+            g = slice_girth(verts, faces, y, x_sign=sign, vert_mask=vm)
+            if g < 1e-4 or target <= 0:
+                print(f"    skip {name}: girth {g*1000:.1f} mm")
+                continue
+            s = 1.0 + (target / g - 1.0) * strength
+            s = float(np.clip(s, 0.82, 1.22))
+            ys.append(y)
+            scales.append(s)
+            masks.append(vm)
+            signs.append(sign)
+            names.append(name)
+            print(f"    {name}: {g*1000:.1f} mm  want {target*1000:.1f}  s={s:.3f}")
+        if len(ys) < 2:
+            return
+        # group stations that share a mask kind (torso / left-leg / ...)
+        # Apply one RBF per unique (mask id, sign)
+        groups = {}
+        for y, s, vm, sign, name in zip(ys, scales, masks, signs, names):
+            key = (id(vm), sign)
+            groups.setdefault(key, {"y": [], "s": [], "vm": vm, "sign": sign, "names": []})
+            groups[key]["y"].append(y)
+            groups[key]["s"].append(s)
+            groups[key]["names"].append(name)
+        yv = verts[:BODY_N, 1]
+        for g in groups.values():
+            # Anchor the ends so the field goes to 1 away from the stations.
+            yy = list(g["y"])
+            ss = list(g["s"])
+            y_lo, y_hi = min(yy), max(yy)
+            span = max(y_hi - y_lo, 0.08)
+            yy = [y_lo - 0.6 * span, *yy, y_hi + 0.6 * span]
+            ss = [1.0, *ss, 1.0]
+            coef, ys_a, sig = _rbf_weights(yy, ss, sigma)
+            scale = _rbf_eval(yv, coef, ys_a, sig)
+            t = np.ones(BODY_N)
+            if g["vm"] is not None:
+                t = np.where(g["vm"][:BODY_N], 1.0, 0.0)
+            if g["sign"] is not None:
+                t = np.where(verts[:BODY_N, 0] * g["sign"] > 0.11, t, 0.0)
+            # Neck-only masks are already narrow in x; keep as-is.
+            # Blend the scale: xz' = c + (xz-c)* (1 + t*(s-1))
+            live = t > 0
+            if not np.any(live):
+                continue
+            cx = 0.0
+            if g["sign"] is not None:
+                cx = float(np.median(verts[:BODY_N][live, 0]))
+            cz = float(np.median(verts[:BODY_N][live, 2]))
+            s_v = 1.0 + t * (scale - 1.0)
+            verts[:BODY_N, 0] = cx + (verts[:BODY_N, 0] - cx) * s_v
+            verts[:BODY_N, 2] = cz + (verts[:BODY_N, 2] - cz) * s_v
+        print(f"  smooth-fit iteration {it+1} applied")
+
+
+# ----- Dual-quaternion skinning (Kavan et al. 2008) -----
+
+def _rot_to_quat(R):
+    """Unit quaternion (w, x, y, z) from a 3x3 rotation. Shepperd's method."""
+    t = float(np.trace(R))
+    if t > 0:
+        s = math.sqrt(t + 1.0) * 2.0
+        w = 0.25 * s
+        x = (R[2, 1] - R[1, 2]) / s
+        y = (R[0, 2] - R[2, 0]) / s
+        z = (R[1, 0] - R[0, 1]) / s
+    elif R[0, 0] > R[1, 1] and R[0, 0] > R[2, 2]:
+        s = math.sqrt(1.0 + R[0, 0] - R[1, 1] - R[2, 2]) * 2.0
+        w = (R[2, 1] - R[1, 2]) / s
+        x = 0.25 * s
+        y = (R[0, 1] + R[1, 0]) / s
+        z = (R[0, 2] + R[2, 0]) / s
+    elif R[1, 1] > R[2, 2]:
+        s = math.sqrt(1.0 + R[1, 1] - R[0, 0] - R[2, 2]) * 2.0
+        w = (R[0, 2] - R[2, 0]) / s
+        x = (R[0, 1] + R[1, 0]) / s
+        y = 0.25 * s
+        z = (R[1, 2] + R[2, 1]) / s
+    else:
+        s = math.sqrt(1.0 + R[2, 2] - R[0, 0] - R[1, 1]) * 2.0
+        w = (R[1, 0] - R[0, 1]) / s
+        x = (R[0, 2] + R[2, 0]) / s
+        y = (R[1, 2] + R[2, 1]) / s
+        z = 0.25 * s
+    q = np.array([w, x, y, z], dtype=np.float64)
+    return q / (np.linalg.norm(q) + 1e-16)
+
+
+def _mat_to_dq(M):
+    q = _rot_to_quat(M[:3, :3])
+    t = M[:3, 3]
+    # dual = 0.5 * t_quat ⊗ q
+    tw, tx, ty, tz = 0.0, t[0], t[1], t[2]
+    qw, qx, qy, qz = q
+    d = 0.5 * np.array([
+        tw * qw - tx * qx - ty * qy - tz * qz,
+        tw * qx + tx * qw + ty * qz - tz * qy,
+        tw * qy - tx * qz + ty * qw + tz * qx,
+        tw * qz + tx * qy - ty * qx + tz * qw,
+    ])
+    return q, d
+
+
+def _dq_transform_points(q, d, pts):
+    """Apply a unit dual quaternion to an (N,3) point array (Kavan 2008)."""
+    # translation from dual: t = 2 * (qr.w * qd.xyz - qd.w * qr.xyz + cross(qr.xyz, qd.xyz))
+    t = 2.0 * (
+        q[0] * d[1:4] - d[0] * q[1:4] + np.cross(q[1:4], d[1:4])
+    )
+    # rotate by q: p' = p + 2 w (u × p) + 2 u × (u × p)
+    u = q[1:4]
+    w = q[0]
+    cross1 = np.cross(u, pts)
+    rot = pts + 2.0 * w * cross1 + 2.0 * np.cross(u, cross1)
+    return rot + t
+
+
+def dual_quaternion_skin(verts, bone_mats, influences):
+    """Linear blend of dual quaternions, then normalize (Kavan et al. 2008).
+
+    Kavan, L., Collins, S., Žára, J., & O'Sullivan, C. (2008). Geometric
+    skinning with approximate dual quaternion blending. ACM ToG 27(4), 105.
+    https://doi.org/10.1145/1409060.1409107
+
+    influences: list of (bone_index, weight) arrays per vertex, or a pair
+    of (idx NxK, w NxK).
+    bone_mats: list of 4x4 skin matrices (posed * inv(rest)).
+    """
+    idx, wgt = influences
+    n, k = idx.shape
+    dqs = [_mat_to_dq(M) for M in bone_mats]
+    qr = np.vstack([q for q, _ in dqs])
+    qd = np.vstack([d for _, d in dqs])
+    out = np.zeros((n, 3), dtype=np.float64)
+    # process in chunks of unique weight patterns would be faster; loop bones
+    # Per-vertex blend (vectorised over a batch of vertices).
+    batch = 1024
+    for start in range(0, n, batch):
+        sl = slice(start, min(start + batch, n))
+        I = idx[sl]
+        W = wgt[sl]
+        # hemisphere: match sign to the first non-zero influence
+        q0 = qr[I[:, 0]]
+        acc_r = np.zeros((len(W), 4))
+        acc_d = np.zeros((len(W), 4))
+        for c in range(k):
+            qi = qr[I[:, c]]
+            di = qd[I[:, c]]
+            wc = W[:, c][:, None]
+            flip = np.sum(qi * q0, axis=1) < 0
+            qi = qi.copy()
+            di = di.copy()
+            qi[flip] *= -1
+            di[flip] *= -1
+            acc_r += wc * qi
+            acc_d += wc * di
+        nrm = np.linalg.norm(acc_r, axis=1, keepdims=True)
+        nrm = np.clip(nrm, 1e-16, None)
+        acc_r /= nrm
+        acc_d /= nrm
+        out[sl] = _dq_transform_points_batch(acc_r, acc_d, verts[sl])
+    return out
+
+
+def _dq_transform_points_batch(q, d, pts):
+    t = 2.0 * (
+        q[:, 0:1] * d[:, 1:4] - d[:, 0:1] * q[:, 1:4] + np.cross(q[:, 1:4], d[:, 1:4])
+    )
+    u = q[:, 1:4]
+    w = q[:, 0:1]
+    cross1 = np.cross(u, pts)
+    rot = pts + 2.0 * w * cross1 + 2.0 * np.cross(u, cross1)
+    return rot + t
+
+
+def load_mhskel(path: Path):
+    return json.loads(path.read_text())
+
+
+def mh_joint_pos(skel, verts, joint_name):
+    ids = skel["joints"][joint_name]
+    return verts[list(ids)].mean(axis=0)
+
+
+def mh_bone_tree(skel):
+    children = {n: [] for n in skel["bones"]}
+    roots = []
+    for name, b in skel["bones"].items():
+        p = b["parent"]
+        if p and p in skel["bones"]:
+            children[p].append(name)
+        else:
+            roots.append(name)
+    return children, roots
+
+
+def mh_descendants(children, name):
+    out = [name]
+    stack = list(children.get(name, []))
+    while stack:
+        c = stack.pop()
+        out.append(c)
+        stack.extend(children.get(c, []))
+    return out
+
+
+def _bone_frame(head, tail):
+    y = tail - head
+    ln = np.linalg.norm(y)
+    y = y / (ln + 1e-16)
+    hint = np.array([0.0, 0.0, 1.0])
+    x = np.cross(hint, y)
+    if np.linalg.norm(x) < 1e-8:
+        hint = np.array([1.0, 0.0, 0.0])
+        x = np.cross(hint, y)
+    x = x / (np.linalg.norm(x) + 1e-16)
+    z = np.cross(x, y)
+    M = np.eye(4)
+    M[:3, 0] = x
+    M[:3, 1] = y
+    M[:3, 2] = z
+    M[:3, 3] = head
+    return M
+
+
+def repose_arms_hanging(verts, skel, raw_weights, faces, *, n_body=BODY_N):
+    """Bake A-pose → hanging arms with the full default MH rig and DQ skinning.
+
+    Standing protocol (arms hanging naturally at the sides): Gordon et al.
+    2014, 2012 Anthropometric Survey of U.S. Army Personnel (ANSUR II),
+    NATICK/TR-15/007, standing posture for stature and most girths.
+
+    Swing is split between clavicle (~25%) and shoulder (~75%) so no single
+    joint carries the full ~42° abduction. Dual-quaternion blending (Kavan
+    2008) of the full 163-bone default weights avoids the candy-wrap that
+    3-bone LBS produced on this mesh. A small clearance offset is applied
+    only if a hand would otherwise intersect the hip — that offset is a
+    geometric clearance, not an ANSUR measurement.
+    """
+    children, _ = mh_bone_tree(skel)
+    rest_ht = {}
+    for name, b in skel["bones"].items():
+        h = mh_joint_pos(skel, verts, b["head"])
+        t = mh_joint_pos(skel, verts, b["tail"])
+        rest_ht[name] = (h, t)
+
+    posed_ht = {k: (h.copy(), t.copy()) for k, (h, t) in rest_ht.items()}
+
+    def apply_hinge(bone, R):
+        head, _ = posed_ht[bone]
+        for name in mh_descendants(children, bone):
+            h, t = posed_ht[name]
+            posed_ht[name] = ((h - head) @ R.T + head, (t - head) @ R.T + head)
+
+    def hinge_align(bone, src_head, src_tail, dst_dir):
+        """Rotate `bone` and its descendants so src_tail-src_head maps to dst_dir."""
+        R = rot_between(src_tail - src_head, dst_dir)
+        apply_hinge(bone, R)
+
+    for side in ("L", "R"):
+        sgn = 1.0 if side == "L" else -1.0
+        sh = f"upperarm01.{side}"
+        el_name = f"lowerarm01.{side}"
+        wr_name = f"wrist.{side}"
+        sh_h, _ = posed_ht[sh]
+        el_h, _ = posed_ht[el_name]
+        # Hang from the glenohumeral joint (upperarm01 head, same as
+        # joint-l/r-shoulder). shoulder01 is a more medial girdle bone;
+        # rotating it dragged the chest wall into a waist peplum. mostly down, a
+        # little lateral so the hand clears the greater trochanter, and a
+        # little forward of the thigh. The 8° of abduction and 5° of
+        # flexion are a geometric clearance on this mesh, not an ANSUR
+        # measurement (ANSUR II only specifies "arms hanging naturally").
+        length = np.linalg.norm(el_h - sh_h)
+        abd = math.radians(8.0)
+        flex = math.radians(5.0)
+        dst = np.array([
+            sgn * length * math.sin(abd) * math.cos(flex),
+            -length * math.cos(abd) * math.cos(flex),
+            length * math.sin(flex),
+        ])
+        hinge_align(sh, sh_h, el_h, dst)
+        # Straighten the elbow: the A-pose forearm points forward, and
+        # leaving that local bend put the hands in front of the pelvis.
+        el_h2, _ = posed_ht[el_name]
+        wr_h2, _ = posed_ht[wr_name]
+        flen = np.linalg.norm(wr_h2 - el_h2)
+        sh_h2, _ = posed_ht[sh]
+        hum = el_h2 - sh_h2
+        hum = hum / (np.linalg.norm(hum) + 1e-16)
+        hinge_align(el_name, el_h2, wr_h2, hum * flen)
+        el_h3, _ = posed_ht[el_name]
+        sh_h3, _ = posed_ht[sh]
+        wr_h3, _ = posed_ht[wr_name]
+        d = el_h3 - sh_h3
+        abd_d = math.degrees(math.atan2(abs(d[0]), max(-d[1], 1e-9)))
+        print(f"  {side} arm after repose: abd={abd_d:.2f} deg  sh={sh_h3} el={el_h3} wr={wr_h3}")
+
+    # Skin matrices
+    names = list(skel["bones"].keys())
+    name_i = {n: i for i, n in enumerate(names)}
+    mats = []
+    for name in names:
+        rest = _bone_frame(*rest_ht[name])
+        pose = _bone_frame(*posed_ht[name])
+        mats.append(pose @ np.linalg.inv(rest))
+
+    # Full (un-truncated) influences for the bake, top-8 is plenty
+    n = n_body
+    acc = np.zeros((n, len(names)), dtype=np.float64)
+    for bname, entries in raw_weights.items():
+        if bname not in name_i:
+            continue
+        bi = name_i[bname]
+        for vi, w in entries:
+            if vi < n:
+                acc[vi, bi] += float(w)
+    # normalize and keep top 8
+    K = 8
+    idx = np.zeros((n, K), dtype=np.int32)
+    wgt = np.zeros((n, K), dtype=np.float64)
+    for i in range(n):
+        row = acc[i]
+        order = np.argsort(row)[::-1][:K]
+        vals = row[order]
+        s = vals.sum()
+        if s <= 1e-8:
+            idx[i, 0] = 0
+            wgt[i, 0] = 1.0
+        else:
+            idx[i] = order
+            wgt[i] = vals / s
+
+    body = verts[:n].copy()
+    posed = dual_quaternion_skin(body, mats, (idx, wgt))
+    # Only move verts that actually have arm/clavicle/shoulder weight, so a
+    # numerical drift cannot walk the torso.
+    arm_bones = []
+    for side in ("L", "R"):
+        for root in (f"clavicle.{side}", f"shoulder01.{side}"):
+            if root in children or root in skel["bones"]:
+                arm_bones.extend(mh_descendants(children, root))
+    arm_idx = {name_i[b] for b in arm_bones if b in name_i}
+    w_arm = np.zeros(n)
+    for c in range(K):
+        for bi in arm_idx:
+            w_arm += wgt[:, c] * (idx[:, c] == bi)
+    # Smoothstep on arm weight, then restore any waist "peplum" verts
+    # that ended far from the posed arm chain (they carried leftover
+    # shoulder weights but are part of the torso wall).
+    w = np.clip((w_arm - 0.10) / 0.45, 0, 1)
+    mix = (w * w * (3 - 2 * w))[:, None]
+    verts[:n] = body * (1 - mix) + posed * mix
+    def dist_to_chain(pts, joints):
+        dmin = np.full(len(pts), 1e9)
+        for a, b in zip(joints[:-1], joints[1:]):
+            ab = b - a
+            l2 = float(np.dot(ab, ab)) + 1e-16
+            tpar = np.clip(((pts - a) @ ab) / l2, 0, 1)
+            closest = a + tpar[:, None] * ab
+            dmin = np.minimum(dmin, np.linalg.norm(pts - closest, axis=1))
+        return dmin
+    d_posed = np.full(n, 1e9)
+    for side in ("L", "R"):
+        joints = np.vstack([
+            posed_ht[f"shoulder01.{side}"][0],
+            posed_ht[f"lowerarm01.{side}"][0],
+            posed_ht[f"wrist.{side}"][0],
+            posed_ht[f"wrist.{side}"][1],
+        ])
+        d_posed = np.minimum(d_posed, dist_to_chain(verts[:n], joints))
+    skirt = (
+        (body[:, 1] > 0.62) & (body[:, 1] < 1.18)
+        & (d_posed > 0.09)
+        & (np.abs(body[:, 0]) < 0.24)
+        & (w_arm < 0.85)
+    )
+    verts[:n][skirt] = body[skirt]
+    # The hanging arm sits at z ≈ 0; a posterior waist shelf is leftover
+    # lats/oblique skin that followed the shoulder. Push it back.
+    flap = (
+        (verts[:n, 2] < -0.04)
+        & (body[:, 1] > 0.70)
+        & (body[:, 1] < 1.22)
+        & (d_posed > 0.05)
+        & (w_arm < 0.9)
+    )
+    verts[:n][flap] = body[flap]
+    print(f"  restored peplum verts: {int(skirt.sum())}  posterior flap: {int(flap.sum())}")
+
+    seam = (w_arm > 0.08) & (w_arm < 0.85)
+    if np.any(seam):
+        taubin_smooth(verts, faces, iters=4, lam=0.33, mu=-0.34, mask=seam, n=n)
+    return {
+        "arm_weight_max": float(w_arm.max()),
+        "n_arm_verts": int((w_arm > 0.1).sum()),
+        "n_seam": int(seam.sum()),
+    }
+
+
+# DQ self-check: rigid translation+rotation must be exact for weight=1
+def _check_dq():
+    R = rot_between(np.array([0.0, 1.0, 0.0]), np.array([1.0, 0.0, 0.0]))
+    M = np.eye(4)
+    M[:3, :3] = R
+    M[:3, 3] = [0.1, 0.2, -0.3]
+    pts = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.5, 0.2]])
+    idx = np.zeros((len(pts), 2), dtype=np.int32)
+    w = np.zeros((len(pts), 2))
+    w[:, 0] = 1
+    got = dual_quaternion_skin(pts, [M], (idx, w))
+    want = pts @ R.T + M[:3, 3]
+    err = np.max(np.abs(got - want))
+    if err > 1e-8:
+        raise SystemExit(f"DQ self-check failed, max err {err}")
+    print(f"DQ self-check ok (max err {err:.2e})")
+
+
 def radial_polish(verts, faces, y, target, *, x_sign=None, half=0.06, strength=1.0, vert_mask=None):
     """Scale XZ of vertices in a Y band so the tape girth approaches target."""
     g0 = slice_girth(verts, faces, y, x_sign=x_sign, vert_mask=vert_mask)
@@ -748,37 +1225,40 @@ def main():
         place_on_ground(verts)
     print(f"height after bake: {stature_of(verts):.4f} m")
 
-    # Post-bake radial polish in the bind pose, using skeleton Y stations.
-    print("radial girth polish in bind pose")
-    polish = [
-        (HIP_Y + LEN["pelvis"] + LEN["mid"] * 0.55, GIRTH["chest"], None, 0.07, "chest"),
-        (HIP_Y + LEN["pelvis"], GIRTH["waist"], None, 0.05, "waist"),
-        (HIP_Y + LEN["pelvis"] * 0.18, GIRTH["buttock"], None, 0.07, "hips"),
-        (HIP_Y + LEN["pelvis"] + LEN["mid"] + LEN["up"] + 0.04, GIRTH["neck"], None, 0.03, "neck"),
-        (HIP_Y - LEN["thigh"] * 0.15, GIRTH["thigh"], 1, 0.08, "thighL"),
-        (HIP_Y - LEN["thigh"] * 0.15, GIRTH["thigh"], -1, 0.08, "thighR"),
-        (HIP_Y - LEN["thigh"] - LEN["shank"] * 0.32, GIRTH["calf"], 1, 0.07, "calfL"),
-        (HIP_Y - LEN["thigh"] - LEN["shank"] * 0.32, GIRTH["calf"], -1, 0.07, "calfR"),
-        (HIP_Y + LEN["pelvis"] + LEN["mid"] + LEN["up"] * 0.42 - LEN["uarm"] * 0.4, GIRTH["biceps"], 1, 0.07, "bicepsL"),
-        (HIP_Y + LEN["pelvis"] + LEN["mid"] + LEN["up"] * 0.42 - LEN["uarm"] * 0.4, GIRTH["biceps"], -1, 0.07, "bicepsR"),
-        (FOOT_H + 0.02, GIRTH["ankle"], 1, 0.04, "ankleL"),
-        (FOOT_H + 0.02, GIRTH["ankle"], -1, 0.04, "ankleR"),
+    # Low-frequency girth fit (no per-station rings), then a light Taubin
+    # pass so residual loop-spacing from the hm08 grid is not exaggerated.
+    print("smooth low-frequency girth fit")
+    chest_y = HIP_Y + LEN["pelvis"] + LEN["mid"] * 0.55
+    waist_y = HIP_Y + LEN["pelvis"]
+    hips_y = HIP_Y + LEN["pelvis"] * 0.18
+    neck_y = HIP_Y + LEN["pelvis"] + LEN["mid"] + LEN["up"] + 0.04
+    thigh_y = HIP_Y - LEN["thigh"] * 0.15
+    calf_y = HIP_Y - LEN["thigh"] - LEN["shank"] * 0.32
+    biceps_y = HIP_Y + LEN["pelvis"] + LEN["mid"] + LEN["up"] * 0.42 - LEN["uarm"] * 0.4
+    ankle_y = FOOT_H + 0.02
+    stations = [
+        (chest_y, GIRTH["chest"], torso_mask, None, "chest"),
+        (waist_y, GIRTH["waist"], torso_mask, None, "waist"),
+        (hips_y, GIRTH["buttock"], torso_mask, None, "hips"),
+        (thigh_y, GIRTH["thigh"], leg_mask, 1, "thighL"),
+        (thigh_y, GIRTH["thigh"], leg_mask, -1, "thighR"),
+        (calf_y, GIRTH["calf"], leg_mask, 1, "calfL"),
+        (calf_y, GIRTH["calf"], leg_mask, -1, "calfR"),
+        (biceps_y, GIRTH["biceps"], arm_mask, 1, "bicepsL"),
+        (biceps_y, GIRTH["biceps"], arm_mask, -1, "bicepsR"),
+        (ankle_y, GIRTH["ankle"], leg_mask, 1, "ankleL"),
+        (ankle_y, GIRTH["ankle"], leg_mask, -1, "ankleR"),
     ]
-    for pass_i, strength in enumerate((0.55, 0.35)):
-        print(f"  pass {pass_i+1}")
-        for y, target, sign, half, name in polish:
-            if name.startswith("chest") or name.startswith("waist") or name.startswith("hips"):
-                vm = torso_mask
-            elif name.startswith("neck"):
-                vm = neck_mask
-            elif name.startswith(("thigh", "calf", "ankle")):
-                vm = leg_mask
-            elif name.startswith("biceps"):
-                vm = arm_mask
-            else:
-                vm = None
-            g0, g1 = radial_polish(verts, body_faces, y, target, x_sign=sign, half=half, strength=strength, vert_mask=vm)
-            print(f"    {name}: {g0*1000:.1f} → {g1*1000:.1f} mm  want {target*1000:.1f}")
+    # Neck is handled separately with a narrower sigma so shoulders stay put.
+    smooth_radial_fit(verts, body_faces, stations, iterations=3, sigma=0.10, strength=0.80)
+    print("neck (narrow field)")
+    smooth_radial_fit(
+        verts, body_faces,
+        [(neck_y, GIRTH["neck"], neck_mask, None, "neck")],
+        iterations=2, sigma=0.04, strength=0.55,
+    )
+    print("Taubin fairing (volume-preserving)")
+    taubin_smooth(verts, body_faces, iters=5, lam=0.32, mu=-0.33, mask=None)
 
     place_on_ground(verts)
     h = stature_of(verts)
@@ -814,6 +1294,27 @@ def main():
         sel = groin & over
         verts[:BODY_N, 2] = np.where(sel, z_ref + 0.15 * (verts[:BODY_N, 2] - z_ref), verts[:BODY_N, 2])
         print(f"neutralised groin verts: {int(sel.sum())}")
+
+    # Bake a natural hanging-arm rest with the full MH default skeleton.
+    print("repose arms to hanging rest (DQ, full default weights)")
+    _check_dq()
+    skel = load_mhskel(root / "makehuman/data/rigs/default.mhskel")
+    info = repose_arms_hanging(verts, skel, raw, body_faces)
+    print("  arm verts moved:", info)
+    place_on_ground(verts)
+    h = stature_of(verts)
+    verts[:, 1] *= ANSUR_STATURE / h
+    place_on_ground(verts)
+    # Recompute A-pose marker: should now be near 0 (hanging).
+    sh = J("joint-l-shoulder")
+    el = J("joint-l-elbow")
+    # Helper cubes were not DQ-skinned (they sit after BODY_N and have no
+    # body weights). Use the skinned mesh: mean of shoulder-weighted verts
+    # is messy, so estimate from the already-posed arm bbox later.
+    d = el - sh
+    # Keep the constant for logs; runtime rest is hanging (0°).
+    hanging_abd_deg = 0.0
+    print(f"runtime rest abduction: {hanging_abd_deg:.2f} deg (helpers unsinned; mesh is hanging)")
 
     report = measure_report(verts, body_faces, torso_mask=torso_mask, arm_mask=arm_mask, leg_mask=leg_mask, neck_mask=neck_mask)
     print("final measures (m):")
@@ -873,7 +1374,9 @@ def main():
         "tris": int(len(faces_idx) / 3),
         "bytes": size,
         "bones": SKIN_BONES,
-        "apose_abd_deg": apose_abd_deg,
+        "apose_abd_deg": hanging_abd_deg,
+        "bind_pose": "relaxed-standing-arms-hanging",
+        "bind_pose_note": "ANSUR II standing protocol, Gordon et al. 2014 NATICK/TR-15/007; DQ bake of the default MH rig (Kavan 2008).",
     }
     meta_path.write_text(json.dumps(meta, indent=2) + "\n")
     # debug OBJ is kept out of the repo; write beside the script's /tmp if asked

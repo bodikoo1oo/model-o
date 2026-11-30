@@ -36,6 +36,22 @@ each file carries the same September 2020 release header). The empty
 `universal-female-young-averagemuscle-averageweight.target` is expected:
 average muscle/weight is the baseline after the gender/age/ethnic macros.
 
+
+
+## Bind pose and girth fit (this tree)
+
+Girths are matched with a smooth Gaussian RBF of radial scale versus height
+(no per-station rings) and a light volume-preserving Taubin fairing
+(Taubin 1995, SIGGRAPH). Arms are then reposed from the official hm08
+A-pose to a hanging rest by dual-quaternion skinning (Kavan et al. 2008,
+ACM ToG 27(4)) of the full 163-bone default MakeHuman rig, hinged at the
+glenohumeral joint (`upperarm01`). This follows the ANSUR II standing
+protocol — “arms hanging naturally at the sides” — in Gordon et al. 2014,
+*2012 Anthropometric Survey of U.S. Army Personnel*, NATICK/TR-15/007.
+An 8° abduction / 5° flexion clearance is applied so the hands clear the
+trochanter on this mesh; that angle is a geometric clearance, not an ANSUR
+measurement.
+
 ## What we changed
 
 The rebuild script (not the MakeHuman application) does the following,

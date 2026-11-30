@@ -104,6 +104,37 @@ describe("MakeHuman ANSUR-fitted skin", () => {
     check("calf", calf, GIRTH.calfMm / 1000, 0.08);
   });
 
+  it("is in a hanging-arm rest, not an A-pose", () => {
+    // ANSUR II standing protocol: arms hanging naturally at the sides
+    // (Gordon et al. 2014, NATICK/TR-15/007). An A-pose wingspan is ~1 m
+    // on this mesh; a hanging rest is about shoulder breadth plus clearance.
+    const pos = parsed.positions;
+    const n = pos.length / 3;
+    let xmin = Infinity, xmax = -Infinity;
+    let wristY = 0, wristN = 0, shY = 0, shN = 0;
+    for (let i = 0; i < n; i++) {
+      const x = pos[i * 3];
+      const y = pos[i * 3 + 1];
+      if (x < xmin) xmin = x;
+      if (x > xmax) xmax = x;
+      const bone = parsed.skinIndex[i * 4];
+      if (bone === 7 || bone === 10) {
+        // wristL / wristR
+        wristY += y;
+        wristN++;
+      }
+      if (bone === 5 || bone === 8) {
+        shY += y;
+        shN++;
+      }
+    }
+    const width = xmax - xmin;
+    assert.ok(width < 0.70, `wingspan ${width.toFixed(3)} m looks like an A-pose`);
+    assert.ok(width > 0.32, `wingspan ${width.toFixed(3)} m is unnaturally narrow`);
+    assert.ok(wristN > 10 && shN > 10, "expected wrist and shoulder verts");
+    assert.ok(wristY / wristN < shY / shN - 0.15, `wrists should hang below the shoulders (wrist ${wristY / wristN}, sh ${shY / shN})`);
+  });
+
   it("skin weights are bound to the 19-bone graph and sum to one", () => {
     const n = parsed.positions.length / 3;
     for (let i = 0; i < n; i++) {

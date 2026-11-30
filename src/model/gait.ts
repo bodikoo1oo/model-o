@@ -338,7 +338,7 @@ function catalogArmPose(phase: number): PoseMap {
   // carrying-flex at the elbow are modelling heuristics so the arms
   // do not glue to the torso.
   const A = 20;
-  const abd = MH_APOSE_ABD_DEG + 6;
+  const abd = MH_APOSE_ABD_DEG + 6 /* hanging rest + a small swing envelope */;
   const elbowRest = 14;
   const elbowSwing = 8;
   const c = Math.cos(2 * Math.PI * wrap01(phase));

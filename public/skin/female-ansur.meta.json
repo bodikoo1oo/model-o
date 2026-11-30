@@ -3,17 +3,17 @@
   "license": "CC0-1.0",
   "license_note": "LICENSES/MAKEHUMAN-ASSETS.md",
   "upstream_commit": "a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
-  "stature_m": 1.62843,
+  "stature_m": 1.6284300000000003,
   "ansur_stature_m": 1.62843,
   "girths_m": {
-    "chest": 0.8684561022022826,
-    "waist": 0.8214158158220579,
-    "hips": 0.7187288890096892,
-    "neck": 0.5088433060674395,
-    "thigh": 0.4983099817094095,
-    "calf": 0.36253691101174873,
-    "biceps": 0.30305780502694657,
-    "ankle": 0.21460401075604138
+    "chest": 0.9413439833130516,
+    "waist": 0.8600098239003787,
+    "hips": 0.8065655339476621,
+    "neck": 0.5169328188390073,
+    "thigh": 0.5350919362833366,
+    "calf": 0.3717621820926877,
+    "biceps": 0.2613714880923312,
+    "ankle": 0.21557018396762656
   },
   "ansur_girths_m": {
     "chest": 0.94689,
@@ -27,13 +27,13 @@
   },
   "bbox": {
     "miny": 0.0,
-    "maxy": 1.62843,
-    "width": 0.99433601460154,
-    "depth": 0.4330984108346596
+    "maxy": 1.6284300000000003,
+    "width": 0.4758663392777165,
+    "depth": 0.3663929852568517
   },
   "verts": 13380,
   "tris": 26756,
-  "bytes": 642712,
+  "bytes": 642808,
   "bones": [
     "pelvis",
     "lumbar",
@@ -55,5 +55,7 @@
     "ankleR",
     "ballR"
   ],
-  "apose_abd_deg": 42.48158164579851
+  "apose_abd_deg": 0.0,
+  "bind_pose": "relaxed-standing-arms-hanging",
+  "bind_pose_note": "ANSUR II standing protocol, Gordon et al. 2014 NATICK/TR-15/007; DQ bake of the default MH rig (Kavan 2008)."
 }
