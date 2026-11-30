@@ -81,10 +81,71 @@ def main():
     if "dz_mm" in seat:
         dz = seat["dz_mm"] / 1000.0
 
+    # Cervical polyline from the post-seat pack, C7 → atlas, for the
+    # display-time smooth blend. dz on each station is the recorded fade
+    # (or the Y-linear fade if the log is missing a vertebra).
+    fade_log = (seat.get("moved") or {})
+    order = [
+        "seventh cervical vertebra",
+        "sixth cervical vertebra",
+        "fifth cervical vertebra",
+        "fourth cervical vertebra",
+        "third cervical vertebra",
+        "axis",
+        "atlas",
+    ]
+    by_en = {b["english"].lower(): b for b in bones}
+
+    def find_st(name):
+        if name in by_en:
+            return by_en[name]
+        for k, b in by_en.items():
+            if k == name or k.startswith(name):
+                return b
+        return None
+
+    stations = []
+    s_acc = 0.0
+    prev = None
+    y_atlas = float(seat.get("y_atlas_m") or 1.471)
+    y_c7 = float(seat.get("y_c7_m") or 1.383)
+    for name in order:
+        b = find_st(name)
+        if b is None:
+            continue
+        c = b["new_c"]
+        if prev is not None:
+            s_acc += float(np.linalg.norm(np.array(c) - np.array(prev)))
+        rec = fade_log.get(name) or fade_log.get(b["english"])
+        if rec and "dz_mm" in rec:
+            st_dz = rec["dz_mm"] / 1000.0
+        elif dz is not None:
+            span = max(y_atlas - y_c7, 1e-4)
+            st_dz = dz * float(np.clip((c[1] - y_c7) / span, 0.0, 1.0))
+        else:
+            st_dz = 0.0
+        stations.append({
+            "name": b["english"],
+            "y": round(float(c[1]), 6),
+            "s": round(s_acc, 6),
+            "dz": round(float(st_dz), 6),
+        })
+        prev = c
+    if stations:
+        y_c7 = stations[0]["y"]
+        y_atlas = stations[-1]["y"]
+
     out = {
         "source": "per-FJ similarity from the pre-head-fit BPS1 pack to the current pack",
         "official_mus2": "unchanged; this sidecar is applied at display time",
+        "method": "cervical-spine blend (C1=full seat, C7=0) plus IDW lateral uncrush; rigid per-muscle when the field is uniform. Not nearest-centroid.",
         "head_ap_seat_dz_m": dz,
+        "cervical": {
+            "y_atlas": round(y_atlas, 6),
+            "y_c7": round(y_c7, 6),
+            "seat_dz_m": dz,
+            "stations": stations,
+        },
         "bones": bones,
         "n_bones": len(bones),
         "n_changed": moved,

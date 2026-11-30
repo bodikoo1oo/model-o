@@ -806,6 +806,133 @@ def pull_inside_envelope(verts, skin, margin, mask=None, max_pull=0.040, y_win=0
     return out, n_moved, max_p
 
 
+def required_z_pull(verts, skin, margins, y_win=0.02, min_slice=6, max_pull=0.008):
+    """Per-vertex AP (Z) pull needed to sit inside the skin envelope, metres.
+
+    Same slice-envelope test as pull_inside_envelope(..., axis="z"), but the
+    values are not applied. `margins` is a scalar or a per-vertex array.
+    """
+    req = np.zeros(len(verts), dtype=np.float64)
+    if skin is None or len(skin) < 8:
+        return req
+    if np.isscalar(margins):
+        margins = np.full(len(verts), float(margins))
+    cell = 0.01
+    inv = 1.0 / cell
+    bins = {}
+    keys = np.floor(skin[:, 1] * inv).astype(int)
+    for i, k in enumerate(keys):
+        bins.setdefault(int(k), []).append(i)
+    ring = max(1, int(np.ceil(y_win / cell)))
+    for i in range(len(verts)):
+        p = verts[i]
+        k0 = int(np.floor(p[1] * inv))
+        ids = []
+        for k in range(k0 - ring, k0 + ring + 1):
+            ids.extend(bins.get(k, ()))
+        if len(ids) < min_slice:
+            continue
+        sl = skin[ids]
+        sl = sl[np.abs(sl[:, 1] - p[1]) <= y_win]
+        if len(sl) < min_slice:
+            continue
+        c = sl[:, [0, 2]].mean(axis=0)
+        v = np.array([p[0] - c[0], p[2] - c[1]], dtype=np.float64)
+        rn = float(np.linalg.norm(v))
+        if rn < 1e-6:
+            continue
+        vhat = v / rn
+        rel = sl[:, [0, 2]] - c
+        r_s = float(np.max(rel @ vhat))
+        target = r_s - float(margins[i])
+        if rn > target:
+            pull = min(rn - target, max_pull)
+            # axis="z": move only along the slice's Z component of the inward radial.
+            req[i] = -vhat[1] * pull
+    return req
+
+
+def smooth_scalar_field(pts, values, sigma=0.055, cell=None):
+    """Gaussian-smooth a scalar living on 3D points via a coarse grid blur."""
+    if len(pts) == 0:
+        return values.copy()
+    if cell is None:
+        cell = sigma * 0.4
+    inv = 1.0 / cell
+    keys = np.floor(pts * inv).astype(int)
+    bins = {}
+    for i, k in enumerate(keys):
+        key = (int(k[0]), int(k[1]), int(k[2]))
+        rec = bins.get(key)
+        if rec is None:
+            bins[key] = [float(values[i]), 1]
+        else:
+            rec[0] += float(values[i])
+            rec[1] += 1
+    ring = int(np.ceil(3.0 * sigma / cell))
+    two_s2 = 2.0 * sigma * sigma
+    kernel = []
+    for dx in range(-ring, ring + 1):
+        for dy in range(-ring, ring + 1):
+            for dz in range(-ring, ring + 1):
+                d2 = (dx * cell) ** 2 + (dy * cell) ** 2 + (dz * cell) ** 2
+                kernel.append((dx, dy, dz, math.exp(-d2 / two_s2)))
+    blurred = {}
+    for (kx, ky, kz), (acc, cnt) in bins.items():
+        mean = acc / cnt
+        for dx, dy, dz, w in kernel:
+            nk = (kx + dx, ky + dy, kz + dz)
+            rec = blurred.get(nk)
+            if rec is None:
+                blurred[nk] = [w * mean, w]
+            else:
+                rec[0] += w * mean
+                rec[1] += w
+    out = np.empty(len(pts), dtype=np.float64)
+    for i, k in enumerate(keys):
+        rec = blurred.get((int(k[0]), int(k[1]), int(k[2])))
+        out[i] = rec[0] / rec[1] if rec and rec[1] > 1e-18 else values[i]
+    return out
+
+
+def smooth_shared_z_pull(groups, skin, margin_list, max_pull=0.008, sigma=0.055):
+    """Apply one low-frequency AP field to several meshes treated as one body.
+
+    `groups` is a list of vertex arrays (views). `margin_list` is a matching
+    list of scalars or per-vertex margin arrays. The field is built from every
+    vertex together so sutures cannot stair-step independently. Returns
+    (n_moved, max_abs_pull_m).
+    """
+    if not groups or skin is None or len(skin) < 8:
+        return 0, 0.0
+    chunks = []
+    reqs = []
+    for v, m in zip(groups, margin_list):
+        reqs.append(required_z_pull(v, skin, m, max_pull=max_pull))
+        chunks.append(v)
+    pts = np.vstack(chunks)
+    req = np.concatenate(reqs)
+    if not np.any(np.abs(req) > 1e-7):
+        return 0, 0.0
+    field = smooth_scalar_field(pts, req, sigma=sigma)
+    # Do not let the smooth overshoot the cap, and do not invent the opposite sign.
+    field = np.clip(field, -max_pull, max_pull)
+    field = np.where(req * field > 0, field, 0.0)
+    n_moved = 0
+    max_p = 0.0
+    off = 0
+    for v in groups:
+        n = len(v)
+        sl = field[off:off + n]
+        hit = np.abs(sl) > 1e-7
+        if np.any(hit):
+            v[hit, 2] += sl[hit]
+            n_moved += int(hit.sum())
+            max_p = max(max_p, float(np.max(np.abs(sl))))
+        off += n
+    return n_moved, max_p
+
+
 def _region_for_bone(name: str, regions: dict):
     n = name.lower()
     if any(s in n for s in ("sternum", "manubrium", "xiphoid")) or "rib" in n or "costal" in n:
@@ -943,13 +1070,22 @@ def safety_clamp_after_decimate(verts, name, skin_verts, queries, st=None, regio
         margin = st["end_of_nasal"]
     if "clavicle" in n:
         margin = st["sternum"]
+    # The skull, hyoid and cervical column are seated by the rigid AP
+    # translation plus one shared low-frequency leftover field. A
+    # per-vertex post-decimate slam would terrace official sheets again.
+    skip_vertex = any(s in n for s in (
+        "frontal bone", "parietal", "occipital", "temporal bone", "temporal ",
+        "sphenoid", "ethmoid", "zygomatic", "maxilla", "mandible", "nasal bone",
+        "lacrimal", "vomer", "palatine", "concha", "incus", "malleus", "stapes",
+        "inferior nasal", "atlas", "axis", "hyoid", "cervical vertebra",
+    ))
     skin_reg = _region_for_bone(name, regions) if regions is not None else None
-    if skin_reg is not None and len(skin_reg):
+    if skin_reg is not None and len(skin_reg) and not skip_vertex:
         env_axis = "z" if any(s in n for s in ("nasal bone", "frontal bone", "maxilla", "mandible", "zygomatic")) else "xz"
         out, n2, p2 = pull_inside_envelope(out, skin_reg, margin, mask=mask, max_pull=0.008, y_win=0.02, axis=env_axis)
         n_moved += n2
         max_p = max(max_p, p2)
-    if q is None:
+    if q is None or skip_vertex:
         return out, n_moved, max_p
     no_x = any(s in n for s in ("rib", "sternum", "manubrium", "xiphoid", "clavicle", "costal"))
     out, n3, p3 = _clamp_to_skin(
@@ -975,8 +1111,10 @@ def fit_inside_skin(meshes: dict, skin_verts, skin_faces, log: dict | None = Non
     In-place on `meshes` values (fma, name, verts, faces). The posterior
     rib/vertebral surface is held; the anterior cage is depth-fitted to the
     chest wall. The skull is rigidly seated in AP onto the MH head (De Greef
-    glabella margin) with a cervical fade that holds C7; leftover face
-    clamps are AP-only and small so IPD is not crushed. Hands are first
+    glabella margin) with a cervical fade that holds C7; hyoid follows the
+    fade at its vertebral height so it stays anterior to C3. Leftover skull
+    poke is a single smooth low-frequency AP field (not a per-vertex clamp)
+    so official sheets are not terraced and IPD is not crushed. Hands are first
     scaled about the wrist to the MH hand length. The standing heel uses
     the loaded plantar fat-pad thickness.
     """
@@ -1197,9 +1335,12 @@ def fit_inside_skin(meshes: dict, skin_verts, skin_faces, log: dict | None = Non
 
         def fade_dz(name, v):
             n = name.lower()
-            if is_skull(n) or is_upper_neck(n):
+            # Atlas/axis take the full skull translation so the occiput–C1
+            # joint stays put. Hyoid sits at ~C3 and must fade with that
+            # vertebral level; a full-skull dz pulled it through C3.
+            if is_skull(n) or ("atlas" in n or n.strip() == "axis" or n.startswith("axis")):
                 return dz
-            if is_cervical_column(n):
+            if is_cervical_column(n) or "hyoid" in n:
                 t = float(np.clip((v[:, 1].mean() - y_c7) / span, 0.0, 1.0))
                 return dz * t
             return 0.0
@@ -1226,86 +1367,79 @@ def fit_inside_skin(meshes: dict, skin_verts, skin_faces, log: dict | None = Non
             "note": (
                 "Rigid posterior translation of the whole skull (vault + face + "
                 "cavity bones) so glabella sits the cited soft-tissue depth "
-                "behind the MH skin. Atlas/axis/hyoid follow; C7 is held; "
-                "C3–C6 fade. Not a head-scale: stature-scaled TARO already "
-                "matches ANSUR head dims. Fixes the face-only radial crush."
+                "behind the MH skin. Atlas/axis follow fully; hyoid fades "
+                "at its vertebral height; C7 is held; C3–C6 fade. Not a "
+                "head-scale: stature-scaled TARO already matches ANSUR head "
+                "dims. Fixes the face-only radial crush."
             ),
         }
 
-    # Gentle leftover vault clamp. De Greef 2006 has no euryon depth; the
-    # frontal-eminence mean (3.9 mm) is the closest cited scalp-adjacent
-    # thickness in that table and is used only as a leftover cap, not as
-    # a scale target.
-    vault_pred = lambda n: any(s in n for s in ("parietal", "occipital", "temporal bone")) or n.strip() in (
-        "left temporal", "right temporal",
-    )
-    for _, _, name, v, _ in items_named(vault_pred):
-        out, n_env, p_env = pull_inside_envelope(
-            v, regions["head"], st["frontal_eminence"], max_pull=0.008, y_win=0.02,
-        )
-        v[:] = out
-        if n_env:
-            moved[name] = {"clamped": 0, "envelope": n_env,
-                           "max_pull_mm": round(p_env * 1000, 2), "kind": "vault"}
-
-    # ---- face: landmark-specific margins from De Greef 2006 Table 2a ----
-    # Only the outer facial bones. Vomer / conchae / lacrimal / ethmoid sit
-    # in the cavity and must not be dragged toward the face skin. Pull is
-    # AP-only and capped at 8 mm so a leftover poke cannot collapse IPD.
+    # Leftover skull poke after the rigid AP seat: one smooth low-frequency
+    # AP field on the whole skull (vault + outer face), not a per-vertex or
+    # per-bone clamp. A previous AP-only ≤8 mm slam pulled the frontal
+    # centroid 16 mm off the parietal and terraced official face muscles
+    # that followed those bones. IPD is preserved because the field is Z-only.
+    # De Greef 2006 Table 2a margins stay as the envelope targets; the 8 mm
+    # cap and 55 mm Gaussian are engineering, not published depths.
     def face_margin(name: str, verts: np.ndarray) -> np.ndarray:
         n = name.lower()
         m = np.full(len(verts), st["glabella"])
         if "nasal bone" in n:
             m[:] = st["end_of_nasal"]
         elif "frontal" in n:
-            # Lower forehead (glabella 5.1 mm) to frontal eminence (3.9 mm).
             y0, y1 = 1.52, 1.62
             t = np.clip((verts[:, 1] - y0) / (y1 - y0), 0, 1)
             m[:] = st["glabella"] * (1 - t) + st["frontal_eminence"] * t
         elif "maxilla" in n or "zygomatic" in n:
             m[:] = st["suborbital"]
         elif "mandible" in n:
-            # Anterior body / chin: mental eminence; inferior border: beneath chin.
             y_mid = 0.5 * (verts[:, 1].min() + verts[:, 1].max())
             inferior = verts[:, 1] <= y_mid
             m[:] = st["mental_eminence"]
             m[inferior] = st["beneath_chin"]
+        elif any(s in n for s in ("parietal", "occipital", "temporal bone")) or n.strip() in (
+            "left temporal", "right temporal",
+        ):
+            # Closest cited scalp-adjacent depth; De Greef has no euryon.
+            m[:] = st["frontal_eminence"]
         return m
 
-    face_pred = lambda n: any(
-        s in n for s in ("nasal bone", "frontal bone", "maxilla", "mandible", "zygomatic")
-    )
-    for _, _, name, v, _ in items_named(face_pred):
-        margins = face_margin(name, v)
-        out = v.copy()
-        n_moved = 0
-        n_env = 0
-        max_p = 0.0
-        for m in np.unique(np.round(margins, 5)):
-            mask = np.abs(margins - m) < 1e-5
-            out, n0, p0 = pull_inside_envelope(out, regions["head"], float(m), mask=mask,
-                                               max_pull=0.008, y_win=0.02, axis="z")
-            n_env += n0
-            max_p = max(max_p, p0)
-            out, n1, p1 = _clamp_to_skin(out, queries["head"], float(m), mask=mask,
-                                          max_dist=0.016, max_pull=0.004)
-            n_moved += n1
-            max_p = max(max_p, p1)
-        v[:] = out
-        moved[name] = {"clamped": n_moved, "envelope": n_env,
-                       "max_pull_mm": round(max_p * 1000, 2), "kind": "face"}
-
-    # Cervical vertebrae / atlas / axis: numerical only, neck skin.
-    for _, _, name, v, _ in items_named(lambda n: any(s in n for s in ("atlas", "axis", "cervical vertebra"))):
-        v[:], n_env, p_env = pull_inside_envelope(v, regions["neck"], 0.002, max_pull=0.015, y_win=0.02)
-        v[:], n_moved, pull = _clamp_to_skin(
-            v, queries["neck"], 0.002, max_dist=0.020, max_pull=0.008,
+    skull_leftover_pred = lambda n: any(s in n for s in (
+        "nasal bone", "frontal bone", "maxilla", "mandible", "zygomatic",
+        "parietal", "occipital", "temporal bone",
+    )) or n.strip() in ("left temporal", "right temporal")
+    leftover_items = items_named(skull_leftover_pred)
+    if leftover_items and regions.get("head") is not None and len(regions["head"]):
+        groups = [v for _, _, _, v, _ in leftover_items]
+        margins = [face_margin(name, v) for _, _, name, v, _ in leftover_items]
+        n_sm, p_sm = smooth_shared_z_pull(
+            groups, regions["head"], margins, max_pull=0.008, sigma=0.055,
         )
-        if n_env or n_moved:
-            moved[name] = {"clamped": n_moved, "envelope": n_env,
-                           "max_pull_mm": round(max(pull, p_env) * 1000, 2),
-                           "kind": "neck", "margin_mm": 2.0,
-                           "note": "numerical; no cited cervical soft-tissue depth"}
+        log.setdefault("head_ap_seat", {})["leftover_smooth"] = {
+            "moved_verts": n_sm,
+            "max_pull_mm": round(p_sm * 1000, 2),
+            "sigma_mm": 55,
+            "max_pull_cap_mm": 8,
+            "axis": "z",
+            "note": (
+                "Single low-frequency AP field on the whole outer skull after "
+                "the rigid seat. Not a per-vertex clamp; IPD/breadth unchanged."
+            ),
+        }
+        if n_sm:
+            for _, _, name, v, _ in leftover_items:
+                kind = "vault" if any(s in name.lower() for s in ("parietal", "occipital", "temporal")) else "face"
+                moved[name] = {
+                    "clamped": 0,
+                    "envelope": 0,
+                    "max_pull_mm": round(p_sm * 1000, 2),
+                    "kind": kind,
+                    "method": "smooth_shared_z",
+                }
+
+    # Do not per-vertex-clamp the cervical column after the fade: that
+    # undoes the continuous C1–C7 translation and pulled C7 off T1.
+    # A small leftover poke is left as a documented numerical remainder.
 
     # ---- hands: scale about the wrist so the distal tip sits inside the MH
     # hand, then clamp with the Serup 1984 skin-phalanx distance.

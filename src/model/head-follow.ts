@@ -1,12 +1,28 @@
 /**
- * Display-time follow of official-density MUS2 verts onto the regional
- * head AP seat. Official MUS2 is not rebuilt: each muscle vertex is
- * translated by the centroid shift of the nearest pre-fit bone (same
- * BodyParts3D FJ). Face laterality is recovered because the zygomatic
- * and maxilla centroids move outward; the vault just moves posteriorly.
+ * Display-time follow of official-density MUS2 (and of laryngeal cartilage
+ * / the cervical esophagus) onto the regional head AP seat.
+ *
+ * Official MUS2 is not rebuilt. A previous nearest-centroid, per-FJ
+ * translation sheared official face sheets into horizontal terraces
+ * (shot 155) and left a gap at the occiput–neck junction (shot 157):
+ * neighbouring verts snapped to bones whose leftover AP clamps differed
+ * by 16 mm (frontal vs parietal), and crossing muscles jumped from the
+ * full skull translation to an unmoved thorax.
+ *
+ * This pass is shape-preserving:
+ *  - Z is a continuous fade along the cervical spine (C1 = full skull
+ *    seat, C7/T1 = 0), not a nearest-bone assignment.
+ *  - Lateral uncrush (the zygomatic/maxilla centroids that recovered
+ *    IPD after the face-only radial clamp was removed) is interpolated
+ *    with a large-σ IDW, then tapered by the same cervical weight.
+ *  - A muscle whose displacement field is nearly uniform is moved as a
+ *    single rigid translation so edge lengths are unchanged.
+ *  - Otherwise the low-frequency field is applied directly.
  */
 import type { MusclesData, MuscleCatalogEntry } from "./bp3d-muscles.ts";
 import type { SkeletonData, SkeletonMeta } from "./bp3d-bones.ts";
+import type { OrgansData } from "./hra-organs.ts";
+import type { MakeHumanSkinData } from "./mh-skin.ts";
 
 export const HEAD_FOLLOW_URL = "/bones/head-follow.json";
 
@@ -18,16 +34,46 @@ export type HeadFollowBone = {
   new_c: [number, number, number];
   scale: [number, number, number];
   changed: boolean;
+  delta_mm?: [number, number, number];
+};
+
+export type CervicalStation = {
+  name: string;
+  y: number;
+  /** Arc length from C7/T1 toward the atlas, metres. */
+  s: number;
+  /** Posterior translation applied to this vertebra, metres (typically ≤ 0). */
+  dz: number;
 };
 
 export type HeadFollow = {
   bones: HeadFollowBone[];
   head_ap_seat_dz_m: number | null;
   n_changed?: number;
+  cervical?: {
+    y_atlas: number;
+    y_c7: number;
+    seat_dz_m: number;
+    stations: CervicalStation[];
+  };
 };
 
-/** Skip verts well below the neck; they bind to unmoved bones anyway. */
-const Y_MIN = 1.28;
+/** Skip verts well below T1; they get a zero cervical weight anyway. */
+const Y_MIN = 1.22;
+
+/** IDW length scale for the residual-Z field, metres. */
+const UNCRUSH_SIGMA_M = 0.055;
+
+/**
+ * Half-breadth of the packed palpebral opening (~35.6 mm IPD / 2).
+ * Lateral uncrush fades from 0 at the midline to the measured zygomatic
+ * centroid dx at this station so the lids recover the bony / ANSUR IPD
+ * (~59–62 mm) without a contralateral IDW cancellation or a midline split.
+ */
+const PACKED_PALPEBRAL_HALF_M = 0.016;
+
+/** If every vertex displacement is within this of the mean, use a rigid translation. */
+const RIGID_UNIFORM_M = 0.0015;
 
 function maybeFollows(mu: MuscleCatalogEntry): boolean {
   const j = mu.joint ?? "";
@@ -40,50 +86,302 @@ function maybeFollows(mu: MuscleCatalogEntry): boolean {
     id.includes("rhomboid") ||
     id.includes("semispinalis") ||
     id.includes("longissimus_capitis") ||
+    id.includes("longissimus_cervicis") ||
     id.includes("longus_capitis") ||
-    id.includes("longus_colli")
+    id.includes("longus_colli") ||
+    id.includes("sternocleidomastoid") ||
+    id.includes("iliocostalis_cervicis") ||
+    id.includes("platysma")
   );
 }
 
-function nearestBone(x: number, y: number, z: number, bones: HeadFollowBone[]): HeadFollowBone {
-  let best = bones[0];
-  let bestD = Infinity;
-  for (const b of bones) {
-    const dx = x - b.old_c[0], dy = y - b.old_c[1], dz = z - b.old_c[2];
-    const d = dx * dx + dy * dy + dz * dz;
-    if (d < bestD) {
-      bestD = d;
-      best = b;
-    }
-  }
-  return best;
+function boneName(b: HeadFollowBone): string {
+  return (b.english ?? "").toLowerCase();
 }
 
-/** Apply the follow in place to a positions buffer. */
+function findBone(bones: HeadFollowBone[], pred: (n: string) => boolean): HeadFollowBone | undefined {
+  return bones.find((b) => pred(boneName(b)));
+}
+
+/** Build C7→C1 stations from the post-seat bone centroids (and the recorded seat dz). */
+export function cervicalStationsFromFollow(follow: HeadFollow): {
+  yAtlas: number;
+  yC7: number;
+  seatDz: number;
+  stations: CervicalStation[];
+} {
+  if (follow.cervical?.stations?.length) {
+    return {
+      yAtlas: follow.cervical.y_atlas,
+      yC7: follow.cervical.y_c7,
+      seatDz: follow.cervical.seat_dz_m,
+      stations: follow.cervical.stations,
+    };
+  }
+  const bones = follow.bones;
+  const seatDz = follow.head_ap_seat_dz_m ?? 0;
+  const order: { key: string; pred: (n: string) => boolean }[] = [
+    { key: "seventh cervical vertebra", pred: (n) => n.includes("seventh cervical") },
+    { key: "sixth cervical vertebra", pred: (n) => n.includes("sixth cervical") },
+    { key: "fifth cervical vertebra", pred: (n) => n.includes("fifth cervical") },
+    { key: "fourth cervical vertebra", pred: (n) => n.includes("fourth cervical") },
+    { key: "third cervical vertebra", pred: (n) => n.includes("third cervical") },
+    { key: "axis", pred: (n) => n.trim() === "axis" || n.startsWith("axis") },
+    { key: "atlas", pred: (n) => n.includes("atlas") },
+  ];
+  const pts: { name: string; c: [number, number, number] }[] = [];
+  for (const o of order) {
+    const b = findBone(bones, o.pred);
+    if (!b) continue;
+    // Prefer the post-seat centroid; fall back to the pre-seat one.
+    pts.push({ name: o.key, c: b.new_c ?? b.old_c });
+  }
+  let s = 0;
+  const stations: CervicalStation[] = [];
+  const yC7 = pts[0]?.c[1] ?? 1.382;
+  const yAtlas = pts[pts.length - 1]?.c[1] ?? 1.472;
+  const span = Math.max(yAtlas - yC7, 1e-4);
+  for (let i = 0; i < pts.length; i++) {
+    if (i > 0) {
+      const a = pts[i - 1].c, b = pts[i].c;
+      s += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    }
+    const t = (pts[i].c[1] - yC7) / span;
+    const dz = seatDz * Math.min(1, Math.max(0, t));
+    stations.push({ name: pts[i].name, y: pts[i].c[1], s, dz });
+  }
+  if (!stations.length) {
+    stations.push({ name: "c7", y: yC7, s: 0, dz: 0 });
+    stations.push({ name: "atlas", y: yAtlas, s: Math.max(yAtlas - yC7, 1e-4), dz: seatDz });
+  }
+  return { yAtlas, yC7, seatDz, stations };
+}
+
+/**
+ * Posterior translation at a world point, from arc length along the
+ * cervical polyline (0 at C7/T1, full skull seat at and above the atlas).
+ */
+export function cervicalDzAt(y: number, x: number, z: number, ctx: ReturnType<typeof cervicalStationsFromFollow>): number {
+  const { stations, seatDz, yAtlas, yC7 } = ctx;
+  if (y >= yAtlas - 1e-6) return seatDz;
+  if (y <= yC7 + 1e-6) return 0;
+  if (stations.length < 2) {
+    const t = (y - yC7) / Math.max(yAtlas - yC7, 1e-4);
+    return seatDz * Math.min(1, Math.max(0, t));
+  }
+  // Project (x,y,z) onto the polyline in Y (the column is nearly vertical);
+  // interpolate dz by arc length between the bracketing vertebrae.
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    if (y <= b.y || i === stations.length - 1) {
+      const denom = Math.max(b.y - a.y, 1e-6);
+      const t = Math.min(1, Math.max(0, (y - a.y) / denom));
+      return a.dz + t * (b.dz - a.dz);
+    }
+  }
+  return 0;
+}
+
+export function cervicalWeight(y: number, ctx: ReturnType<typeof cervicalStationsFromFollow>): number {
+  const dz = cervicalDzAt(y, 0, 0, ctx);
+  if (!ctx.seatDz) return y >= ctx.yAtlas ? 1 : y <= ctx.yC7 ? 0 : (y - ctx.yC7) / Math.max(ctx.yAtlas - ctx.yC7, 1e-4);
+  return Math.min(1, Math.max(0, dz / ctx.seatDz));
+}
+
+type UncrushCtrl = { c: [number, number, number]; dx: number; dy: number; rz: number };
+
+function uncrushControls(
+  bones: HeadFollowBone[],
+  ctx: ReturnType<typeof cervicalStationsFromFollow>,
+): UncrushCtrl[] {
+  const out: UncrushCtrl[] = [];
+  for (const b of bones) {
+    const dx = b.new_c[0] - b.old_c[0];
+    const dy = b.new_c[1] - b.old_c[1];
+    const rawZ = b.new_c[2] - b.old_c[2];
+    // Residual vs the cervical-fade model: face bones that were packed
+    // after the old radial crush need a smaller posterior move than the
+    // vault (frontalis is already ~32 mm back in MUS2). A nearest-bone
+    // snap of that residual was the 155 terrace; a large-σ IDW is not.
+    const modelZ = cervicalDzAt(b.old_c[1], b.old_c[0], b.old_c[2], ctx);
+    const rz = rawZ - modelZ;
+    // Independent grid-decimation makes cervical centroids jitter by a
+    // few millimetres; those must not enter the muscle field. Only the
+    // skull / jaw / hyoid residuals (uncrush and packed-face AP) are used.
+    const j = (b.joint ?? "").toLowerCase();
+    const n = (b.english ?? "").toLowerCase();
+    const headish = j === "head" || n.includes("hyoid") || n.includes("mandible");
+    if (!headish) continue;
+    if (Math.hypot(dx, dy, rz) < 0.0005) continue;
+    out.push({ c: b.old_c, dx, dy, rz });
+  }
+  return out;
+}
+
+function idwUncrush(x: number, y: number, z: number, ctrls: UncrushCtrl[]): [number, number, number] {
+  if (!ctrls.length) return [0, 0, 0];
+  const s2 = UNCRUSH_SIGMA_M * UNCRUSH_SIGMA_M;
+  let wx = 0, wy = 0, wz = 0, wsumX = 0, wsumZ = 0;
+  for (const c of ctrls) {
+    const d2 = (x - c.c[0]) ** 2 + (y - c.c[1]) ** 2 + (z - c.c[2]) ** 2;
+    const w = Math.exp(-d2 / (2 * s2));
+    // Contralateral zygomatic/maxilla deltas would cancel a same-side
+    // uncrush (left +13 mm vs right −13 mm). Keep X laterality ipsilateral
+    // once the query is off the midline; AP residual stays bilateral.
+    const ipsilateral = Math.abs(x) < 0.008 || c.c[0] * x >= -1e-8 || Math.abs(c.dx) < 0.002;
+    if (ipsilateral) {
+      wx += w * c.dx;
+      wy += w * c.dy;
+      wsumX += w;
+    }
+    wz += w * c.rz;
+    wsumZ += w;
+  }
+  return [
+    wsumX > 1e-18 ? wx / wsumX : 0,
+    wsumX > 1e-18 ? wy / wsumX : 0,
+    wsumZ > 1e-18 ? wz / wsumZ : 0,
+  ];
+}
+
+
+/** Ipsilateral AP-face uncrush: measured zygomatic centroid dx, faded from the midline. */
+export function lateralUncrushDx(x: number, follow: HeadFollow): number {
+  let left = 0, right = 0, nL = 0, nR = 0;
+  for (const b of follow.bones) {
+    const n = (b.english ?? "").toLowerCase();
+    if (!n.includes("zygomatic")) continue;
+    const dx = b.new_c[0] - b.old_c[0];
+    if (n.includes("left")) { left += dx; nL++; }
+    else if (n.includes("right")) { right += dx; nR++; }
+  }
+  const zdx = nL && nR ? 0.5 * (left / nL - right / nR) : nL ? left / nL : nR ? -(right / nR) : 0;
+  if (Math.abs(zdx) < 1e-6 || Math.abs(x) < 1e-8) return 0;
+  return Math.sign(x) * zdx * Math.min(1, Math.abs(x) / PACKED_PALPEBRAL_HALF_M);
+}
+
+export type Displacement = { dx: number; dy: number; dz: number };
+
+export function displacementAt(
+  x: number,
+  y: number,
+  z: number,
+  follow: HeadFollow,
+  ctx?: ReturnType<typeof cervicalStationsFromFollow>,
+  ctrls?: UncrushCtrl[],
+): Displacement {
+  const c = ctx ?? cervicalStationsFromFollow(follow);
+  const u = ctrls ?? uncrushControls(follow.bones, c);
+  const w = cervicalWeight(y, c);
+  const [, uy, uz] = w > 1e-6 ? idwUncrush(x, y, z, u) : [0, 0, 0];
+  const ux = w > 1e-6 ? lateralUncrushDx(x, follow) : 0;
+  return { dx: ux * w, dy: uy * w, dz: cervicalDzAt(y, x, z, c) + uz * w };
+}
+
+function applyRigidOrField(
+  positions: Float32Array,
+  v0: number,
+  verts: number,
+  follow: HeadFollow,
+  ctx: ReturnType<typeof cervicalStationsFromFollow>,
+  ctrls: UncrushCtrl[],
+  yMin = Y_MIN,
+): number {
+  const dx = new Float32Array(verts);
+  const dy = new Float32Array(verts);
+  const dz = new Float32Array(verts);
+  let nField = 0;
+  let mx = 0, my = 0, mz = 0;
+  for (let i = 0; i < verts; i++) {
+    const s = (v0 + i) * 3;
+    const y = positions[s + 1];
+    if (y < yMin) continue;
+    const d = displacementAt(positions[s], y, positions[s + 2], follow, ctx, ctrls);
+    dx[i] = d.dx;
+    dy[i] = d.dy;
+    dz[i] = d.dz;
+    mx += d.dx;
+    my += d.dy;
+    mz += d.dz;
+    nField++;
+  }
+  if (!nField) return 0;
+  mx /= nField;
+  my /= nField;
+  mz /= nField;
+  let uniform = true;
+  for (let i = 0; i < verts; i++) {
+    const s = (v0 + i) * 3;
+    if (positions[s + 1] < yMin) continue;
+    if (Math.hypot(dx[i]! - mx, dy[i]! - my, dz[i]! - mz) > RIGID_UNIFORM_M) {
+      uniform = false;
+      break;
+    }
+  }
+  let moved = 0;
+  for (let i = 0; i < verts; i++) {
+    const s = (v0 + i) * 3;
+    if (positions[s + 1] < yMin) continue;
+    if (uniform) {
+      positions[s] += mx;
+      positions[s + 1] += my;
+      positions[s + 2] += mz;
+    } else {
+      positions[s] += dx[i]!;
+      positions[s + 1] += dy[i]!;
+      positions[s + 2] += dz[i]!;
+    }
+    moved++;
+  }
+  return moved;
+}
+
+/** Apply the follow in place to a positions buffer (muscle catalog). */
 export function applyHeadFollowPositions(
   positions: Float32Array,
   catalog: MuscleCatalogEntry[],
   follow: HeadFollow,
 ): number {
-  const bones = follow.bones;
-  if (!bones.length) return 0;
+  if (!follow.bones.length && follow.head_ap_seat_dz_m == null) return 0;
+  const ctx = cervicalStationsFromFollow(follow);
+  const ctrls = uncrushControls(follow.bones, ctx);
   let moved = 0;
   for (const mu of catalog) {
     if (!maybeFollows(mu)) continue;
-    for (let i = 0; i < mu.verts; i++) {
-      const s = (mu.v0 + i) * 3;
-      const y = positions[s + 1];
-      if (y < Y_MIN) continue;
-      const x = positions[s], z = positions[s + 2];
-      const b = nearestBone(x, y, z, bones);
-      if (!b.changed) continue;
-      positions[s] = b.new_c[0] + (x - b.old_c[0]) * b.scale[0];
-      positions[s + 1] = b.new_c[1] + (y - b.old_c[1]) * b.scale[1];
-      positions[s + 2] = b.new_c[2] + (z - b.old_c[2]) * b.scale[2];
-      moved++;
-    }
+    moved += applyRigidOrField(positions, mu.v0, mu.verts, follow, ctx, ctrls);
   }
   return moved;
+}
+
+/** Apply the cervical blend (and lateral uncrush) to an arbitrary packed organ / cartilage mesh. */
+export function applyCervicalBlendToOrgan(
+  positions: Float32Array,
+  organ: { v0: number; verts: number },
+  follow: HeadFollow,
+  opts: { rigid?: boolean; yMin?: number } = {},
+): number {
+  const ctx = cervicalStationsFromFollow(follow);
+  const ctrls = uncrushControls(follow.bones, ctx);
+  if (opts.rigid) {
+    // One translation at the vertex-mean, so official cartilage topology is untouched.
+    let cx = 0, cy = 0, cz = 0;
+    for (let i = 0; i < organ.verts; i++) {
+      const s = (organ.v0 + i) * 3;
+      cx += positions[s];
+      cy += positions[s + 1];
+      cz += positions[s + 2];
+    }
+    const n = Math.max(1, organ.verts);
+    const d = displacementAt(cx / n, cy / n, cz / n, follow, ctx, ctrls);
+    for (let i = 0; i < organ.verts; i++) {
+      const s = (organ.v0 + i) * 3;
+      positions[s] += d.dx;
+      positions[s + 1] += d.dy;
+      positions[s + 2] += d.dz;
+    }
+    return organ.verts;
+  }
+  return applyRigidOrField(positions, organ.v0, organ.verts, follow, ctx, ctrls, opts.yMin);
 }
 
 /** Clone muscle positions and apply the follow (cached packs stay untouched). */
@@ -91,6 +389,192 @@ export function followHeadMuscles(data: MusclesData, follow: HeadFollow): Muscle
   const positions = data.positions.slice();
   applyHeadFollowPositions(positions, data.catalog, follow);
   return { ...data, positions };
+}
+
+export function followCervicalOrgans(
+  data: OrgansData,
+  follow: HeadFollow,
+  pred: (id: string) => boolean,
+  opts: { rigid?: boolean } = {},
+): OrgansData {
+  const positions = data.positions.slice();
+  for (const organ of data.catalog) {
+    if (!pred(organ.id)) continue;
+    applyCervicalBlendToOrgan(positions, organ, follow, opts);
+  }
+  return { ...data, positions };
+}
+
+/**
+ * Rigid seat of the packed laryngeal cartilages: keep official relative
+ * topology, place the group at C4–C6 level, anterior to those vertebral
+ * bodies, and inside the neck skin. Clearances are numerical (2 mm), not
+ * a published cartilage-to-skin or cartilage-to-vertebra depth.
+ */
+export const LARYNX_CLEARANCE_M = 0.002;
+
+export type LarynxSeat = {
+  translation: [number, number, number];
+  c4c6Y0: number;
+  c4c6Y1: number;
+  c4c6Zmax: number;
+  skinFrontZ: number | null;
+};
+
+
+function organBBox(positions: Float32Array, organs: { v0: number; verts: number }[]): {
+  min: [number, number, number];
+  max: [number, number, number];
+} {
+  let minx = Infinity, miny = Infinity, minz = Infinity;
+  let maxx = -Infinity, maxy = -Infinity, maxz = -Infinity;
+  for (const organ of organs) {
+    for (let i = 0; i < organ.verts; i++) {
+      const s = (organ.v0 + i) * 3;
+      const x = positions[s], y = positions[s + 1], z = positions[s + 2];
+      if (x < minx) minx = x; if (y < miny) miny = y; if (z < minz) minz = z;
+      if (x > maxx) maxx = x; if (y > maxy) maxy = y; if (z > maxz) maxz = z;
+    }
+  }
+  return { min: [minx, miny, minz], max: [maxx, maxy, maxz] };
+}
+
+function cervicalBodyStats(bones: SkeletonData): { y0: number; y1: number; zmax: number; midY: number } | null {
+  let y0 = Infinity, y1 = -Infinity, zmax = -Infinity, n = 0, sy = 0;
+  for (const b of bones.catalog) {
+    const nme = b.english.toLowerCase();
+    if (!nme.includes("fourth cervical") && !nme.includes("fifth cervical") && !nme.includes("sixth cervical")) {
+      continue;
+    }
+    for (let i = 0; i < b.verts; i++) {
+      const s = (b.v0 + i) * 3;
+      const y = bones.positions[s + 1], z = bones.positions[s + 2];
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (z > zmax) zmax = z;
+      sy += y;
+      n++;
+    }
+  }
+  if (!n) return null;
+  return { y0, y1, zmax, midY: sy / n };
+}
+
+function neckSkinFrontZ(skin: MakeHumanSkinData | undefined, y: number, half = 0.012): number | null {
+  if (!skin) return null;
+  let zmax = -Infinity, n = 0;
+  const p = skin.positions;
+  for (let i = 0; i < p.length; i += 3) {
+    if (Math.abs(p[i]) > half) continue;
+    if (Math.abs(p[i + 1] - y) > 0.012) continue;
+    n++;
+    if (p[i + 2] > zmax) zmax = p[i + 2];
+  }
+  return n ? zmax : null;
+}
+
+export function computeLarynxSeat(
+  cartilage: OrgansData,
+  bones: SkeletonData,
+  follow?: HeadFollow | null,
+  skin?: MakeHumanSkinData,
+): LarynxSeat {
+  const ids = new Set(["thyroid_cartilage", "cricoid_cartilage", "arytenoid_cartilage", "epiglottis"]);
+  const organs = cartilage.catalog.filter((c) => ids.has(c.id));
+  const pos = cartilage.positions.slice();
+  // Start from the cervical blend at the group centroid so the larynx
+  // rides with C4–C6 rather than staying in the pre-seat frame.
+  if (follow) {
+    const ctx = cervicalStationsFromFollow(follow);
+    const box0 = organBBox(pos, organs);
+    const mid: [number, number, number] = [
+      (box0.min[0] + box0.max[0]) / 2,
+      (box0.min[1] + box0.max[1]) / 2,
+      (box0.min[2] + box0.max[2]) / 2,
+    ];
+    const d = displacementAt(mid[0], mid[1], mid[2], follow, ctx, []);
+    for (const organ of organs) {
+      for (let i = 0; i < organ.verts; i++) {
+        const s = (organ.v0 + i) * 3;
+        pos[s] += d.dx;
+        pos[s + 1] += d.dy;
+        pos[s + 2] += d.dz;
+      }
+    }
+  }
+  const box = organBBox(pos, organs);
+  const midY = (box.min[1] + box.max[1]) / 2;
+  const body = cervicalBodyStats(bones);
+  let dy = 0, dz = 0;
+  let c4c6Y0 = midY, c4c6Y1 = midY, c4c6Zmax = box.min[2] - 0.004;
+  if (body) {
+    c4c6Y0 = body.y0;
+    c4c6Y1 = body.y1;
+    c4c6Zmax = body.zmax;
+    // Only shift Y if the group has left the C4–C6 band.
+    if (box.max[1] < body.y0 || box.min[1] > body.y1) {
+      dy = body.midY - midY;
+    }
+    const zmin = box.min[2] + dy;
+    const need = body.zmax + LARYNX_CLEARANCE_M;
+    if (zmin < need) dz += need - zmin;
+  }
+  const skinZ = neckSkinFrontZ(skin, midY + dy);
+  if (skinZ != null) {
+    const zmax = box.max[2] + dy + dz;
+    const cap = skinZ - LARYNX_CLEARANCE_M;
+    if (zmax > cap) dz -= zmax - cap;
+    // Prefer staying anterior to the vertebrae if the two caps fight.
+    if (body) {
+      const zmin = box.min[2] + dy + dz;
+      const floor = body.zmax + 0.0005;
+      if (zmin < floor) dz += floor - zmin;
+    }
+  }
+  const blended = follow
+    ? (() => {
+        const ctx = cervicalStationsFromFollow(follow);
+        const box0 = organBBox(cartilage.positions, organs);
+        const mid: [number, number, number] = [
+          (box0.min[0] + box0.max[0]) / 2,
+          (box0.min[1] + box0.max[1]) / 2,
+          (box0.min[2] + box0.max[2]) / 2,
+        ];
+        return displacementAt(mid[0], mid[1], mid[2], follow, ctx, []);
+      })()
+    : { dx: 0, dy: 0, dz: 0 };
+  return {
+    translation: [blended.dx, blended.dy + dy, blended.dz + dz],
+    c4c6Y0,
+    c4c6Y1,
+    c4c6Zmax,
+    skinFrontZ: skinZ,
+  };
+}
+
+export function followLaryngealCartilage(
+  data: OrgansData,
+  bones: SkeletonData,
+  follow?: HeadFollow | null,
+  skin?: MakeHumanSkinData,
+): OrgansData {
+  const ids = new Set(["thyroid_cartilage", "cricoid_cartilage", "arytenoid_cartilage", "epiglottis"]);
+  const seat = computeLarynxSeat(data, bones, follow, skin);
+  const positions = data.positions.slice();
+  for (const organ of data.catalog) {
+    if (!ids.has(organ.id)) continue;
+    for (let i = 0; i < organ.verts; i++) {
+      const s = (organ.v0 + i) * 3;
+      positions[s] += seat.translation[0];
+      positions[s + 1] += seat.translation[1];
+      positions[s + 2] += seat.translation[2];
+    }
+  }
+  return { ...data, positions };
+}
+
+export function followCervicalEsophagus(data: OrgansData, follow: HeadFollow): OrgansData {
+  return followCervicalOrgans(data, follow, (id) => id === "esophagus", { rigid: false });
 }
 
 export async function loadHeadFollow(url = HEAD_FOLLOW_URL): Promise<HeadFollow> {
@@ -161,3 +645,4 @@ export function brainFollowTranslation(
     (min[2] + max[2]) / 2 - packedCentroid[2],
   ];
 }
+

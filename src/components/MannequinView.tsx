@@ -61,7 +61,7 @@ import { attachBp3dHandIntrinsics, loadBp3dHandIntrinsics } from "@/model/bp3d-h
 import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
-import { followHeadMuscles, loadHeadFollow, type HeadFollow } from "@/model/head-follow";
+import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage, loadHeadFollow, type HeadFollow } from "@/model/head-follow";
 import type { MakeHumanSkinData } from "@/model/mh-skin";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
@@ -1230,11 +1230,42 @@ export function MannequinView() {
       } catch (err) {
         console.warn("BodyParts3D skeleton failed, keeping schematic bones", err);
       }
+      let headFollow: HeadFollow | null = null;
+      try {
+        headFollow = await loadHeadFollow();
+      } catch (err) {
+        console.warn("head-follow sidecar failed, muscles stay on the packed field", err);
+      }
+      try {
+        const fatData = await loadHraFat();
+        if (!skinCancelled) {
+          fatDataForSeat = fatData;
+          realFat = attachHraFat(skinJoints, fatData, realOrganHi);
+          hasRealFat = true;
+        }
+      } catch (err) {
+        console.warn("HuBMAP HRA fat/mammary failed", err);
+      }
+      let followedMuscles: Awaited<ReturnType<typeof loadBodyPartsMuscles>> | null = null;
+      try {
+        const muscleData = await loadBodyPartsMuscles();
+        if (!skinCancelled) {
+          const followed = headFollow ? followHeadMuscles(muscleData, headFollow) : muscleData;
+          const seated = mhSkinData
+            ? seatMusclesInsideEnvelope(followed, mhSkinData, fatDataForSeat).muscles
+            : followed;
+          followedMuscles = seated;
+          realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
+          hasRealMuscles = true;
+        }
+      } catch (err) {
+        console.warn("BodyParts3D muscles failed, keeping schematic muscle lines", err);
+      }
       try {
         const organsData = await loadHraOrgans();
         if (!skinCancelled) {
           realOrgans = attachHraOrgans(skinJoints, organsData, realOrganHi, skeletonData
-            ? { eyeSeat: { bones: skeletonData, skin: mhSkinData ?? undefined } }
+            ? { eyeSeat: { bones: skeletonData, skin: mhSkinData ?? undefined, muscles: followedMuscles ?? undefined } }
             : {});
           hasRealOrgans = true;
         }
@@ -1244,7 +1275,8 @@ export function MannequinView() {
       try {
         const visceraData = await loadBp3dViscera();
         if (!skinCancelled) {
-          const extra = attachHraOrgans(skinJoints, visceraData, realOrganHi, {
+          const seatedViscera = headFollow ? followCervicalEsophagus(visceraData, headFollow) : visceraData;
+          const extra = attachHraOrgans(skinJoints, seatedViscera, realOrganHi, {
             groupName: "bp3d-viscera",
           });
           if (realOrgans) {
@@ -1261,35 +1293,6 @@ export function MannequinView() {
         }
       } catch (err) {
         console.warn("BodyParts3D viscera failed", err);
-      }
-      try {
-        const fatData = await loadHraFat();
-        if (!skinCancelled) {
-          fatDataForSeat = fatData;
-          realFat = attachHraFat(skinJoints, fatData, realOrganHi);
-          hasRealFat = true;
-        }
-      } catch (err) {
-        console.warn("HuBMAP HRA fat/mammary failed", err);
-      }
-      try {
-        const muscleData = await loadBodyPartsMuscles();
-        let headFollow: HeadFollow | null = null;
-        try {
-          headFollow = await loadHeadFollow();
-        } catch (err) {
-          console.warn("head-follow sidecar failed, muscles stay on the packed field", err);
-        }
-        if (!skinCancelled) {
-          const followed = headFollow ? followHeadMuscles(muscleData, headFollow) : muscleData;
-          const seated = mhSkinData
-            ? seatMusclesInsideEnvelope(followed, mhSkinData, fatDataForSeat).muscles
-            : followed;
-          realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
-          hasRealMuscles = true;
-        }
-      } catch (err) {
-        console.warn("BodyParts3D muscles failed, keeping schematic muscle lines", err);
       }
       try {
         const lineaData = await loadBp3dLineaAlba();
@@ -1310,7 +1313,10 @@ export function MannequinView() {
       try {
         const cartilageData = await loadBp3dCartilage();
         if (!skinCancelled) {
-          realCartilage = attachBp3dCartilage(skinJoints, cartilageData, realMuscleHi);
+          const seatedCartilage = skeletonData
+            ? followLaryngealCartilage(cartilageData, skeletonData, headFollow, mhSkinData ?? undefined)
+            : cartilageData;
+          realCartilage = attachBp3dCartilage(skinJoints, seatedCartilage, realMuscleHi);
         }
       } catch (err) {
         console.warn("BodyParts3D laryngeal cartilage failed", err);

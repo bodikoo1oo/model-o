@@ -188,6 +188,22 @@ function skinFrontZ(skin: MakeHumanSkinData, x: number, y: number, radius = 0.01
   return n ? zmax : null;
 }
 
+/** Most-anterior orbicularis (lid) vertex near the pupil XY. */
+export function orbicularisFrontZ(muscles: MusclesData, x: number, y: number, side: "left" | "right", radius = 0.014): number | null {
+  const p = orbicularisVerts(muscles, side);
+  if (p.length < 9) return null;
+  const r2 = radius * radius;
+  let zmax = -Infinity;
+  let n = 0;
+  for (let i = 0; i < p.length; i += 3) {
+    const dx = p[i] - x, dy = p[i + 1] - y;
+    if (dx * dx + dy * dy > r2) continue;
+    n++;
+    if (p[i + 2] > zmax) zmax = p[i + 2];
+  }
+  return n ? zmax : null;
+}
+
 /** Anterior orbital rim (zygomatic / frontal margin / maxilla), not the deeper lacrimal peak. */
 function orbitalRimZ(bones: SkeletonData, x: number, y: number, side: "left" | "right", radius = 0.012): number | null {
   let zmax = -Infinity;
@@ -287,8 +303,11 @@ export function computeEyeSeats(
     const ty = bandC[1];
     const rimZ = orbitalRimZ(bones, tx, ty, side);
     const skinZ = opts.skin ? skinFrontZ(opts.skin, tx, ty) : null;
-    const candidates = [rimZ, skinZ].filter((z): z is number => z != null);
-    if (!candidates.length) throw new Error(`no rim/skin front for ${id}`);
+    const lidZ = opts.muscles ? orbicularisFrontZ(opts.muscles, tx, ty, side) : null;
+    // Cornea stays behind the most-anterior of the bony rim, the MH lids
+    // and the packed (followed) orbicularis. 1.5 mm is numerical clearance.
+    const candidates = [rimZ, skinZ, lidZ].filter((z): z is number => z != null);
+    if (!candidates.length) throw new Error(`no rim/skin/lid front for ${id}`);
     const corneaZ = Math.min(...candidates) - EYE_CORNEA_CLEARANCE_MM / 1000;
     const antRadius = organ.bbox.max[2] - organ.centroid[2];
     const tz = corneaZ - antRadius;
