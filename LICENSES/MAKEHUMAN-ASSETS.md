@@ -146,8 +146,8 @@ This is a geometric fairing of this mesh, not an ANSUR measurement.
 
 ## Head proxies: hair, eyebrows, eyelashes, eyes
 
-`public/skin/head/head-proxies.json` and the PNG textures beside it are
-built by `scripts/build-mh-head-proxies.py` from the MakeHuman system
+`public/skin/head/head-proxies.json` (textures embedded as WebP data
+URIs) is built by `scripts/build-mh-head-proxies.py` from the MakeHuman system
 asset pack `makehuman_system_assets_cc0.zip`
 (https://mirror1.makehuman.net/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip,
 SHA-256 `b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107`,
@@ -156,12 +156,12 @@ Every file used carries the upstream header "This asset was explicitly
 released as CC0 in september 2020" (Data Collection AB, Joel Palmius,
 Jonas Hauquier).
 
-| Proxy | Files | Texture shipped |
+| Proxy | Files | Texture (downsampled, embedded) |
 | --- | --- | --- |
-| hair | `hair/ponytail01/ponytail01.{mhclo,obj}` | `ponytail01_diffuse.png` → `hair.png` (1024²) |
-| eyebrows | `eyebrows/eyebrow001/eyebrow001.{mhclo,obj}` | `eyebrow001.png` → `eyebrows.png` (256²) |
-| eyelashes | `eyelashes/eyelashes01/eyelashes01.{mhclo,obj}` | `eyelashes01.png` → `eyelashes.png` (256²) |
-| eyes | `eyes/low-poly/low-poly.{mhclo,obj}` | `eyes/materials/brownlight_eye.png` → `eyes.png` (512²) |
+| hair | `hair/ponytail01/ponytail01.{mhclo,obj}` | `ponytail01_diffuse.png` → hair 1024² WebP |
+| eyebrows | `eyebrows/eyebrow001/eyebrow001.{mhclo,obj}` | `eyebrow001.png` → 256² WebP |
+| eyelashes | `eyelashes/eyelashes01/eyelashes01.{mhclo,obj}` | `eyelashes01.png` → 256² WebP |
+| eyes | `eyes/low-poly/low-poly.{mhclo,obj}` | `eyes/materials/brownlight_eye.png` → 512² WebP |
 
 Binding is MakeHuman's own `.mhclo` rule on the shipped fitted skin
 (barycentric weights on three hm08 vertices plus the x/y/z-scaled offset).
