@@ -132,8 +132,17 @@ export function isSuperficialDissection(id: string, stem?: string): boolean {
   return muscleDissectionLayer(id, stem) === "superficial";
 }
 
-/** Deep anatomically, but shown in the default ("поверхневі") view so the orbits are not empty. */
-export const DEFAULT_VIEW_DEEP_STEMS = new Set<string>(["extraocular"]);
+/** Deep anatomically, but shown in the default ("поверхневі") view so
+ *  a region is not left empty. Extraocular: orbits. Popliteus and
+ *  plantaris: official packed meshes that sit in the popliteal fossa;
+ *  without them the muscle-only side view reads as a C-shaped hole
+ *  between the thigh and the calf (shots 249 / 327). They stay
+ *  classified as deep. */
+export const DEFAULT_VIEW_DEEP_STEMS = new Set<string>([
+  "extraocular",
+  "popliteus",
+  "plantaris",
+]);
 
 export function isDefaultMuscleVisible(id: string, stem?: string): boolean {
   const key = muscleStemKey(id, stem);

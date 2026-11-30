@@ -71,7 +71,13 @@ describe("muscle dissection layers", () => {
     assert.equal(isSuperficialDissection("extraocular_r", "extraocular"), false);
     assert.equal(isDefaultMuscleVisible("extraocular_l", "extraocular"), true);
     assert.equal(isDefaultMuscleVisible("extraocular_r"), true);
+    assert.equal(muscleDissectionLayer("popliteus_l"), "deep");
+    assert.equal(muscleDissectionLayer("plantaris_l"), "deep");
+    assert.equal(isDefaultMuscleVisible("popliteus_l"), true);
+    assert.equal(isDefaultMuscleVisible("plantaris_r", "plantaris"), true);
     assert.equal(isDefaultMuscleVisible("platysma_l"), false);
+    assert.equal(isDefaultMuscleVisible("vastus_intermedius_l"), false);
+    assert.equal(isDefaultMuscleVisible("tibialis_posterior_r"), false);
     assert.ok(isDefaultMuscleVisible("lumbricals_of_hand_l", "lumbricals_of_hand"));
     assert.ok(isDefaultMuscleVisible("dorsal_interossei_of_hand_r", "dorsal_interossei_of_hand"));
   });

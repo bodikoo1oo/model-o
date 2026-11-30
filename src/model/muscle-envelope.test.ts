@@ -7,7 +7,7 @@ import { parseMakeHumanSkin } from "./mh-skin.ts";
 import { decodeBodyPartsMuscles, type MusclesMeta } from "./bp3d-muscles.ts";
 import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
 import { parseBodyPartsSkeleton, type SkeletonMeta } from "./bp3d-bones.ts";
-import { isSuperficialDissection } from "./muscle-layers.ts";
+import { isSuperficialDissection, isDefaultMuscleVisible } from "./muscle-layers.ts";
 import {
   envelopePokeReport,
   LEMON_STERNUM_SKIN_TO_CORTEX_M,
@@ -244,5 +244,48 @@ describe("knee-crossing muscle attachments", () => {
     assert.ok(g2f <= cap, `gastrocnemius drifted ${ (g2f * 1000).toFixed(1) } mm from the femur (max ${cap * 1000} mm)`);
     assert.ok(q2g <= cap, `quads-gastroc gap ${ (q2g * 1000).toFixed(1) } mm (max ${cap * 1000} mm)`);
     assert.ok(h2g <= cap, `ham-gastroc gap ${ (h2g * 1000).toFixed(1) } mm (max ${cap * 1000} mm)`);
+  });
+});
+
+describe("popliteal side silhouette", () => {
+  it("does not pull the default-visible posterior envelope at the lower thigh more than 15 mm anterior of packed", async () => {
+    const { skin, mRaw, mMeta, fat } = loadAll();
+    const raw = await decodeBodyPartsMuscles(mRaw.buffer.slice(mRaw.byteOffset, mRaw.byteOffset + mRaw.byteLength), mMeta);
+    const { muscles } = seatMusclesInsideEnvelope(raw, skin, fat);
+
+    const zminOf = (
+      pos: Float32Array,
+      catalog: typeof raw.catalog,
+      y: number,
+      band = 0.012,
+    ) => {
+      let zmin = Infinity, n = 0;
+      for (const m of catalog) {
+        if (!m.id.endsWith("_l") || !isDefaultMuscleVisible(m.id, m.stem)) continue;
+        for (let i = 0; i < m.verts; i++) {
+          const s = (m.v0 + i) * 3;
+          const x = pos[s]!, yy = pos[s + 1]!, z = pos[s + 2]!;
+          if (x < 0.04 || Math.abs(yy - y) > band) continue;
+          n++;
+          if (z < zmin) zmin = z;
+        }
+      }
+      return { zmin, n };
+    };
+
+    const rows: string[] = [];
+    for (const y of [0.44, 0.48, 0.52, 0.56]) {
+      const p = zminOf(raw.positions, raw.catalog, y);
+      const s = zminOf(muscles.positions, muscles.catalog, y);
+      assert.ok(p.n > 20 && s.n > 20, `Y=${y} missing samples packed=${p.n} seated=${s.n}`);
+      const anteriorMm = (s.zmin - p.zmin) * 1000;
+      rows.push(`Y=${(y * 1000).toFixed(0)} packedZmin=${(p.zmin * 1000).toFixed(1)} seatedZmin=${(s.zmin * 1000).toFixed(1)} anteriorShift=${anteriorMm.toFixed(1)} mm`);
+      // Positive = seated is more anterior than packed (opens a posterior hole).
+      assert.ok(
+        anteriorMm <= 0.015 * 1000,
+        `lower-thigh posterior envelope receded ${anteriorMm.toFixed(1)} mm anterior of packed at Y=${(y * 1000).toFixed(0)} (max 15 mm): ${rows[rows.length - 1]}`,
+      );
+    }
+    console.log("popliteal posterior envelope (L default-visible):\n" + rows.join("\n"));
   });
 });

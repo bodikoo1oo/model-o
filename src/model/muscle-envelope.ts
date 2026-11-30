@@ -380,9 +380,17 @@ const POSTERIOR_SLIDE_MIN_M = 0.002;
 const Y_BAND_M = 0.020;
 
 const KNEE_Y_M = KNEE_HEIGHT_MIDPATELLA_MM / 1000;
-/** Half-width of the attachment blend at mid-patella. Mid-thigh sits
- *  ~167 mm above the knee, so the mid-belly SAT fill is left intact. */
+/** Half-width of the attachment / SAT-clamp blend BELOW mid-patella.
+ *  Mid-calf sits ~86 mm below the knee, so the mid-belly SAT fill is
+ *  left intact. */
 export const KNEE_BLEND_HALF_M = 0.080;
+/** Wider half-width ABOVE mid-patella. An 80 mm thigh blend still
+ *  applied the full SAT clamp from ~529 mm up, which pulled the distal
+ *  hamstrings ~16–24 mm anterior of packed and opened a C-shaped
+ *  popliteal hole in the side silhouette (shots 249 / 327). Mid-thigh
+ *  sits ~167 mm above the knee, just outside this 160 mm blend, so the
+ *  mid-belly 15 mm SAT cap stays. */
+export const KNEE_BLEND_THIGH_HALF_M = 0.160;
 /** Engineering residual, not a published insertion length: knee-crossing
  *  official meshes must stay this close to their packed bone/neighbor
  *  contact after the tapered sagittal fill (packed contacts are ~1 mm). */
@@ -393,12 +401,15 @@ export const KNEE_ATTACHMENT_MAX_M = 0.012;
  *  and was not the cause of the knee gap, but it left no room for SAT. */
 const GLUTEAL_FOLLOW_MIN_Y = CROTCH_HEIGHT_MM / 1000 - 0.080;
 
-/** 1 at mid-limb, 0 at mid-patella, smoothstep in between. */
+/** 1 at mid-limb, 0 at mid-patella, smoothstep in between. The thigh
+ *  side uses a wider half-width so the popliteal silhouette is not
+ *  eaten by the SAT clamp. */
 export function kneeAttachmentTaper(y: number): number {
+  const half = y >= KNEE_Y_M ? KNEE_BLEND_THIGH_HALF_M : KNEE_BLEND_HALF_M;
   const d = Math.abs(y - KNEE_Y_M);
-  if (d >= KNEE_BLEND_HALF_M) return 1;
-  const t = d / KNEE_BLEND_HALF_M;
-  return t * t * (3 - 2 * t);
+  if (d >= half) return 1;
+  const u = d / half;
+  return u * u * (3 - 2 * u);
 }
 
 /** Shrink-only slope limit so a deep pole band and a shallow fold band
