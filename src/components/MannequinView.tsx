@@ -69,6 +69,18 @@ import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
 import type { MakeHumanSkinData } from "@/model/mh-skin";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
+import { isFatInnerId, viewLook } from "@/model/view-look.ts";
+import { wrapSkinOverOfficialBreast } from "@/model/breast-envelope.ts";
+import { softenPelvicNormals } from "@/model/skin-shading.ts";
+import {
+  applySurfaceLook,
+  assignFatMaterial,
+  createFatMaterial,
+  createGhostPair,
+  createSkinMaterial,
+  excludeGhostsFromGtao,
+  setupStudioLook,
+} from "@/components/render-look.ts";
 
 const BONE = 0xd7d2c4;
 const JOINT = 0xc6f25c;
@@ -260,8 +272,8 @@ export function MannequinView() {
     controls.maxDistance = 16;
     controls.update();
 
-    scene.add(new THREE.HemisphereLight(0xfff1ea, 0x2a2620, 1.05));
-    const key = new THREE.DirectionalLight(0xfff4e8, 1.05);
+    scene.add(new THREE.HemisphereLight(0xf4f1ec, 0x2a2620, 0.45));
+    const key = new THREE.DirectionalLight(0xfff6ee, 1.9);
     key.position.set(1.6, 3.8, 2.8);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -279,15 +291,19 @@ export function MannequinView() {
     scene.add(keyTarget);
     key.target = keyTarget;
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0xffd4c4, 0.55);
+    const fill = new THREE.DirectionalLight(0xe8ecf4, 0.32);
     fill.position.set(-1.4, 1.8, 1.6);
     scene.add(fill);
     const bounce = new THREE.DirectionalLight(0xffe6d2, 0.28);
     bounce.position.set(0.2, 0.35, 2.0);
     scene.add(bounce);
-    const rim = new THREE.DirectionalLight(0xc5d4ff, 0.55);
+    const rim = new THREE.DirectionalLight(0xdfe6ff, 0.85);
     rim.position.set(-2.4, 2.2, -1.6);
     scene.add(rim);
+    // Back key so the dorsal view is not a silhouette (shot a04-back).
+    const backKey = new THREE.DirectionalLight(0xfff2ea, 0.7);
+    backKey.position.set(1.8, 2.6, -2.4);
+    scene.add(backKey);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(40, 40),
       new THREE.MeshStandardMaterial({ color: 0x1a2218, roughness: 0.95, metalness: 0 }),
@@ -305,18 +321,11 @@ export function MannequinView() {
     shadow.position.y = 0.001;
     scene.add(shadow);
 
-    const skinMat = new THREE.MeshPhysicalMaterial({
-      color: 0xe6bea8,
-      roughness: 0.5,
-      metalness: 0,
-      sheen: 0.5,
-      sheenColor: new THREE.Color(0xffc8b4),
-      sheenRoughness: 0.55,
-      clearcoat: 0.06,
-      clearcoatRoughness: 0.65,
-      specularIntensity: 0.25,
-      vertexColors: true,
-    });
+    const skinMat = createSkinMaterial();
+    const skinGhost = createGhostPair("skin");
+    const fatMat = createFatMaterial();
+    const fatGhost = createGhostPair("fat");
+    const disposeStudio = setupStudioLook(renderer, scene);
     const nacMat = new THREE.MeshStandardMaterial({
       color: 0xa68478,
       roughness: 0.48,
@@ -986,6 +995,7 @@ export function MannequinView() {
     // at a few centimetres so contact shadows remain on the figure.
     gtao.normalMaterial.side = THREE.DoubleSide;
     gtao.updateGtaoMaterial({ radius: 0.08, thickness: 0.04 });
+    excludeGhostsFromGtao(gtao, scene);
     composer.addPass(gtao);
     composer.addPass(new OutputPass());
 
@@ -1065,22 +1075,16 @@ export function MannequinView() {
       const liningMm = endometriumOn(state.mensesDay)?.median ?? 7;
       lining.scale.y = Math.max(liningMm / 7, 0.4);
 
-      const internals =
-        state.layers.envelope || state.layers.bones || state.layers.muscles || state.layers.organs || state.layers.cartilage || state.layers.com;
-      const ghost = state.layers.skin && internals;
-      // Toggling `transparent` must recompile the shader; otherwise the skin
-      // stays in the opaque pass and hides every organ behind the front wall.
-      if (skinMat.transparent !== ghost) {
-        skinMat.transparent = ghost;
-        skinMat.needsUpdate = true;
-        nacMat.transparent = ghost;
+      const look = viewLook(state.layers);
+      // Procedural fallback nipples share the skin look.
+      const nacGhost = look.skin === "ghost";
+      if (nacMat.transparent !== nacGhost) {
+        nacMat.transparent = nacGhost;
         nacMat.needsUpdate = true;
       }
-      skinMat.opacity = ghost ? 0.28 : 1;
-      skinMat.depthWrite = !ghost;
-      nacMat.opacity = ghost ? 0.4 : 1;
-      nacMat.depthWrite = !ghost;
-      if (bodySkin) bodySkin.mesh.renderOrder = ghost ? 2 : 0;
+      nacMat.opacity = nacGhost ? 0.25 : 1;
+      nacMat.depthWrite = !nacGhost;
+      if (bodySkin) applySurfaceLook(bodySkin.mesh, look.skin, skinMat, skinGhost, 3);
 
       scene.traverse((obj) => {
         const layer = obj.userData.layer as keyof Layers | undefined;
@@ -1093,6 +1097,18 @@ export function MannequinView() {
         obj.visible = state.layers[layer] && !hideSchematic;
       });
       muscleGroup.visible = state.layers.muscles;
+      if (realFat) {
+        for (const mesh of realFat.meshes) {
+          const id = (mesh.userData.organ as { id?: string } | undefined)?.id ?? "";
+          if (isFatInnerId(id)) {
+            // Glands and Cooper ligaments sit inside the breast fat; shown
+            // only when the fat is a see-through ghost (else they speckle).
+            mesh.visible = Boolean(state.layers.fat) && look.fat === "ghost";
+            continue;
+          }
+          applySurfaceLook(mesh, look.fat, mesh.userData.baseMaterial as THREE.Material, fatGhost, 2);
+        }
+      }
       coms.visible = state.layers.com;
       if (realMuscles) {
         const showAll = state.muscleDepth === "all";
@@ -1146,7 +1162,9 @@ export function MannequinView() {
         const fatOn = Boolean(state.layers.fat);
         for (const mesh of realBones.meshes) {
           const fma = (mesh.userData.bone as { fma?: string } | undefined)?.fma;
-          const mode = occluderMode({ musclesOn, bonesOn, skinOn, fatOn, fma });
+          const mode = look.hideBonesUnderOpaqueSkin
+            ? "off"
+            : occluderMode({ musclesOn, bonesOn, skinOn, fatOn, fma });
           const base = mesh.userData.baseMaterial as THREE.Material | undefined;
           if (mode === "depth") {
             mesh.visible = true;
@@ -1162,6 +1180,9 @@ export function MannequinView() {
           } else if (base) {
             mesh.material = base;
           }
+          // Opaque natural skin: nothing under it is drawn (the bone-colour
+          // vault had poked through the scalp, b00/b01 shots).
+          if (look.hideBonesUnderOpaqueSkin) mesh.visible = false;
         }
       }
 
@@ -1227,6 +1248,7 @@ export function MannequinView() {
       keyTarget.position.set(threeX, 0.85, threeZ);
       fill.position.set(threeX - 1.4, 1.8, threeZ + 1.6);
       rim.position.set(threeX - 2.4, 2.2, threeZ - 1.6);
+      backKey.position.set(threeX + 1.8, 2.6, threeZ - 2.4);
       controls.update();
       composer.render();
       if (!painted) {
@@ -1245,8 +1267,16 @@ export function MannequinView() {
           if (skinCancelled) return;
           bodySkin = createSkinnedBody(scene, skinJoints, skinMeasures, skinMat, 0.012);
         } else {
-          const data = await loadMakeHumanSkin();
+          const [rawSkin, breastFat] = await Promise.all([
+            loadMakeHumanSkin(),
+            loadHraFat().catch(() => null),
+          ]);
           if (skinCancelled) return;
+          // Skin wraps the official HRA breast tissue (+1.45 mm, Huang 2008)
+          // before anything else is seated against it.
+          const wrapped = breastFat ? wrapSkinOverOfficialBreast(rawSkin, breastFat).skin : rawSkin;
+          // Normals only: positions stay as fitted for every seat below.
+          const data = softenPelvicNormals(wrapped);
           mhSkinData = data;
           bodySkin = createMakeHumanSkin(scene, skinJoints, data, skinMat);
         }
@@ -1283,6 +1313,7 @@ export function MannequinView() {
         if (!skinCancelled) {
           fatDataForSeat = fatData;
           realFat = attachHraFat(skinJoints, fatData, realOrganHi);
+          assignFatMaterial(realFat.meshes, fatMat);
           hasRealFat = true;
         }
       } catch (err) {
@@ -1328,6 +1359,7 @@ export function MannequinView() {
               officialFat: fatDataForSeat,
             });
             const derivedHandle = attachDerivedSat(scene, skinJoints, derived, realOrganHi);
+            assignFatMaterial(derivedHandle.meshes, fatMat);
             if (realFat) {
               const prev = realFat.dispose;
               realFat.meshes.push(...derivedHandle.meshes);
@@ -1549,6 +1581,7 @@ export function MannequinView() {
       linkMat.dispose();
       ligamentMat.dispose();
       composer.dispose();
+      disposeStudio();
       renderer.dispose();
     };
   }, []);

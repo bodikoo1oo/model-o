@@ -143,3 +143,21 @@ After the hanging-arm bake, isolated posterior spikes at the iliac lip
 to that neighbourhood, and any remaining back-silhouette outliers in the
 upper-gluteal / waist band are pushed in to a Gaussian-faired envelope.
 This is a geometric fairing of this mesh, not an ANSUR measurement.
+
+## Display-time changes to the fitted skin (polish-trunk)
+
+The baked asset `public/skin/female-ansur.bin` is unchanged. At load time
+`src/components/MannequinView.tsx` applies two derived steps before any
+muscle / fat seating reads the skin:
+
+- `src/model/breast-envelope.ts` lifts the bust along its normals so the
+  official HuBMAP HRA v1.10 breast tissue (Visible Human Female; CC BY 4.0,
+  see LICENSES/HUBMAP-HRA.md) sits ≥ 1.45 mm under the skin — mean breast
+  skin thickness, Huang, Boone, Yang, Kwan & Packard 2008, Med Phys
+  35(4):1199–1206 (range 0.8–3.0 mm in Willson, Adam & Tucker 1982, Clin
+  Radiol 33:691–693). Max lift 14.7 mm; arm skin is pinned.
+- `src/model/skin-shading.ts` relaxes the normals (not positions) in the
+  pelvic band 0.76–1.06 m so the fitting crease reads softer.
+
+The resulting surface remains CC0 MakeHuman geometry plus an attribution-
+carrying (CC BY 4.0) shape constraint from HRA.
