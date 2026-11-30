@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { SKIN_BONES, type SkinJoints } from "./body-skin.ts";
 import { parseHraOrgans, type OrgansData, type OrgansMeta, type RealOrganHandle } from "./hra-organs.ts";
-import { createMuscleMaterial } from "./bp3d-muscles.ts";
+import { createMuscleMaterial, setFiberAttributes } from "./bp3d-muscles.ts";
 
 export const BP3D_HAND_INTRINSICS_URL = "/muscles/hand-intrinsics.bin";
 export const BP3D_HAND_INTRINSICS_META_URL = "/muscles/hand-intrinsics.meta.json";
@@ -71,6 +71,9 @@ export function attachBp3dHandIntrinsics(
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setIndex(new THREE.BufferAttribute(idx.slice(), 1));
     geo.computeVertexNormals();
+    // Same fiber UVs + tangents as the other muscles: the shared muscle
+    // material is anisotropic and shades black without a tangent frame.
+    setFiberAttributes(geo);
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
     let mat = materials.get(organ.id);

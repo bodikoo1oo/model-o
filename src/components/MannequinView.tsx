@@ -64,7 +64,7 @@ import { attachDerivedSat, buildDerivedSat } from "@/model/derived-sat";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
 import { computeArmChainSeat, applyArmChainSeatToSkeleton, applyArmChainSeatToMuscles, applyArmChainSeatToOrgans, applyArmSleeveToMuscles, type ArmChainSeat } from "@/model/arm-chain-seat";
-import { relaxHandBoneSpikes } from "@/model/hand-bone-spikes";
+import { loadOfficialHandBones, withOfficialHandBones, withOfficialHandIntrinsics } from "@/model/official-hand-bones";
 import { computeFingerSeat, applyFingerSeatToSkeleton, applyFingerSeatToMuscles, applyFingerSeatToOrgans, type FingerSeatAll } from "@/model/finger-seat";
 import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
   wrapLarynxWithInfrahyoids, loadHeadFollow, type HeadFollow } from "@/model/head-follow";
@@ -1240,6 +1240,10 @@ export function MannequinView() {
     const skinMode = useModel.getState().skinMode ?? "makehuman";
     const bootSkin = async () => {
       const skeletonPromise = loadBodyPartsSkeleton();
+      const handBonesPromise = loadOfficialHandBones().catch((err) => {
+        console.warn("official hand bones failed, keeping the packed hand", err);
+        return null;
+      });
       let mhSkinData: MakeHumanSkinData | null = null;
       let fatDataForSeat: OrgansData | null = null;
       try {
@@ -1263,9 +1267,10 @@ export function MannequinView() {
       try {
         const skel = await skeletonPromise;
         if (mhSkinData) {
-          const relaxed = relaxHandBoneSpikes(skel);
-          handSeat = computeArmChainSeat(mhSkinData, relaxed);
-          const chained = applyArmChainSeatToSkeleton(relaxed, handSeat);
+          const handBones = await handBonesPromise;
+          const withHands = handBones ? withOfficialHandBones(skel, handBones) : skel;
+          handSeat = computeArmChainSeat(mhSkinData, withHands);
+          const chained = applyArmChainSeatToSkeleton(withHands, handSeat);
           try {
             fingerSeat = computeFingerSeat(mhSkinData, chained, handSeat);
           } catch (err) {
@@ -1408,7 +1413,9 @@ export function MannequinView() {
         console.warn("BodyParts3D linea alba failed", err);
       }
       try {
-        const handData = await loadBp3dHandIntrinsics();
+        const handRaw = await loadBp3dHandIntrinsics();
+        const officialHand = await loadOfficialHandBones().catch(() => null);
+        const handData = officialHand ? withOfficialHandIntrinsics(handRaw, officialHand) : handRaw;
         if (!skinCancelled) {
           const seatedHands = handSeat
             ? (fingerSeat ? applyFingerSeatToOrgans(applyArmChainSeatToOrgans(handData, handSeat), fingerSeat, handSeat) : applyArmChainSeatToOrgans(handData, handSeat))

@@ -28,10 +28,11 @@
  * Muscles that span joints blend between neighbouring segment transforms
  * over short bands at the shoulder, elbow and wrist (the same kind of
  * display-time blend already used at the knee and the cervical spine).
- * Trunk muscles that attach to the scapula or humerus (trapezius,
- * rhomboids, serratus, pectorals, latissimus) follow the lift by a
- * Shepard weight between moved and fixed official bones, so the
- * attachments do not tear. No volume is added.
+ * Muscles are not moved at the shoulder girdle: trunk/neck muscles stay
+ * put and arm muscles take the chain only below a wide taper under the
+ * acromion (girdleTaper), so the shoulder cap keeps its packed shape.
+ * The hand transform H is rigid (no forearm scale leaks into the hand).
+ * No volume is added.
  */
 import type { MakeHumanSkinData } from "./mh-skin.ts";
 import type { SkeletonData } from "./bp3d-bones.ts";
@@ -78,10 +79,6 @@ export type ArmSideSeat = {
 export type ArmChainSeat = {
   left: ArmSideSeat;
   right: ArmSideSeat;
-  /** Subsampled raw bone points for the trunk-muscle follow field. */
-  moved: Float32Array;
-  movedSide: Int8Array;
-  fixed: Float32Array;
 };
 
 const ID: Affine = { m: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] };
@@ -318,9 +315,13 @@ function sideSeat(
     px += x; py += y; pz += z; pn++;
   }
   const palmM: V3 = pn ? [px / pn, py / pn, pz / pn] : [Wm[0], Wm[1] - 0.05, Wm[2]];
+  // Rigid pre-pose of the hand (forearm rotations only, wrist on W4).
+  const R21 = mul3(R2, R1);
+  const R21W = [R21[0]! * W[0] + R21[1]! * W[1] + R21[2]! * W[2], R21[3]! * W[0] + R21[4]! * W[1] + R21[5]! * W[2], R21[6]! * W[0] + R21[7]! * W[1] + R21[8]! * W[2]];
+  const H0: Affine = { m: R21, t: [W4[0] - R21W[0]!, W4[1] - R21W[1]!, W4[2] - R21W[2]!] };
   const handF: number[] = [];
   for (let i = 0; i < hand.n; i += 2) {
-    const q = applyAffine(F, hand.pts[i * 3]!, hand.pts[i * 3 + 1]!, hand.pts[i * 3 + 2]!);
+    const q = applyAffine(H0, hand.pts[i * 3]!, hand.pts[i * 3 + 1]!, hand.pts[i * 3 + 2]!);
     handF.push(q[0], q[1], q[2]);
   }
   let cx = 0, cy = 0, cz = 0;
@@ -355,7 +356,9 @@ function sideSeat(
   for (let tw = tw0 - 8 * deg; tw <= tw0 + 8 * deg + 1e-9; tw += 4 * deg) {
     for (let a1 = -12; a1 <= 12; a1 += 6) for (let a2 = -12; a2 <= 12; a2 += 6) tryM(tw, a1 * deg, a2 * deg);
   }
-  const H = compose(about(best.m, W4), F);
+  // Rigid hand: rotation R3·R2·R1 about the wrist, wrist sent to W4. F's
+  // axial forearm scale must not squash the official hand bones.
+  const H = compose(about(best.m, W4), H0);
   return {
     side, L, U, F, H,
     yShoulder: S[1], yElbow: E[1], yWrist: W[1],
@@ -434,31 +437,7 @@ export function computeArmChainSeat(skin: MakeHumanSkinData, bones: SkeletonData
     const lM = sideSeat(skin, bones, "L", win(Math.round(r0.handCost.twistDeg / 10) * 10));
     [left, right] = l0.handCost.after + rM.handCost.after <= lM.handCost.after + r0.handCost.after ? [l0, rM] : [lM, r0];
   }
-  const moved: number[] = [];
-  const movedSide: number[] = [];
-  const fixed: number[] = [];
-  for (const b of bones.catalog) {
-    const isL = isScapula(b.english, "L") || isHumerus(b.english, "L");
-    const isR = isScapula(b.english, "R") || isHumerus(b.english, "R");
-    const armJoint = /^(shoulder|elbow|wrist)/.test(b.joint);
-    for (let i = 0; i < b.verts; i += 3) {
-      const s = (b.v0 + i) * 3;
-      const y = bones.positions[s + 1]!;
-      if (y < 0.85) continue;
-      if (isL || isR) {
-        moved.push(bones.positions[s]!, y, bones.positions[s + 2]!);
-        movedSide.push(isL ? 1 : -1);
-      } else if (!armJoint) {
-        fixed.push(bones.positions[s]!, y, bones.positions[s + 2]!);
-      }
-    }
-  }
-  return {
-    left, right,
-    moved: new Float32Array(moved),
-    movedSide: Int8Array.from(movedSide),
-    fixed: new Float32Array(fixed),
-  };
+  return { left, right };
 }
 
 function sideOf(joint: SkinBoneName): "L" | "R" | null {
@@ -491,119 +470,54 @@ export function applyArmChainSeatToSkeleton(data: SkeletonData, seat: ArmChainSe
   return { ...data, positions: dest };
 }
 
-type Grid = { cell: number; map: Map<number, number[]>; pts: Float32Array };
-function grid(pts: Float32Array, cell: number): Grid {
-  const map = new Map<number, number[]>();
-  for (let i = 0; i < pts.length / 3; i++) {
-    const k = key(Math.floor(pts[i * 3]! / cell), Math.floor(pts[i * 3 + 1]! / cell), Math.floor(pts[i * 3 + 2]! / cell));
-    let l = map.get(k);
-    if (!l) map.set(k, (l = []));
-    l.push(i);
-  }
-  return { cell, map, pts };
-}
-function key(a: number, b: number, c: number) {
-  return ((a + 512) * 1024 + (b + 512)) * 1024 + (c + 512);
-}
-function nearest(g: Grid, x: number, y: number, z: number, maxR: number, filter?: (i: number) => boolean): { d: number; i: number } {
-  const c = g.cell;
-  const ix = Math.floor(x / c), iy = Math.floor(y / c), iz = Math.floor(z / c);
-  const R = Math.ceil(maxR / c);
-  let best = maxR * maxR, bi = -1;
-  for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) for (let d = -R; d <= R; d++) {
-    const l = g.map.get(key(ix + a, iy + b, iz + d));
-    if (!l) continue;
-    for (const i of l) {
-      if (filter && !filter(i)) continue;
-      const dd = (g.pts[i * 3]! - x) ** 2 + (g.pts[i * 3 + 1]! - y) ** 2 + (g.pts[i * 3 + 2]! - z) ** 2;
-      if (dd < best) { best = dd; bi = i; }
-    }
-  }
-  return { d: Math.sqrt(best), i: bi };
-}
+/**
+ * Girdle taper (metres of packed Y below the humeral-head centre). The
+ * arm lift must not reach the shoulder cap: the packed girdle muscles
+ * (trapezius, levator, pectorals, deltoid origin on clavicle/acromion)
+ * already sit under the MH shoulder skin, and dragging them up 87 mm
+ * threw spikes above both shoulders (shot c06-arm-front-mus). The band
+ * is wide enough (> 1.5 × lift) that the vertical map stays monotone,
+ * so no muscle folds over itself.
+ */
+export const GIRDLE_TAPER_TOP_ABOVE_HEAD_M = 0.015;
+export const GIRDLE_TAPER_BAND_M = 0.2;
 
-/** Trunk muscles within this distance of the scapula/humerus may follow the lift. */
-export const TRUNK_FOLLOW_MAX_M = 0.12;
+/** 0 at and above the acromion level, 1 a band below it. */
+export function girdleTaper(seat: ArmSideSeat, y: number): number {
+  const top = seat.shoulderRaw[1] + GIRDLE_TAPER_TOP_ABOVE_HEAD_M;
+  return smooth01((top - y) / GIRDLE_TAPER_BAND_M);
+}
 
 function applyToCatalog(
   src: Float32Array,
-  catalog: ReadonlyArray<{ id: string; joint: SkinBoneName; v0: number; verts: number }>,
+  catalog: ReadonlyArray<{ joint: SkinBoneName; v0: number; verts: number }>,
   seat: ArmChainSeat,
-  trunkFollow: boolean,
 ): Float32Array {
   const dest = new Float32Array(src);
-  const gm = trunkFollow ? grid(seat.moved, 0.03) : null;
-  const gf = trunkFollow ? grid(seat.fixed, 0.03) : null;
-  // The follow field is smooth; evaluate it on a memoised 10 mm lattice
-  // and interpolate trilinearly (a per-vertex nearest search is slow).
-  const LAT = 0.01;
-  const memo = new Map<number, V3>();
-  const node = (ix: number, iy: number, iz: number): V3 => {
-    const k = key(ix, iy, iz);
-    const hit = memo.get(k);
-    if (hit) return hit;
-    const x = ix * LAT, y = iy * LAT, z = iz * LAT;
-    let v: V3 = [0, 0, 0];
-    if (gm && gf) {
-      const m = nearest(gm, x, y, z, TRUNK_FOLLOW_MAX_M);
-      if (m.i >= 0) {
-        const sd = seat.movedSide[m.i]! > 0 ? seat.left : seat.right;
-        const f = nearest(gf, x, y, z, TRUNK_FOLLOW_MAX_M);
-        const df = f.i < 0 ? TRUNK_FOLLOW_MAX_M : f.d;
-        const dm = Math.max(m.d, 1e-4);
-        let w = (df * df) / (df * df + dm * dm);
-        w *= 1 - smooth01((dm - 0.6 * TRUNK_FOLLOW_MAX_M) / (0.4 * TRUNK_FOLLOW_MAX_M));
-        v = [w * sd.L.t[0], w * sd.L.t[1], w * sd.L.t[2]];
-      }
-    }
-    memo.set(k, v);
-    return v;
-  };
-  const followAt = (x: number, y: number, z: number): V3 => {
-    const fx = x / LAT, fy = y / LAT, fz = z / LAT;
-    const ix = Math.floor(fx), iy = Math.floor(fy), iz = Math.floor(fz);
-    const tx = fx - ix, ty = fy - iy, tz = fz - iz;
-    const o: V3 = [0, 0, 0];
-    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let c = 0; c < 2; c++) {
-      const w = (a ? tx : 1 - tx) * (b ? ty : 1 - ty) * (c ? tz : 1 - tz);
-      if (w === 0) continue;
-      const v = node(ix + a, iy + b, iz + c);
-      o[0] += w * v[0]; o[1] += w * v[1]; o[2] += w * v[2];
-    }
-    return o;
-  };
   for (const e of catalog) {
+    // Trunk and neck muscles (trapezius, levator, pectorals, latissimus,
+    // serratus) are not moved at all.
     const side = sideOf(e.joint);
-    if (side) {
-      const s = side === "L" ? seat.left : seat.right;
-      for (let i = 0; i < e.verts; i++) {
-        const o = (e.v0 + i) * 3;
-        const q = blendedPoint(s, src[o]!, src[o + 1]!, src[o + 2]!);
-        dest[o] = q[0]; dest[o + 1] = q[1]; dest[o + 2] = q[2];
-      }
-      continue;
-    }
-    if (!trunkFollow || !gm || !gf) continue;
-    if (e.joint !== "thoracic" && e.joint !== "neck") continue;
+    if (!side) continue;
+    const s = side === "L" ? seat.left : seat.right;
     for (let i = 0; i < e.verts; i++) {
       const o = (e.v0 + i) * 3;
       const x = src[o]!, y = src[o + 1]!, z = src[o + 2]!;
-      if (y < 0.85) continue;
-      const f = followAt(x, y, z);
-      dest[o] = x + f[0];
-      dest[o + 1] = y + f[1];
-      dest[o + 2] = z + f[2];
+      const t = girdleTaper(s, y);
+      if (t <= 0) continue;
+      const q = blendedPoint(s, x, y, z);
+      dest[o] = x + t * (q[0] - x); dest[o + 1] = y + t * (q[1] - y); dest[o + 2] = z + t * (q[2] - z);
     }
   }
   return dest;
 }
 
 export function applyArmChainSeatToMuscles(data: MusclesData, seat: ArmChainSeat): MusclesData {
-  return { ...data, positions: applyToCatalog(data.positions, data.catalog, seat, true) };
+  return { ...data, positions: applyToCatalog(data.positions, data.catalog, seat) };
 }
 
 export function applyArmChainSeatToOrgans(data: OrgansData, seat: ArmChainSeat): OrgansData {
-  return { ...data, positions: applyToCatalog(data.positions, data.catalog, seat, false) };
+  return { ...data, positions: applyToCatalog(data.positions, data.catalog, seat) };
 }
 
 /* ------------------------------------------------------------------ */

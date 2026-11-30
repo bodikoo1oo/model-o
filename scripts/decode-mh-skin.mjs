@@ -113,4 +113,10 @@ const okCartilage = decodeAsset({
   magic: "ORG1",
   label: "BodyParts3D laryngeal cartilages",
 });
-if (!okSkin || !okBones || !okOrgans || !okMuscles || !okFat || !okViscera || !okLinea || !okHands || !okCartilage) process.exit(1);
+const okHandBones = decodeAsset({
+  b64Path: join(root, "public/bones/hand-bones.bin.b64"),
+  binPath: join(root, "public/bones/hand-bones.bin"),
+  magic: "BPS1",
+  label: "BodyParts3D official hand bones",
+});
+if (!okSkin || !okBones || !okOrgans || !okMuscles || !okFat || !okViscera || !okLinea || !okHands || !okCartilage || !okHandBones) process.exit(1);
