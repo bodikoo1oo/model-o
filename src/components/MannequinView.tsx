@@ -55,6 +55,7 @@ import { createMakeHumanSkin, loadMakeHumanSkin, MH_APOSE_ABD_DEG } from "@/mode
 import { attachBodyPartsSkeleton, createBoneMaterial, loadBodyPartsSkeleton, setHighlightedBone, type RealBoneHandle } from "@/model/bp3d-bones";
 import { attachHraOrgans, createOrganHighlightMaterial, loadHraOrgans, setHighlightedOrgan, type RealOrganHandle } from "@/model/hra-organs";
 import { loadBp3dViscera } from "@/model/bp3d-viscera";
+import { attachBp3dLineaAlba, loadBp3dLineaAlba } from "@/model/bp3d-linea-alba";
 import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
@@ -864,6 +865,7 @@ export function MannequinView() {
     let hasRealFat = false;
     const realOrganHi = createOrganHighlightMaterial();
     let realMuscles: RealMuscleHandle | null = null;
+    let realLineaAlba: RealOrganHandle | null = null;
     let hasRealMuscles = false;
     const realMuscleHi = createMuscleHighlightMaterial();
     let hasRealSkeleton = false;
@@ -1084,6 +1086,11 @@ export function MannequinView() {
         }
         tintMusclesByActivation(realMuscles.meshes, state.gaitPhase, selectedId);
       }
+      if (realLineaAlba) {
+        for (const mesh of realLineaAlba.meshes) {
+          mesh.visible = Boolean(state.layers.muscles);
+        }
+      }
 
       pelvis.updateMatrixWorld(true);
       for (const item of muscleLines) {
@@ -1236,12 +1243,21 @@ export function MannequinView() {
       } catch (err) {
         console.warn("BodyParts3D muscles failed, keeping schematic muscle lines", err);
       }
+      try {
+        const lineaData = await loadBp3dLineaAlba();
+        if (!skinCancelled) {
+          realLineaAlba = attachBp3dLineaAlba(skinJoints, lineaData, realMuscleHi);
+        }
+      } catch (err) {
+        console.warn("BodyParts3D linea alba failed", err);
+      }
       if (skinCancelled) {
         bodySkin?.dispose();
         realBones?.dispose();
         realOrgans?.dispose();
         realFat?.dispose();
         realMuscles?.dispose();
+        realLineaAlba?.dispose();
         return;
       }
       loop();
@@ -1273,6 +1289,7 @@ export function MannequinView() {
       if (wantOrgans && realOrgans) targets.push(...realOrgans.meshes);
       if (wantFat && realFat) targets.push(...realFat.meshes);
       if (wantMuscles && realMuscles) targets.push(...realMuscles.meshes);
+      if (wantMuscles && realLineaAlba) targets.push(...realLineaAlba.meshes);
       const hits = raycaster.intersectObjects(targets, false);
       if (hits.length) {
         const obj = hits[0].object;
@@ -1349,6 +1366,7 @@ export function MannequinView() {
       realOrgans?.dispose();
       realFat?.dispose();
       realMuscles?.dispose();
+      realLineaAlba?.dispose();
       realOrganHi.dispose();
       realMuscleHi.dispose();
       controls.dispose();

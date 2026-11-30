@@ -24,3 +24,5 @@ public/fat/fat.bin.gz
 # Generated from public/muscles/muscles.bin.b64 by scripts/decode-mh-skin.mjs
 public/muscles/muscles.bin
 public/muscles/muscles.bin.gz
+public/muscles/linea-alba.bin
+public/muscles/linea-alba.bin.gz

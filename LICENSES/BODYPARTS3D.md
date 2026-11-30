@@ -267,3 +267,35 @@ A thyroid *gland* mesh is not present in the BodyParts3D 4.0 or 3.0
 / cricothyroid muscles, thyrohyoid membrane and ligaments, and thyroid
 arteries). HuBMAP HRA v1.10 likewise has no thyroid gland. The gland is
 not invented here.
+
+## Linea alba
+
+The packed linea alba (`FMA 11336` / `FJ1448`) in
+`public/muscles/linea-alba.bin` comes from the same BodyParts3D 4.0 99%
+IS-A set, licensed CC BY 4.0, with the attribution above. It is stored
+as a git-friendly gzip+Base64 sidecar and attached into the muscles
+layer, with the same pale tendinous material as the calcaneal tendon.
+
+Placement uses the same crown-to-toe scale and regional female
+bone-field rigid Kabsch as the muscles, so official strip shape and
+width are kept. Vertices that still sit in front of the MakeHuman skin
+are capped to the local front minus 2 mm numerical clearance (not a
+published fascia-to-skin depth).
+
+The official width is checked against Beer et al. 2009 (*The normal
+width of the linea alba in nulliparous women*, Clin. Anat. 22:706–711;
+ultrasound, 150 nulliparous women aged 20–45 y, BMI < 30 kg/m²). Mean
+widths were 7 ± 5 mm at the xiphoid, 13 ± 7 mm at 3 cm above the
+umbilicus and 8 ± 6 mm at 2 cm below the umbilicus; the linea can be
+considered “normal” up to 15 mm, 22 mm and 16 mm at those stations
+(90th percentiles). The official mesh is not scaled to those means. The
+already-packed left and right rectus already meet at about this official
+width (~13–16 mm along most of the span); they are not pulled medially.
+The dark midline cleft in the wall view was the unfilled gap, not a
+wide diastasis.
+
+A named rectus sheath, and separate tendinous-intersection meshes, are
+not present in the BodyParts3D 4.0 or 3.0 99% sets (inscriptions are
+already part of the official rectus sheets; the xiphoid process is
+already packed with the skeleton). Those structures are not invented
+here.

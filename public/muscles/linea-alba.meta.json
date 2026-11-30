@@ -1,0 +1,120 @@
+{
+  "source": "BodyParts3D / Anatomography version 4.0, 99% polygon-reduced IS-A set, Database Center for Life Science (DBCLS)",
+  "license": "CC-BY-4.0",
+  "attribution": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International",
+  "license_note": "LICENSES/BODYPARTS3D.md",
+  "source_url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip",
+  "license_url": "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html",
+  "citation": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International",
+  "ansur_stature_m": 1.62843,
+  "scale": 0.9541116715460186,
+  "seat": {
+    "linea_alba": {
+      "kind": "bone_field_kabsch_then_skin_cap",
+      "slack_m": 0.002,
+      "slack_note": "2 mm numerical clearance versus local MakeHuman skin front, not a published fascia-to-skin depth",
+      "clamped_verts": 578,
+      "max_overshoot_mm": 15.06
+    }
+  },
+  "mh_umbilicus_y": 1.0,
+  "mh_umbilicus_note": "Anterior midline depression of the already-fitted MakeHuman female skin, used only to place the Beer et al. 2009 measurement stations. Not a published umbilicus height.",
+  "width_check": {
+    "citation": "Beer GM, Schuster A, Seifert B, Manestar M, Mihic-Probst D, Weber SA. 2009. The normal width of the linea alba in nulliparous women. Clin Anat 22:706–711. Ultrasound, n=150 nulliparous women aged 20–45 y, BMI < 30 kg/m². Mean ± SD and 90th-percentile ('normal up to') widths at the xiphoid, 3 cm above the umbilicus and 2 cm below the umbilicus. The official mesh is not scaled to those means.",
+    "stations": {
+      "xiphoid": {
+        "y": 1.1820089875169644,
+        "width_mm": 15.98,
+        "beer_mean_mm": 7,
+        "beer_sd_mm": 5,
+        "beer_p90_mm": 15
+      },
+      "supraumbilical_3cm": {
+        "y": 1.03,
+        "width_mm": 16.22,
+        "beer_mean_mm": 13,
+        "beer_sd_mm": 7,
+        "beer_p90_mm": 22
+      },
+      "infraumbilical_2cm": {
+        "y": 0.98,
+        "width_mm": 16.33,
+        "beer_mean_mm": 8,
+        "beer_sd_mm": 6,
+        "beer_p90_mm": 16
+      }
+    }
+  },
+  "missing_in_source": [
+    "rectus_sheath",
+    "tendinous_intersections_as_separate_mesh"
+  ],
+  "missing_in_source_note": "BodyParts3D 4.0 and 3.0 99% sets include the linea alba (FMA 11336 / FJ1448) and the xiphoid process (FMA 7488, already packed with the skeleton), but no named rectus sheath and no separate tendinous-intersection meshes (inscriptions are already part of the official rectus abdominis sheets). Those structures are not invented here.",
+  "verts": 1114,
+  "tris": 1990,
+  "organs": 1,
+  "index_format": "uint16-local",
+  "bytes": 25344,
+  "gzip_bytes": 17719,
+  "bbox": {
+    "miny": 0.8089812397956848,
+    "maxy": 1.182008981704712
+  },
+  "catalog": [
+    {
+      "id": "linea_alba",
+      "uk": "біла лінія живота",
+      "latin": "linea alba",
+      "english": "linea alba",
+      "ontology": "FMA:11336",
+      "fma": "FMA11336",
+      "parts": [
+        "FJ1448"
+      ],
+      "joint": "lumbar",
+      "jointIndex": 1,
+      "v0": 0,
+      "verts": 1114,
+      "i0": 0,
+      "indices": 5970,
+      "centroid": [
+        -0.0005637916593207341,
+        1.0154222578625913,
+        0.14278988064172918
+      ],
+      "bbox": {
+        "min": [
+          -0.009019222615398267,
+          0.8089812531110845,
+          0.08228363126977248
+        ],
+        "max": [
+          0.007688618911074795,
+          1.1820089875169644,
+          0.1636196117401123
+        ]
+      }
+    }
+  ],
+  "joints": [
+    "pelvis",
+    "lumbar",
+    "thoracic",
+    "neck",
+    "head",
+    "shoulderL",
+    "elbowL",
+    "wristL",
+    "shoulderR",
+    "elbowR",
+    "wristR",
+    "hipL",
+    "kneeL",
+    "ankleL",
+    "ballL",
+    "hipR",
+    "kneeR",
+    "ankleR",
+    "ballR"
+  ]
+}

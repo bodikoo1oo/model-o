@@ -95,4 +95,10 @@ const okViscera = decodeAsset({
   magic: "ORG1",
   label: "BodyParts3D viscera",
 });
-if (!okSkin || !okBones || !okOrgans || !okMuscles || !okFat || !okViscera) process.exit(1);
+const okLinea = decodeAsset({
+  b64Path: join(root, "public/muscles/linea-alba.bin.b64"),
+  binPath: join(root, "public/muscles/linea-alba.bin"),
+  magic: "ORG1",
+  label: "BodyParts3D linea alba",
+});
+if (!okSkin || !okBones || !okOrgans || !okMuscles || !okFat || !okViscera || !okLinea) process.exit(1);
