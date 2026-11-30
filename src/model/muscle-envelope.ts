@@ -35,22 +35,19 @@ import type { MakeHumanSkinData } from "./mh-skin.ts";
 import type { MusclesData, MuscleCatalogEntry } from "./bp3d-muscles.ts";
 import type { OrgansData } from "./hra-organs.ts";
 import { SKIN_BONES } from "./body-skin.ts";
+import {
+  BURBRIDGE_GLUTEAL_SAT_M,
+  TUGRUL_VENTROGLUTEAL_SAT_M,
+  AKYER_THIGH_SAT_M,
+  AKYER_CALF_SAT_M,
+} from "./derived-sat.ts";
+
+export { BURBRIDGE_GLUTEAL_SAT_M, TUGRUL_VENTROGLUTEAL_SAT_M, AKYER_THIGH_SAT_M, AKYER_CALF_SAT_M };
 
 /** Lemon, Kelly, Gappy, Meram & Paxton 2021. Skin surface to anterior sternal cortex, women n=21, 12.98 ± 5.96 mm. */
 export const LEMON_STERNUM_SKIN_TO_CORTEX_M = 0.01298;
 /** Serup 1984, Acta Derm. Venereol. 64: 35–40. Dorsal middle phalanx, 22 women, 1.7 mm. */
 export const SERUP_FINGER_DORSAL_M = 0.0017;
-/** Burbridge 2007, Can Assoc Radiol J 58(2):72–75. Pelvic CT, female n=148, mean
- *  gluteal-region subcutaneous fat thickness 33.2 mm. Used as the muscle-to-skin
- *  target at the dorsogluteal / buttock pole (gluteus maximus). Official HRA fat
- *  has no gluteal sheet (abdominal + breast only), so this clearance is empty
- *  SAT, not invented tissue. */
-export const BURBRIDGE_GLUTEAL_SAT_M = 0.0332;
-/** Tuğrul, Khorshid & Tunçyürek 2020, J. Human Sciences 17:900–910. Ultrasound,
- *  ventrogluteal injection site, 75 women, subcutaneous tissue 17.04 ± 8.20 mm.
- *  Used for gluteus medius / minimus (lateral hip), not the buttock pole. */
-export const TUGRUL_VENTROGLUTEAL_SAT_M = 0.01704;
-
 export const MUSCLE_ENVELOPE_MARGIN_M = {
   trunk: LEMON_STERNUM_SKIN_TO_CORTEX_M,
   shoulder: LEMON_STERNUM_SKIN_TO_CORTEX_M,
@@ -354,7 +351,12 @@ function marginFor(joint: string, id = ""): number | null {
   if (/gluteus_maximus/.test(id)) return BURBRIDGE_GLUTEAL_SAT_M;
   if (/gluteus_medius|gluteus_minimus/.test(id)) return TUGRUL_VENTROGLUTEAL_SAT_M;
   if (joint.startsWith("wrist")) return MUSCLE_ENVELOPE_MARGIN_M.hand;
-  if (joint.startsWith("shoulder") || joint.startsWith("elbow")) return MUSCLE_ENVELOPE_MARGIN_M.upper_limb;
+  // Arms: poke-only later. Official TARO nearly fills the MH arm, and a
+  // Lemon 13 mm both-sides cap had squashed mid-arm AP (packed 87 mm
+  // to seated 66 mm at Y=1100).
+  if (joint.startsWith("shoulder") || joint.startsWith("elbow")) return 0.002;
+  if (joint.startsWith("hip")) return AKYER_THIGH_SAT_M;
+  if (joint.startsWith("knee")) return AKYER_CALF_SAT_M;
   return MUSCLE_ENVELOPE_MARGIN_M.trunk;
 }
 
@@ -405,25 +407,161 @@ function limitBandSlope(bandDz: Map<number, number>, maxSlope = OFFSET_SLOPE, ba
   }
 }
 
-type ZBand = { zmin: number; zmax: number; sz: number; n: number };
+type ZBand = { zmin: number; zmax: number; xmin: number; xmax: number; sz: number; n: number };
 
 function muscleYBands(pos: Float32Array, muscle: MuscleCatalogEntry): Map<number, ZBand> {
   const bands = new Map<number, ZBand>();
   for (let i = 0; i < muscle.verts; i++) {
     const s = (muscle.v0 + i) * 3;
-    const y = pos[s + 1]!, z = pos[s + 2]!;
+    const x = pos[s]!, y = pos[s + 1]!, z = pos[s + 2]!;
     const k = Math.floor(y / Y_BAND_M);
     let b = bands.get(k);
     if (!b) {
-      b = { zmin: Infinity, zmax: -Infinity, sz: 0, n: 0 };
+      b = { zmin: Infinity, zmax: -Infinity, xmin: Infinity, xmax: -Infinity, sz: 0, n: 0 };
       bands.set(k, b);
     }
     if (z < b.zmin) b.zmin = z;
     if (z > b.zmax) b.zmax = z;
+    if (x < b.xmin) b.xmin = x;
+    if (x > b.xmax) b.xmax = x;
     b.sz += z;
     b.n += 1;
   }
   return bands;
+}
+
+const ANTERIOR_LEG_RE =
+  /rectus_femoris|vastus_|sartorius|tibialis_anterior|extensor_digitorum_longus|extensor_hallucis_longus/;
+const POSTERIOR_LEG_RE = /biceps_femoris|semitendinosus|semimembranosus|gastrocnemius|soleus/;
+
+function isLegSlideJoint(joint: string) {
+  return joint === "hipL" || joint === "hipR" || joint === "kneeL" || joint === "kneeR";
+}
+
+function applyBandShift(
+  pos: Float32Array,
+  muscle: MuscleCatalogEntry,
+  bandDx: Map<number, number>,
+  bandDz: Map<number, number>,
+) {
+  const keys = new Set([...bandDx.keys(), ...bandDz.keys()]);
+  if (!keys.size) return;
+  const dxs = new Map(bandDx);
+  const dzs = new Map(bandDz);
+  for (const k of keys) {
+    if (!dxs.has(k)) dxs.set(k, 0);
+    if (!dzs.has(k)) dzs.set(k, 0);
+  }
+  limitBandSlope(dxs);
+  limitBandSlope(dzs);
+  for (let i = 0; i < muscle.verts; i++) {
+    const s = (muscle.v0 + i) * 3;
+    const k = Math.floor(pos[s + 1]! / Y_BAND_M);
+    const dx = dxs.get(k) ?? 0;
+    const dz = dzs.get(k) ?? 0;
+    if (dx) pos[s] += dx;
+    if (dz) pos[s + 2] += dz;
+  }
+}
+
+/** Thickness-preserving lateral translation of a same-side thigh or
+ *  shank group: if the group's medial edge pokes through the skin,
+ *  shift the whole Y-band out (clamped so the lateral edge stays 2 mm
+ *  inside). Does not shrink a group that only pokes laterally — that
+ *  leftover is a poke cap, not a translation. */
+function limbGroupLateralAlign(
+  pos: Float32Array,
+  catalog: MuscleCatalogEntry[],
+  joint: string,
+  useGrid: Map<number, Cell>,
+  torso: Map<number, Cell>,
+) {
+  const members = catalog.filter((m) => m.joint === joint);
+  if (!members.length) return;
+  const sign = sideSign(joint, members[0]!.id);
+  if (sign === 0) return;
+  const union = new Map<number, ZBand>();
+  for (const m of members) {
+    const bands = muscleYBands(pos, m);
+    for (const [k, b] of bands) {
+      let u = union.get(k);
+      if (!u) {
+        u = { ...b };
+        union.set(k, u);
+      } else {
+        if (b.zmin < u.zmin) u.zmin = b.zmin;
+        if (b.zmax > u.zmax) u.zmax = b.zmax;
+        if (b.xmin < u.xmin) u.xmin = b.xmin;
+        if (b.xmax > u.xmax) u.xmax = b.xmax;
+        u.n += b.n;
+      }
+    }
+  }
+  const bandDx = new Map<number, number>();
+  const POKE = 0.002;
+  for (const [k, b] of union) {
+    if (b.n < 16) continue;
+    const y = (k + 0.5) * Y_BAND_M;
+    const xMid = (b.xmin + b.xmax) / 2;
+    const skinFb = columnFor(useGrid, torso, xMid, y, joint);
+    if (!skinFb || skinFb.zmax - skinFb.zmin < minSlabM(joint)) continue;
+    let dx = 0;
+    if (sign > 0) {
+      if (b.xmin < skinFb.xmin + POKE) dx = skinFb.xmin + POKE - b.xmin;
+      if (b.xmax + dx > skinFb.xmax - POKE) dx = Math.min(dx, (skinFb.xmax - POKE) - b.xmax);
+    } else {
+      if (b.xmax > skinFb.xmax - POKE) dx = (skinFb.xmax - POKE) - b.xmax;
+      if (b.xmin + dx < skinFb.xmin + POKE) dx = Math.max(dx, (skinFb.xmin + POKE) - b.xmin);
+    }
+    if (Math.abs(dx) > 0.001) bandDx.set(k, dx);
+  }
+  if (!bandDx.size) return;
+  for (const k of union.keys()) if (!bandDx.has(k)) bandDx.set(k, 0);
+  limitBandSlope(bandDx);
+  for (const m of members) {
+    for (let i = 0; i < m.verts; i++) {
+      const s = (m.v0 + i) * 3;
+      const d = bandDx.get(Math.floor(pos[s + 1]! / Y_BAND_M));
+      if (d) pos[s] += d;
+    }
+  }
+}
+
+/** Y-band sagittal fill for named anterior / posterior leg muscles,
+ *  toward skin ± the cited SAT cap, slope-limited so attachments do
+ *  not jump. Official meshes are translated per band, not grown. */
+function limbSagittalFill(
+  pos: Float32Array,
+  muscle: MuscleCatalogEntry,
+  margin: number,
+  useGrid: Map<number, Cell>,
+  torso: Map<number, Cell>,
+) {
+  const anterior = ANTERIOR_LEG_RE.test(muscle.id);
+  const posterior = POSTERIOR_LEG_RE.test(muscle.id);
+  if (!anterior && !posterior) return;
+  const bands = muscleYBands(pos, muscle);
+  const bandDz = new Map<number, number>();
+  for (const [k, b] of bands) {
+    if (b.n < 8) continue;
+    const y = (k + 0.5) * Y_BAND_M;
+    const xMid = (b.xmin + b.xmax) / 2;
+    const skinFb = columnFor(useGrid, torso, xMid, y, muscle.joint);
+    if (!skinFb || skinFb.zmax - skinFb.zmin < minSlabM(muscle.joint)) continue;
+    if (skinFb.zmax - margin <= skinFb.zmin + margin) continue;
+    let dz = 0;
+    if (anterior) {
+      const t = skinFb.zmax - margin;
+      if (b.zmax < t) dz = t - b.zmax;
+    } else {
+      const t = skinFb.zmin + margin;
+      if (b.zmin > t) dz = t - b.zmin;
+    }
+    if (Math.abs(dz) > 0.001) bandDz.set(k, dz);
+  }
+  if (!bandDz.size) return;
+  for (const [k, b] of bands) if (b.n >= 8 && !bandDz.has(k)) bandDz.set(k, 0);
+  applyBandShift(pos, muscle, new Map(), bandDz);
 }
 
 /**
@@ -610,7 +748,15 @@ export function seatMusclesInsideEnvelope(
         // Y-band slide. A low-frequency field here dragged the gluteal
         // pole forward from a more anterior lateral cell.
       } else if (z < zMin && zMin < zMax) {
-        nz = zMin;
+        // Limbs: poke-only (2 mm inside the local back skin). A SAT or
+        // Lemon fill here had bunched official bellies or, on the arm,
+        // squashed AP. Y-band slides handle the SAT-target fill.
+        if (isLimbJoint(muscle.joint)) {
+          const pokeMin = skinFb.zmin + 0.002;
+          if (z < pokeMin) nz = pokeMin;
+        } else {
+          nz = zMin;
+        }
       }
       if (sign !== 0) {
         const lat = sign > 0 ? skinFb.xmax : -skinFb.xmin;
@@ -789,6 +935,24 @@ export function seatMusclesInsideEnvelope(
   // follower vertex takes a tapered share of its nearest same-side
   // leader's packed-to-seated delta. Distal insertions (far from the
   // packed contact) stay put. No volume is invented.
+  // Legs: official TARO thigh/calf bulk is not squashed in AP, but it
+  // sits bunched in the middle of the wider MH limb (shot 213). A
+  // medial group shift (calf was ~20 mm through the medial skin) plus
+  // a SAT-capped sagittal fill of quads / hamstrings / tibialis /
+  // gastroc seats the official meshes toward skin minus Akyer SAT
+  // without inventing volume. Arms stay poke-only (pose mismatch).
+  for (const joint of ["hipL", "hipR", "kneeL", "kneeR"] as const) {
+    const useGrid = skinGridFor(joint, torso, armL, armR, legL, legR);
+    limbGroupLateralAlign(pos, muscles.catalog, joint, useGrid, torso);
+  }
+  for (const muscle of muscles.catalog) {
+    if (!isLegSlideJoint(muscle.joint)) continue;
+    const margin = marginFor(muscle.joint, muscle.id);
+    if (margin == null) continue;
+    const useGrid = skinGridFor(muscle.joint, torso, armL, armR, legL, legR);
+    limbSagittalFill(pos, muscle, margin, useGrid, torso);
+  }
+
   followPackedNeighbors(
     muscles.positions,
     pos,
@@ -803,7 +967,7 @@ export function seatMusclesInsideEnvelope(
     margin_hand_mm: MUSCLE_ENVELOPE_MARGIN_M.hand * 1000,
     margin_gluteal_sat_mm: BURBRIDGE_GLUTEAL_SAT_M * 1000,
     margin_source:
-      "Lemon et al. 2021, 12.98 mm skin-to-anterior-sternal-cortex (women n=21), already cited as SOFT_TISSUE_M.sternum; Serup 1984, 1.7 mm, already cited for the dorsal fingers; Burbridge 2007, 33.2 mm female gluteal SAT (CT, n=148) for gluteus maximus; Tuğrul et al. 2020, 17.04 mm female ventrogluteal SAT (ultrasound, n=75) for gluteus medius/minimus. Official HRA fat posterior surface is the cap where that mesh is present (abdomen and breast only; no gluteal fat sheet).",
+      "Lemon et al. 2021, 12.98 mm skin-to-anterior-sternal-cortex (women n=21), already cited as SOFT_TISSUE_M.sternum; Serup 1984, 1.7 mm, already cited for the dorsal fingers; Burbridge 2007, 33.2 mm female gluteal SAT (CT, n=148) for gluteus maximus; Tuğrul et al. 2020, 17.04 mm female ventrogluteal SAT (ultrasound, n=75) for gluteus medius/minimus; Akyer et al. 2014, ultrasound, 50 women 20–70 y, mid-thigh SAT 15.0 mm and calf SAT 11.1 mm for the leg envelope. Arms use a 2 mm poke-only cap (official bulk already fills the MH arm; a Lemon both-sides cap had squashed mid-arm AP). Official HRA fat posterior surface is the cap where that mesh is present (abdomen and breast only; no gluteal fat sheet).",
     moved_verts: movedN,
     considered_verts: considered,
     max_pull_mm: maxPull * 1000,

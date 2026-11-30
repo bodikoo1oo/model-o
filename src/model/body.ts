@@ -119,6 +119,12 @@ export const CHEST_HEIGHT_MM = 1171.64;
  * buttocks prominence. */
 export const WAIST_HEIGHT_OMPHALION_MM = 980.15;
 export const BUTTOCK_HEIGHT_MM = 833.74;
+/** ANSUR II women, public working data, n=1986, same file as DEPTH
+ * (Gordon et al. 2014, NATICK/TR-15/007). Vertical distance from the
+ * standing surface to the crotch and to the midpoint of the right
+ * patella. Mid-thigh depth in tests uses the midpoint of these two. */
+export const CROTCH_HEIGHT_MM = 782.32;
+export const KNEE_HEIGHT_MIDPATELLA_MM = 449.05;
 /** ANSUR II women, public working data, n=1986, same file as chest
  * breadth/depth (Gordon et al. 2014, NATICK/TR-15/007). The
  * interpupillarybreadth column is stored in tenths of a millimetre;
