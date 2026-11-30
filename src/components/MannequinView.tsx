@@ -53,7 +53,7 @@ import { useModel, numSlot, type Layers } from "@/model/store";
 import { createSkinnedBody, type BodySkinHandle } from "@/model/body-skin";
 import { createMakeHumanSkin, loadMakeHumanSkin, MH_APOSE_ABD_DEG } from "@/model/mh-skin";
 import { attachBodyPartsSkeleton, createBoneMaterial, loadBodyPartsSkeleton, setHighlightedBone, type RealBoneHandle } from "@/model/bp3d-bones";
-import { createDepthOccluderMaterial, isDepthOccluderFma } from "@/model/depth-occluders";
+import { createDepthOccluderMaterial, occluderMode } from "@/model/depth-occluders";
 import { attachHraOrgans, createOrganHighlightMaterial, loadHraOrgans, setHighlightedOrgan, type RealOrganHandle } from "@/model/hra-organs";
 import { loadBp3dViscera } from "@/model/bp3d-viscera";
 import { attachBp3dLineaAlba, loadBp3dLineaAlba, seatLineaAlbaOnRectus } from "@/model/bp3d-linea-alba";
@@ -1133,22 +1133,33 @@ export function MannequinView() {
         }
       }
       // Official cranial vault, sternum and femurs write depth (no color)
-      // when muscles are shown without bones, so the eyes cannot leak
-      // through the open cranium in a back view (shot 164) and the
-      // jugular notch / trochanter do not read as black holes.
+      // only in muscle-only views, so the eyes cannot leak through the
+      // open cranium from the back (shot 164). When skin or fat is on,
+      // a depth-only vault read as a black crown (shot 255): show the
+      // official skull in bone colour instead, and skip the femur /
+      // sternum occluders so they do not punch black ovals through SAT.
       if (realBones) {
         const musclesOn = Boolean(state.layers.muscles);
         const bonesOn = Boolean(state.layers.bones);
+        const skinOn = Boolean(state.layers.skin);
+        const fatOn = Boolean(state.layers.fat);
         for (const mesh of realBones.meshes) {
           const fma = (mesh.userData.bone as { fma?: string } | undefined)?.fma;
-          const occlude = musclesOn && !bonesOn && isDepthOccluderFma(fma);
-          if (occlude) {
+          const mode = occluderMode({ musclesOn, bonesOn, skinOn, fatOn, fma });
+          const base = mesh.userData.baseMaterial as THREE.Material | undefined;
+          if (mode === "depth") {
             mesh.visible = true;
             mesh.material = depthOccluderMat;
             mesh.castShadow = false;
+          } else if (mode === "boneColor") {
+            mesh.visible = true;
+            if (base) mesh.material = base;
+            mesh.castShadow = false;
           } else if (bonesOn) {
-            mesh.material = mesh.userData.baseMaterial as THREE.Material;
+            if (base) mesh.material = base;
             mesh.castShadow = true;
+          } else if (base) {
+            mesh.material = base;
           }
         }
       }

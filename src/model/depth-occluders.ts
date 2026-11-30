@@ -1,9 +1,14 @@
 /**
  * Official BP3D bones used as depth-only occluders when the muscle
- * layer is on and the bone layer is off. They write depth but no
- * color, so they do not invent visible tissue: they only stop
- * see-through leaks (eyes through the empty cranium in a back view,
- * the sternal notch, the greater trochanter).
+ * layer is on and the bone, skin and fat layers are off. They write
+ * depth but no color, so they do not invent visible tissue: they only
+ * stop see-through leaks (eyes through the empty cranium in a back
+ * view, the sternal notch, the greater trochanter).
+ *
+ * When skin or fat is on, a depth-only vault writes a black cranial
+ * cavity through the ghost skin (shot 255). In that case the official
+ * cranial vault is shown in bone colour instead; femur and sternum
+ * occluders are skipped so they do not punch black ovals through SAT.
  *
  * FMA ids are the official BodyParts3D 4.0 99% catalog keys.
  */
@@ -40,6 +45,31 @@ const ALL = new Set<string>([
 
 export function isDepthOccluderFma(fma: string | undefined | null): boolean {
   return Boolean(fma && ALL.has(fma));
+}
+
+const CRANIUM = new Set<string>(CRANIUM_OCCLUDER_FMA);
+
+export function isCraniumOccluderFma(fma: string | undefined | null): boolean {
+  return Boolean(fma && CRANIUM.has(fma));
+}
+
+export type OccluderMode = "depth" | "boneColor" | "off";
+
+/** Depth-only only in muscle-only views. Bone-coloured official skull
+ *  when skin or fat is on and bones are off. */
+export function occluderMode(opts: {
+  musclesOn: boolean;
+  bonesOn: boolean;
+  skinOn: boolean;
+  fatOn: boolean;
+  fma: string | undefined | null;
+}): OccluderMode {
+  if (opts.bonesOn || !isDepthOccluderFma(opts.fma)) return "off";
+  if (opts.skinOn || opts.fatOn) {
+    return isCraniumOccluderFma(opts.fma) ? "boneColor" : "off";
+  }
+  if (opts.musclesOn) return "depth";
+  return "off";
 }
 
 export function createDepthOccluderMaterial(): THREE.MeshBasicMaterial {

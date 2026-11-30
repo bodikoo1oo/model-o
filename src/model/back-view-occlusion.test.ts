@@ -15,6 +15,7 @@ import {
   isOccludedFromBack,
   CRANIUM_OCCLUDER_FMA,
   isDepthOccluderFma,
+  occluderMode,
 } from "./depth-occluders.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -26,6 +27,18 @@ describe("back-view head occlusion", () => {
     assert.ok(isDepthOccluderFma("FMA7486"));
     assert.ok(isDepthOccluderFma("FMA24475"));
     assert.equal(isDepthOccluderFma("FMA24478"), false); // tibia is not an occluder
+  });
+
+  it("uses depth-only occluders only in muscle-only views, and bone colour for the skull when skin or fat is on", () => {
+    const base = { musclesOn: true, bonesOn: false, skinOn: false, fatOn: false, fma: "FMA52735" };
+    assert.equal(occluderMode(base), "depth");
+    assert.equal(occluderMode({ ...base, fma: "FMA24475" }), "depth");
+    assert.equal(occluderMode({ ...base, skinOn: true }), "boneColor");
+    assert.equal(occluderMode({ ...base, fatOn: true }), "boneColor");
+    assert.equal(occluderMode({ ...base, skinOn: true, fma: "FMA24475" }), "off");
+    assert.equal(occluderMode({ ...base, skinOn: true, fma: "FMA7486" }), "off");
+    assert.equal(occluderMode({ ...base, bonesOn: true, skinOn: true }), "off");
+    assert.equal(occluderMode({ ...base, musclesOn: false }), "off");
   });
 
   it("hides every seated HRA eye vertex behind the official cranial vault from the back", () => {
