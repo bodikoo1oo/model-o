@@ -35,8 +35,8 @@ import type { OrgansData } from "./hra-organs.ts";
 import { makeMeshSdf } from "./mesh-sdf.ts";
 import { lineCrossings, meshOf } from "./kidney-seat.ts";
 import {
-  alignRibEndsToSternum, applyWallFieldsToMuscles, fitChestWallInSkin, frontLines, seatPectoralsOnChestWall, skinFront,
-  PEC_CLEARANCE_M, PEC_MAJOR, WALL_RIBS, type ChestWallReport, type RibAlign,
+  alignRibEndsToSternum, applyWallFieldsToMuscles, fitChestWallInSkin, frontLines, invertedFaces, seatPectoralsOnChestWall, skinFront,
+  MARGIN_SHEETS, PEC_CLEARANCE_M, PEC_MAJOR, WALL_RIBS, type ChestWallReport, type RibAlign,
 } from "./chest-wall-seat.ts";
 
 const PUB = join(dirname(fileURLToPath(import.meta.url)), "../../public");
@@ -173,6 +173,23 @@ describe("anterior chest wall inside the skin, pectorals in front of it", () => 
         console.log(`${tag} ${id}: over cartilage/sternum ${n} lines, < 1 mm in front ${bad}, worst ${mm(worst)} mm, outside skin ${out}`);
         if (tag === "after") { assert.ok(n > 1000); assert.equal(bad, 0, `${id}: ${bad} lines, worst ${mm(worst)} mm`); assert.equal(out, 0); }
       }
+    }
+  });
+
+  it("no fold-overs: pectoralis major / rectus / external oblique have ≤ 0.5 % inverted faces and no more than before the seat (5ae6424 left 455/479 in pec major)", () => {
+    const flips = (A: MusclesData, B: MusclesData, e: MusclesData["catalog"][number]) => {
+      let n = 0;
+      const nrm = (P: Float32Array, f: number) => { const a = (e.v0 + A.indices[e.i0 + f * 3]!) * 3, b = (e.v0 + A.indices[e.i0 + f * 3 + 1]!) * 3, c = (e.v0 + A.indices[e.i0 + f * 3 + 2]!) * 3; const u = [P[b]! - P[a]!, P[b + 1]! - P[a + 1]!, P[b + 2]! - P[a + 2]!], v = [P[c]! - P[a]!, P[c + 1]! - P[a + 1]!, P[c + 2]! - P[a + 2]!]; return [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!]; };
+      for (let f = 0; f < e.indices / 3; f++) { const p = nrm(A.positions, f), q = nrm(B.positions, f); if (p[0]! * q[0]! + p[1]! * q[1]! + p[2]! * q[2]! < 0) n++; }
+      return n;
+    };
+    console.log(`fold relaxation (seeds before -> after): ${JSON.stringify(report.foldFaces)}`);
+    for (const id of [...PEC_MAJOR, ...MARGIN_SHEETS]) {
+      const e = muscles.catalog.find((m) => m.id === id)!, nf = e.indices / 3;
+      const a = invertedFaces(before0, e).length, b = invertedFaces(muscles, e).length;
+      console.log(`${id}: inverted faces ${a} -> ${b} of ${nf} (${(100 * b / nf).toFixed(2)} %); faces turned > 90° vs the seat's input ${flips(before0, muscles, e)}`);
+      assert.ok(b <= 0.005 * nf, `${id}: ${b} inverted`);
+      assert.ok(b <= a, `${id}: ${a} -> ${b}`);
     }
   });
 });

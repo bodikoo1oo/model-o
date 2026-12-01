@@ -72,6 +72,13 @@ type Pts = { positions: Float32Array; catalog: { v0: number; verts: number }[] }
 const s = LINE_STEP_M;
 const key = (i: number, j: number) => i * 65536 + j;
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+/** A per-2-mm-bin map read linearly between bins (t in bin units), so the carry has no step at bin edges. */
+const lerpBins = (m: Map<number, number>, t: number): number | undefined => {
+  const i = Math.floor(t), u = t - i, a = m.get(i), b = m.get(i + 1);
+  if (a === undefined) return u > 0.5 ? b : undefined;
+  if (b === undefined) return u <= 0.5 ? a : undefined;
+  return a + (b - a) * u;
+};
 
 /** Skin lines are offset off the grid so the midline seam (x = 0 exactly) never falls on a line. */
 export const SKIN_LINE_OFFSET: readonly [number, number] = [0.37 * LINE_STEP_M, 0.29 * LINE_STEP_M];
@@ -94,24 +101,67 @@ export function frontLines(meshes: Mesh[]): Map<number, number> {
   return out;
 }
 
-/** Smooth field ≥ every source: max over sources of p·exp(−r²/2σ²), on the line grid, bilinear between. */
-export function gaussMaxField(src: Map<number, number>, sigma: number): (x: number, y: number) => number {
-  const R = Math.ceil((3 * sigma) / s), G = new Map<number, number>();
-  for (const [k, p] of src) {
-    if (!(p > 0)) continue;
-    const i0 = Math.floor(k / 65536), j0 = k - i0 * 65536;
-    for (let di = -R; di <= R; di++) for (let dj = -R; dj <= R; dj++) {
-      const r2 = (di * di + dj * dj) * s * s, v = p * Math.exp(-r2 / (2 * sigma * sigma));
-      if (v < 1e-5) continue;
-      const kk = key(i0 + di, j0 + dj);
-      if (v > (G.get(kk) ?? 0)) G.set(kk, v);
+/** Dense grid around a set of line sources, padded by R lines. */
+function denseGrid(src: Map<number, number>, R: number) {
+  let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
+  for (const k of src.keys()) { const i = Math.floor(k / 65536), j = k - i * 65536; i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
+  i0 -= R; i1 += R; j0 -= R; j1 += R;
+  const W = i1 - i0 + 1, H = j1 - j0 + 1;
+  return { i0, j0, W, H, at: (i: number, j: number) => (i < i0 || i > i1 || j < j0 || j > j1 ? -1 : (i - i0) * H + (j - j0)) };
+}
+/** One separable pass along i (axis 0) or j (axis 1): out = op over |d| ≤ R of g[d]·in. */
+function pass(a: Float64Array, W: number, H: number, g: Float64Array, R: number, axis: 0 | 1, max: boolean): Float64Array {
+  const out = new Float64Array(a.length);
+  for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) {
+    let acc = 0;
+    for (let d = -R; d <= R; d++) {
+      const ii = axis === 0 ? i + d : i, jj = axis === 1 ? j + d : j;
+      if (ii < 0 || ii >= W || jj < 0 || jj >= H) continue;
+      const v = a[ii * H + jj]! * g[d + R]!;
+      if (max) { if (v > acc) acc = v; } else acc += v;
     }
+    out[i * H + j] = acc;
   }
+  return out;
+}
+const kernel = (sigma: number, R: number) => { const g = new Float64Array(2 * R + 1); for (let d = -R; d <= R; d++) g[d + R] = Math.exp(-(d * d * s * s) / (2 * sigma * sigma)); return g; };
+/** Bilinear read of a line function, skipping lines where it is NaN. */
+function bilinear(at: (i: number, j: number) => number): (x: number, y: number) => number {
   return (x, y) => {
     const fx = x / s, fy = y / s, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
-    const g = (a: number, b: number) => G.get(key(a, b)) ?? 0;
-    return (1 - u) * (1 - v) * g(i, j) + u * (1 - v) * g(i + 1, j) + (1 - u) * v * g(i, j + 1) + u * v * g(i + 1, j + 1);
+    const q = [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)], w = [(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v];
+    let a = 0, b = 0;
+    for (let n = 0; n < 4; n++) if (Number.isFinite(q[n]!)) { a += w[n]! * q[n]!; b += w[n]!; }
+    return b > 0 ? a / b : NaN;
   };
+}
+
+/** Smooth field ≥ every source: max over sources of p·exp(−r²/2σ²), on the line grid, bilinear between (separable: the kernel is a product). */
+export function gaussMaxField(src: Map<number, number>, sigma: number): (x: number, y: number) => number {
+  const R = Math.ceil((3 * sigma) / s);
+  if (!src.size) return () => 0;
+  const G = denseGrid(src, R), a = new Float64Array(G.W * G.H), g = kernel(sigma, R);
+  for (const [k, p] of src) { if (!(p > 0)) continue; const i = Math.floor(k / 65536), c = G.at(i, k - i * 65536); a[c] = Math.max(a[c]!, p); }
+  const out = pass(pass(a, G.W, G.H, g, R, 0, true), G.W, G.H, g, R, 1, true);
+  return bilinear((i, j) => { const c = G.at(i, j); const v = c < 0 ? 0 : out[c]!; return v < 1e-5 ? 0 : v; });
+}
+
+/** Thinning fields under the skin are smoothed over this (m). */
+export const THIN_SIGMA_M = 0.01;
+/** Normalised Gaussian average of line values, bilinear between lines; NaN away from every source. */
+export function gaussAvgField(src: Map<number, number>, sigma: number): (x: number, y: number) => number {
+  const R = Math.ceil((3 * sigma) / s);
+  if (!src.size) return () => NaN;
+  const G = denseGrid(src, R), a = new Float64Array(G.W * G.H), w = new Float64Array(G.W * G.H), g = kernel(sigma, R);
+  for (const [k, p] of src) { const i = Math.floor(k / 65536), c = G.at(i, k - i * 65536); a[c] = p; w[c] = 1; }
+  const A = pass(pass(a, G.W, G.H, g, R, 0, false), G.W, G.H, g, R, 1, false), Wt = pass(pass(w, G.W, G.H, g, R, 0, false), G.W, G.H, g, R, 1, false);
+  return bilinear((i, j) => { const c = G.at(i, j); return c < 0 || Wt[c]! < 1e-6 ? NaN : A[c]! / Wt[c]!; });
+}
+/** skinFront read bilinearly between its lines (no 2 mm steps). */
+export function skinFrontSmooth(skin: Skin): (x: number, y: number) => number {
+  const f = skinFront(skin), [ox, oy] = SKIN_LINE_OFFSET;
+  const g = bilinear((i, j) => f(i * s - ox, j * s - oy));
+  return (x, y) => g(x + ox, y + oy);
 }
 
 const ribName = (side: "l" | "r", k: number) => `${side === "l" ? "left" : "right"} ${ORD[k - 1]} rib`;
@@ -202,7 +252,7 @@ function applyDz<T extends Pts>(d: T, f: WallField["dz"], pick?: (e: T["catalog"
   return { ...d, positions };
 }
 
-export type ChestWallReport = { ribAlign: RibAlign; wallMaxPushM: number; wallPasses: number; pecMaxLiftM: Record<string, number>; pecSkinClampedVerts: number; pecOriginShiftM: number; edgeCarryM: Record<string, number> };
+export type ChestWallReport = { ribAlign: RibAlign; wallMaxPushM: number; wallPasses: number; pecMaxLiftM: Record<string, number>; pecSkinClampedVerts: number; pecSkinSafetyVerts: number; foldFaces: Record<string, [number, number]>; pecOriginShiftM: number; edgeCarryM: Record<string, number> };
 
 /** Bones, then costal cartilage seated on them, both pushed inside the skin by the same field. */
 export function fitChestWallInSkin(bones: SkeletonData, costal: OrgansData, skin: Skin, report?: Partial<ChestWallReport>, passes = 3): { bones: SkeletonData; costal: OrgansData; fields: WallField[] } {
@@ -258,7 +308,7 @@ export function extendPectoralOrigin(muscles: MusclesData, bones: SkeletonData, 
       shift.set(r, a / w);
     }
     for (let i = e.v0; i < e.v0 + e.verts; i++) {
-      const r = row(positions[i * 3 + 1]!), sh = shift.get(r) ?? 0, b = border.get(r);
+      const ry = positions[i * 3 + 1]! / s, sh = lerpBins(shift, ry) ?? 0, b = lerpBins(border, ry);
       if (sh <= 0 || b === undefined) continue;
       const x = sg * positions[i * 3]!, w = 1 - smooth((x - b) / PEC_ORIGIN_FADE_M);
       positions[i * 3] -= sg * sh * w;
@@ -303,12 +353,16 @@ export function carryEdgeOverCartilage(muscles: MusclesData, ids: string[], cost
     for (const [k, b] of border) { const t = target.get(k); if (t !== undefined && dir * (t - b) > 0 && dir * (t - b) <= EDGE_MAX_M) need.set(k, dir * (t - b)); }
     const sig = 0.01 / s, R = Math.ceil(3 * sig);
     let mx = 0;
+    // Gaussian-max of the need along x per column, then read linearly between columns.
+    const carry = new Map<number, number>();
+    for (const k of border.keys()) {
+      let a = 0;
+      for (let d = -R; d <= R; d++) a = Math.max(a, Math.exp(-(d * d) / (2 * sig * sig)) * (need.get(k + d) ?? 0));
+      carry.set(k, a);
+    }
     for (let i = e.v0; i < e.v0 + e.verts; i++) {
-      const k = col(positions[i * 3]!), b = border.get(k);
-      if (b === undefined) continue;
-      let a = 0, w = 0;
-      for (let d = -R; d <= R; d++) { const g = Math.exp(-(d * d) / (2 * sig * sig)); a = Math.max(a, g * (need.get(k + d) ?? 0)); w = 1; }
-      if (a <= 0 || !w) continue;
+      const cx = positions[i * 3]! / s, b = lerpBins(border, cx), a = lerpBins(carry, cx) ?? 0;
+      if (b === undefined || a <= 0) continue;
       const depth = dir * (b - positions[i * 3 + 1]!);
       positions[i * 3 + 1] += dir * a * (1 - smooth(depth / EDGE_FADE_M));
       mx = Math.max(mx, a);
@@ -316,6 +370,76 @@ export function carryEdgeOverCartilage(muscles: MusclesData, ids: string[], cost
     if (report) report[id] = mx;
   }
   return { ...muscles, positions };
+}
+
+/**
+ * Faces of one muscle turned against their own neighbourhood: the face normal points away from the
+ * summed normals of the faces sharing its vertices (dot < 0). Such a face is a fold-over in the
+ * sheet (a dark streak under the averaged vertex normals); the official BodyParts3D pack has 0–1
+ * per sheet. Intrinsic: needs no reference shape.
+ */
+export function invertedFaces(d: { positions: ArrayLike<number>; indices: ArrayLike<number> }, e: { v0: number; verts: number; i0: number; indices: number }): number[] {
+  const I = d.indices, P = d.positions, nf = e.indices / 3, N = new Float64Array(nf * 3), VN = new Float64Array(e.verts * 3), out: number[] = [];
+  for (let f = 0; f < nf; f++) {
+    const a = (e.v0 + I[e.i0 + f * 3]!) * 3, b = (e.v0 + I[e.i0 + f * 3 + 1]!) * 3, c = (e.v0 + I[e.i0 + f * 3 + 2]!) * 3;
+    const ux = P[b]! - P[a]!, uy = P[b + 1]! - P[a + 1]!, uz = P[b + 2]! - P[a + 2]!, vx = P[c]! - P[a]!, vy = P[c + 1]! - P[a + 1]!, vz = P[c + 2]! - P[a + 2]!;
+    N[f * 3] = uy * vz - uz * vy; N[f * 3 + 1] = uz * vx - ux * vz; N[f * 3 + 2] = ux * vy - uy * vx;
+    for (let k = 0; k < 3; k++) { const v = I[e.i0 + f * 3 + k]! * 3; for (let q = 0; q < 3; q++) VN[v + q] += N[f * 3 + q]!; }
+  }
+  for (let f = 0; f < nf; f++) {
+    let x = 0, y = 0, z = 0;
+    for (let k = 0; k < 3; k++) { const v = I[e.i0 + f * 3 + k]! * 3; x += VN[v]! - N[f * 3]!; y += VN[v + 1]! - N[f * 3 + 1]!; z += VN[v + 2]! - N[f * 3 + 2]!; }
+    const l = Math.hypot(N[f * 3]!, N[f * 3 + 1]!, N[f * 3 + 2]!) * Math.hypot(x, y, z);
+    if (l > 1e-20 && (N[f * 3]! * x + N[f * 3 + 1]! * y + N[f * 3 + 2]! * z) / l < 0) out.push(f);
+  }
+  return out;
+}
+
+/** Fold relaxation: rounds of Laplacian smoothing over the vertices of inverted faces (+ UNTANGLE_RINGS). */
+export const UNTANGLE_ROUNDS = 20;
+export const UNTANGLE_STEPS = 4;
+export const UNTANGLE_RINGS = 1;
+/** Vertices the chest seat moved less than this are left alone (folds it did not make). */
+export const UNTANGLE_MOVED_M = 1e-4;
+
+/**
+ * Relax the fold-overs the seat made in one sheet, as for the breast fold (1ca0c32): only faces
+ * inverted now and touching a vertex the seat moved; their vertices plus one ring take the mean of
+ * their neighbours (half step) a few times per round, re-checked each round; never past the skin.
+ */
+export function untangleSheet(positions: Float32Array, d: MusclesData, e: MusclesData["catalog"][number], input: ArrayLike<number>, front: (x: number, y: number) => number): [number, number] {
+  const I = d.indices, n = e.verts, nb: number[][] = Array.from({ length: n }, () => []);
+  for (let f = 0; f < e.indices / 3; f++) for (let k = 0; k < 3; k++) {
+    const a = I[e.i0 + f * 3 + k]!, b = I[e.i0 + f * 3 + (k + 1) % 3]!;
+    if (!nb[a]!.includes(b)) nb[a]!.push(b);
+    if (!nb[b]!.includes(a)) nb[b]!.push(a);
+  }
+  const moved = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { const g = (e.v0 + i) * 3; if (Math.hypot(positions[g]! - input[g]!, positions[g + 1]! - input[g + 1]!, positions[g + 2]! - input[g + 2]!) > UNTANGLE_MOVED_M) moved[i] = 1; }
+  const cur = { positions, indices: I };
+  const seeds = () => invertedFaces(cur, e).filter((f) => [0, 1, 2].some((k) => moved[I[e.i0 + f * 3 + k]!]));
+  let F = seeds();
+  const before = F.length;
+  for (let round = 0; round < UNTANGLE_ROUNDS && F.length; round++) {
+    const mark = new Uint8Array(n);
+    let ring: number[] = [];
+    for (const f of F) for (let k = 0; k < 3; k++) { const v = I[e.i0 + f * 3 + k]!; if (!mark[v]) { mark[v] = 1; ring.push(v); } }
+    for (let q = 0; q < UNTANGLE_RINGS; q++) { const nx: number[] = []; for (const v of ring) for (const w of nb[v]!) if (!mark[w]) { mark[w] = 1; nx.push(w); } ring = nx; }
+    const pv: number[] = [];
+    for (let i = 0; i < n; i++) if (mark[i]) pv.push(i);
+    const mean = new Float64Array(pv.length * 3);
+    for (let step = 0; step < UNTANGLE_STEPS; step++) {
+      pv.forEach((v, j) => { let x = 0, y = 0, z = 0; for (const w of nb[v]!) { const g = (e.v0 + w) * 3; x += positions[g]!; y += positions[g + 1]!; z += positions[g + 2]!; } const m = nb[v]!.length || 1; mean[j * 3] = x / m; mean[j * 3 + 1] = y / m; mean[j * 3 + 2] = z / m; });
+      pv.forEach((v, j) => {
+        const g = (e.v0 + v) * 3;
+        for (let c = 0; c < 3; c++) positions[g + c] = 0.5 * positions[g + c]! + 0.5 * mean[j * 3 + c]!;
+        const f = front(positions[g]!, positions[g + 1]!);
+        if (Number.isFinite(f) && positions[g + 2]! > f - SKIN_CLEARANCE_M) positions[g + 2] = f - SKIN_CLEARANCE_M;
+      });
+    }
+    F = seeds();
+  }
+  return [before, F.length];
 }
 
 /** Pectoralis minor, then major, moved forward until their deep surface clears the wall (and minor). */
@@ -334,7 +458,8 @@ export function seatPectoralsOnChestWall(input: MusclesData, bones: SkeletonData
   ].filter((m): m is Mesh => !!m);
   const positions = muscles.positions.slice();
   const cur = { ...muscles, positions };
-  let clamped = 0;
+  let clamped = 0, safety = 0;
+  const frontSmooth = skinFrontSmooth(skin);
   const cartSternum = wallMeshes.filter((m) => !WALL_RIBS.includes(m.name));
   const lift = (ids: string[], extra: Mesh[], base = wallMeshes, sigma = PEC_SIGMA_M) => {
     const W = frontLines([...base, ...extra]);
@@ -353,29 +478,31 @@ export function seatPectoralsOnChestWall(input: MusclesData, bones: SkeletonData
       for (const d of need.values()) mx = Math.max(mx, d);
       if (report) { const r = (report.pecMaxLiftM ??= {}); r[id] = Math.max(r[id] ?? 0, mx); }
       const F = gaussMaxField(need, sigma);
-      // Where the lifted sheet would leave the skin it is thinned (not clamped per vertex,
-      // which would fold its two faces through each other): z' = B + (z + d − B)·k on its
-      // line, B its lifted deep face, k fitting its lifted front under the skin.
+      // Where the lifted sheet would leave the skin it is thinned toward its deep face, by
+      // smooth fields (not per line or per vertex, whose steps fold the sheet's faces through
+      // each other): Bs = Gaussian average of the lifted deep face, T = Gaussian-max of the
+      // needed thinning 1 − k, z' = Bs + (z + d − Bs)·(1 − T).
       const span = new Map<number, [number, number]>();
       for (const [k, z] of lineCrossings(meshOf(id, cur, e))) if (z.length >= 2) span.set(k, [z[0]!, z[z.length - 1]!]);
-      const spanAt = (x: number, y: number) => {
-        const i = Math.round(x / s), j = Math.round(y / s);
-        return span.get(key(i, j)) ?? span.get(key(i + 1, j)) ?? span.get(key(i - 1, j)) ?? span.get(key(i, j + 1)) ?? span.get(key(i, j - 1));
-      };
+      const deep = new Map<number, number>();
+      for (const [k, sp] of span) { const i = Math.floor(k / 65536); deep.set(k, sp[0] + F(i * s, (k - i * 65536) * s)); }
+      const Bs = gaussAvgField(deep, THIN_SIGMA_M);
+      const thin = new Map<number, number>();
+      for (const [k, sp] of span) {
+        const i = Math.floor(k / 65536), x = i * s, y = (k - i * 65536) * s, f = frontSmooth(x, y), b = Bs(x, y), top = sp[1] + F(x, y), cap = f - SKIN_CLEARANCE_M;
+        if (!Number.isFinite(f) || !Number.isFinite(b) || !(top > cap) || top - b < 1e-4) continue;
+        const kk = Math.max(cap - b, MIN_SHEET_M) / (top - b);
+        if (kk < 1) thin.set(k, 1 - Math.max(0, kk));
+      }
+      const T = gaussMaxField(thin, THIN_SIGMA_M);
       for (let i = e.v0; i < e.v0 + e.verts; i++) {
         const x = positions[i * 3]!, y = positions[i * 3 + 1]!, z = positions[i * 3 + 2]!, d = F(x, y);
         if (d <= 0) continue;
         let nz = z + d;
-        const f = front(x, y), sp = spanAt(x, y);
-        if (Number.isFinite(f) && sp) {
-          const cap = f - SKIN_CLEARANCE_M, B = sp[0] + d, top = sp[1] + d;
-          if (top > cap && top - B > 1e-4) {
-            const k = Math.max(cap - B, MIN_SHEET_M) / (top - B);
-            if (k < 1) { nz = B + (nz - B) * Math.max(0, k); clamped++; }
-          }
-        }
+        const k = 1 - Math.min(1, T(x, y)), b = Bs(x, y), f = frontSmooth(x, y);
+        if (k < 1 && Number.isFinite(b)) { nz = b + (nz - b) * k; clamped++; }
         // Safety where the line span is unknown (sheet edges): never past the skin.
-        if (Number.isFinite(f) && nz > f - SKIN_CLEARANCE_M) nz = Math.max(z, f - SKIN_CLEARANCE_M);
+        if (Number.isFinite(f) && nz > f - SKIN_CLEARANCE_M) { nz = Math.max(z, f - SKIN_CLEARANCE_M); safety++; }
         positions[i * 3 + 2] = nz;
       }
     }
@@ -387,6 +514,15 @@ export function seatPectoralsOnChestWall(input: MusclesData, bones: SkeletonData
   lift(PEC_MAJOR, minors);
   // Rectus abdominis / external oblique over cartilages 5–7 and the xiphoid.
   lift(MARGIN_SHEETS, [], cartSternum, MARGIN_SIGMA_M);
-  if (report) report.pecSkinClampedVerts = clamped;
+  // Fold-overs the lift and thinning made, relaxed; then the clearance pass again (it only adds
+  // where a relaxed line fell short) and a last relaxation of what that pass turned over.
+  const folds: Record<string, [number, number]> = {};
+  const untangle = (ids: string[]) => { for (const id of ids) { const e = muscles.catalog.find((m) => m.id === id); if (e) { const r = untangleSheet(positions, cur, e, input.positions, frontSmooth); folds[id] = [folds[id]?.[0] ?? r[0], r[1]]; } } };
+  untangle([...PEC_MAJOR, ...MARGIN_SHEETS]);
+  lift(PEC_MAJOR, minors);
+  lift(MARGIN_SHEETS, [], cartSternum, MARGIN_SIGMA_M);
+  untangle([...PEC_MAJOR, ...MARGIN_SHEETS]);
+  if (report) report.foldFaces = folds;
+  if (report) { report.pecSkinClampedVerts = clamped; report.pecSkinSafetyVerts = safety; }
   return cur;
 }
