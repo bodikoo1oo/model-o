@@ -32,6 +32,9 @@ export const CONTOUR_SPREAD_M = 0.01;
 /** Inner-face reach: deltoid thickness over the head is ~20–30 mm in the pack. */
 export const CONTOUR_REACH_M = 0.04;
 export const CONTOUR_MAX_M = 0.008;
+/** Jacobi rounds relaxing the trapezius move field over the mesh graph (skin points jump across the neck crease). */
+export const CONTOUR_RELAX_ITERS = 30;
+export const CONTOUR_RELAX_RE = /^trapezius_/;
 /** Largest relative change of the depth below the outer face used to keep the volume. */
 export const CONTOUR_MAX_SCALE = 0.35;
 export const CONTOUR_MIN_DEPTH_M = 0.0015;
@@ -209,6 +212,19 @@ export function smoothShoulderContour(data: MusclesData, skin: MakeHumanSkinData
         apply(kk);
       }
     };
+    // The move is a function of the skin point above each vertex, which jumps
+    // where the skin folds (neck / shoulder crease): relax it over the mesh
+    // (displacement only, CONTOUR_RELAX_ITERS Jacobi rounds) so no face turns over.
+    for (let it = 0; CONTOUR_RELAX_RE.test(e.id) && it < CONTOUR_RELAX_ITERS; it++) {
+      const nu = u.slice();
+      for (let i = 0; i < e.verts; i++) {
+        if (g.rep[i] !== i) continue;
+        const nb = g.nb[i]!;
+        if (!nb.length) continue;
+        for (let d = 0; d < 3; d++) { let m = 0; for (const j of nb) m += u[j * 3 + d]!; nu[i * 3 + d] = 0.5 * u[i * 3 + d]! + 0.5 * (m / nb.length); }
+      }
+      u.set(nu);
+    }
     keepVolume(u);
     keepInsideSkin(data, pos, e, skin, sdf);
     // the skin push can thin the sheet again: scale the depth once more (inward only)
@@ -226,4 +242,21 @@ export function smoothShoulderContour(data: MusclesData, skin: MakeHumanSkinData
     }
   }
   return { ...data, positions: pos };
+}
+
+/** Faces whose normal turned over against `ref` (degenerate faces skipped). */
+export function flippedFaces(data: MusclesData, e: MusclesData["catalog"][number], ref: ArrayLike<number>, pos: ArrayLike<number>): number[] {
+  const I = data.indices, out: number[] = [];
+  const nrm = (P: ArrayLike<number>, t: number) => {
+    const a = (e.v0 + I[t]!) * 3, b = (e.v0 + I[t + 1]!) * 3, c = (e.v0 + I[t + 2]!) * 3;
+    const u = [P[b]! - P[a]!, P[b + 1]! - P[a + 1]!, P[b + 2]! - P[a + 2]!], v = [P[c]! - P[a]!, P[c + 1]! - P[a + 1]!, P[c + 2]! - P[a + 2]!];
+    return [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+  };
+  for (let t = e.i0; t < e.i0 + e.indices; t += 3) {
+    const p = nrm(ref, t), q = nrm(pos, t);
+    const lp = Math.hypot(p[0]!, p[1]!, p[2]!), lq = Math.hypot(q[0]!, q[1]!, q[2]!);
+    if (lp < 1e-12 || lq < 1e-12) continue;
+    if (p[0]! * q[0]! + p[1]! * q[1]! + p[2]! * q[2]! < 0) out.push(t);
+  }
+  return out;
 }
