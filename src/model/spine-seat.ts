@@ -187,6 +187,9 @@ function canalBackAt(bones: SkeletonData, name: string): number | null {
  *  spinous processes), used below T6 where the chain moves the column. */
 export const SPINE_SEAT_GUTTER_FRACTION = 0.8;
 
+/** Easing of the y shift between the sacral base and L5 (0 = linear). */
+export const SPINE_SEAT_SACRAL_EASE = 0.5;
+
 function vertebraStats(bones: SkeletonData, name: string) {
   const b = bones.catalog.find((c) => c.english === name);
   if (!b) return null;
@@ -232,6 +235,10 @@ export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): 
   const sm = raw.map((s) => s.dz);
   for (let k = 1; k < raw.length - 1; k++) {
     if (raw[k].name in TAPER_UP) continue;
+    // C5 keeps its cited tip depth: smoothing it toward the C4 taper left
+    // it 1.7 mm shallow, and the thyroid cartilage (floored on the C5/C6
+    // body fronts) then stood 0.9 mm out of the throat skin.
+    if (raw[k].name === "fifth cervical vertebra") continue;
     if (raw[k].name in TAPER_DOWN && !/^(seventh|eighth) thoracic/.test(raw[k].name)) continue;
     sm[k] = 0.25 * raw[k - 1].dz + 0.5 * raw[k].dz + 0.25 * raw[k + 1].dz;
   }
@@ -302,7 +309,12 @@ export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): 
     T.dz[i] = lerp(a.dz, b.dz);
     T.dzTip[i] = lerp(a.dzTip, b.dzTip);
     T.dzFront[i] = lerp(a.dzFront, b.dzFront);
-    T.dy[i] = lerp(a.dy, b.dy);
+    // Sacral base → L5: the drop is eased so most of the vertical squeeze
+    // falls near the sacrum, where the AP squeeze is mild, and little of it
+    // near L5, where the posterior layer is already squeezed to the tip
+    // depth (keeps the (y, z) Jacobian positive behind L5).
+    const te = a.name === "sacral base" ? t + SPINE_SEAT_SACRAL_EASE * t * (1 - t) : t;
+    T.dy[i] = a.dy + te * (b.dy - a.dy);
     T.anchor[i] = lerp(a.anchor, b.anchor);
     T.spin[i] = lerp(a.spin, b.spin);
     T.front[i] = lerp(a.front, b.front);
