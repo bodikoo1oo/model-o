@@ -1590,14 +1590,23 @@ NATURAL_WAIST_HEIGHT = 1.0587
 # Underbust (ANSUR 1988 CHEST_CIRC-BELOW_BUST_, women 769.7 +- 51.0 mm), same
 # regression at the ANSUR II means: 800.6 mm (resid. SD 23.8 mm). Taped just
 # below the breasts: the inframammary fold of this skin is at y 1.134-1.146 m
-# (commit 1ca0c32), so the tape is at 1.130 m. Pinned at its legacy girth, not
-# fitted: a station pulling toward 800.6 steepened the official-breast lift
-# under the fold (breast-envelope slope 0.385 -> 0.421) and moved the 7th
-# costal cartilage off its rib end, and letting it float (922 -> 904 mm) left
-# the left pectoralis deep face 0.0 mm (< 1 mm) in front of a costal
-# cartilage after the chest-wall seat (9bf7c12).
+# (commit 1ca0c32), so the tape is at 1.130 m. A later narrow, x-only field
+# (weight 0 above 1.126 m and for |x| < 12 cm (the fold band), so the official-breast lift and the
+# 7th costal cartilage stay) pulls the flanks toward 800.6 until the rib
+# floor. 801 mm is not reachable: at the current AP (235 mm, z_gain 0 so
+# the front linea alba / rectus and the back spine chain stay) the floor
+# (rib 260 mm at y 1.130 + 2 * 20.9 mm) caps the tape at ~892 mm. The
+# seated cage is already at the female outer width (Weaver / Robinson et al.
+# 2024, Front Bioeng Biotechnol 12:1432911, women 25-45 y, n large: bounding-
+# box width 275.43 +- 19.82 mm; this cage max 269 mm, -0.32 SD) and was
+# scaled to ANSUR II chestbreadth (269.33 mm) in bp3d_regional_fit.py, so the
+# lower ribs are not widened further here. 801 would need a narrower cage or
+# a flatter front, which is not justified by those sources.
 UNDERBUST = 0.8006
 UNDERBUST_HEIGHT = 1.130
+UNDERBUST_LO_Y = 1.108
+UNDERBUST_WEIGHT_Y0 = 1.100
+UNDERBUST_WEIGHT_Y1 = 1.126
 # Depth share of the correction pass: z is left alone (z_gain 0). The back
 # belongs to the spine chain, the front to the official linea alba / rectus
 # (static BP3D meshes), so the natural waist comes off the flanks only.
@@ -1672,7 +1681,9 @@ def trunk_tape_correction(verts, faces, torso_mask, non_arm, w_trunk, rib_path: 
     back (spine chain) and the front (linea alba / rectus) stay where they are.
     The natural-waist tape goes toward NATURAL_WAIST only as far as the flanks
     keep RIB_LATERAL_FLOOR_M over the seated rib cage (bisection on the tape
-    target); the reached value is printed and goes into the meta.
+    target). A second, narrow x-only field then pulls the underbust (see
+    UNDERBUST) the same way, with vertex weight 0 above the inframammary
+    fold. Reached values are printed and go into the meta.
     """
     body = verts[:BODY_N]
     rj = json.loads(rib_path.read_text())
@@ -1726,9 +1737,79 @@ def trunk_tape_correction(verts, faces, torso_mask, non_arm, w_trunk, rib_path: 
     print(f"trunk tape correction (ANSUR heights, x only); legacy natural waist {legacy_nw * 1000:.1f}, underbust {legacy_ub * 1000:.1f} mm")
     nw = bisect(NATURAL_WAIST, legacy_nw, ok)
     run(nw, verts)
-    ub = slice_girth(verts, faces, UNDERBUST_HEIGHT, vert_mask=torso_mask)
-    print(f"  natural-waist tape target {nw * 1000:.1f} mm (ANSUR-derived {NATURAL_WAIST * 1000:.1f}; rib floor {RIB_LATERAL_FLOOR_M * 1000:.1f} mm); underbust {legacy_ub * 1000:.1f} -> {ub * 1000:.1f} mm (ANSUR-derived {UNDERBUST * 1000:.1f}, pinned)")
+    print(f"  natural-waist tape target {nw * 1000:.1f} mm (ANSUR-derived {NATURAL_WAIST * 1000:.1f}; rib floor {RIB_LATERAL_FLOOR_M * 1000:.1f} mm)")
+    ub = _underbust_lateral_cinch(verts, faces, torso_mask, w_trunk, edges, rib, ref_half, cz, cx0)
     return nw, ub
+
+
+
+def _underbust_weight(verts, w_trunk):
+    """1 on the underbust flanks, 0 at and above the inframammary fold
+    and on the front (so the official-breast lift and the fold stay)."""
+    y = verts[:BODY_N, 1]
+    t = np.zeros(BODY_N)
+    y0, mid, y1 = UNDERBUST_WEIGHT_Y0, UNDERBUST_LO_Y, UNDERBUST_WEIGHT_Y1
+    # rise y0 -> mid, hold mid -> 1.125, fall to 0 at y1 (1.132, below the fold).
+    hold = 1.120
+    m = (y >= y0) & (y <= mid)
+    u = (y[m] - y0) / (mid - y0)
+    t[m] = u * u * (3 - 2 * u)
+    t[(y > mid) & (y < hold)] = 1.0
+    m = (y >= hold) & (y <= y1)
+    u = (y[m] - hold) / (y1 - hold)
+    t[m] = 1.0 - u * u * (3 - 2 * u)
+    # Sides only: the inframammary fold is at |x| 0.08-0.125 m, y 1.134-1.146
+    # (commit 1ca0c32). |x| < 12 cm stays; full at |x| > 14 cm (the flank bulge).
+    ax = np.abs(verts[:BODY_N, 0])
+    tx = np.clip((ax - 0.12) / 0.02, 0.0, 1.0)
+    tx = tx * tx * (3.0 - 2.0 * tx)
+    return np.clip(np.asarray(w_trunk[:BODY_N], dtype=np.float64), 0.0, 1.0) * t * tx
+
+
+def _underbust_lateral_cinch(verts, faces, torso_mask, w_trunk, edges, rib, ref_half, cz, cx0):
+    """Cinch the underbust flanks toward UNDERBUST, stopped by the rib floor.
+
+    Isolated from the main trunk RBF (sigma 3 cm, weight 0 above the fold)
+    so the official-breast lift and costal cartilages 6-7 are not dragged.
+    """
+    import contextlib
+    import io
+    w_ub = _underbust_weight(verts, w_trunk)
+    before = slice_girth(verts, faces, UNDERBUST_HEIGHT, vert_mask=torso_mask)
+    g_lo = slice_girth(verts, faces, UNDERBUST_LO_Y, vert_mask=torso_mask)
+
+    def run(target, v):
+        smooth_radial_fit(
+            v, faces,
+            [
+                (UNDERBUST_LO_Y, g_lo, torso_mask, None, "underbust-lo (pin)", w_ub, 0.11, cx0),
+                (UNDERBUST_HEIGHT, target, torso_mask, None, "underbust", w_ub, 0.11, cx0),
+            ],
+            iterations=6, sigma=0.03, strength=0.8, anchor_pad=0.04, cz_field=cz, z_gain=TRUNK_CORR_Z_GAIN,
+        )
+
+    def ok(target):
+        v = verts.copy()
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(target, v)
+        return _rib_floor_violation(v, edges, rib, ref_half) <= 0.0005
+
+    if ok(UNDERBUST):
+        target = UNDERBUST
+    else:
+        lo, hi = UNDERBUST, before
+        for _ in range(9):
+            mid = 0.5 * (lo + hi)
+            if ok(mid):
+                hi = mid
+            else:
+                lo = mid
+        target = hi
+    print(f"  underbust field (x only, fold pinned): {before * 1000:.1f} toward {UNDERBUST * 1000:.1f}, target {target * 1000:.1f} mm")
+    run(target, verts)
+    after = slice_girth(verts, faces, UNDERBUST_HEIGHT, vert_mask=torso_mask)
+    print(f"  underbust tape {before * 1000:.1f} -> {after * 1000:.1f} mm (ANSUR-derived {UNDERBUST * 1000:.1f}; rib floor {RIB_LATERAL_FLOOR_M * 1000:.1f} mm)")
+    return after
 
 
 # ANSUR II women (public working data, n=1986; Gordon et al. 2014): breadth

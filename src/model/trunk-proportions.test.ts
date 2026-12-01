@@ -100,6 +100,24 @@ describe("trunk proportions vs ANSUR (displayed skin)", () => {
     assert.ok(yBest > 1.0 && yBest < 1.1, `narrowest at ${yBest}`);
   });
 
+  it("cinches the under-breast flanks: mid-flank breadth at 1.105-1.125 m is under 315 mm (was 329 mm)", () => {
+    let best = 0, yBest = 0, g130 = 0;
+    let mid = 0;
+    for (let y = 1.08; y <= 1.14 + 1e-9; y += 0.005) {
+      const t = tape(sectionPts(skin, arm, y));
+      if (t.breadth > best) { best = t.breadth; yBest = y; }
+      if (y >= 1.105 && y <= 1.125) mid = Math.max(mid, t.breadth);
+      if (Math.abs(y - 1.13) < 0.003) g130 = t.girth;
+    }
+    console.log(`under-breast max breadth ${best.toFixed(1)} mm at y ${yBest.toFixed(3)}; mid-flank (1.105-1.125) ${mid.toFixed(1)}; underbust girth ${g130.toFixed(1)} mm`);
+    // The side bulge peaked at 329 mm around y 1.12. The fold band (|x| < 12 cm,
+    // y above 1.126) is left alone so the official-breast lift and the pec
+    // seat stay (need < 17 mm, 0 folded faces). The mid-flank silhouette is
+    // what read as the barrels under the breasts.
+    assert.ok(mid < 315, `mid-flank breadth ${mid}`);
+    assert.ok(g130 < 940, `underbust girth ${g130}`);
+  });
+
   it("keeps the flanks ≥ external oblique + Lemon skin/subcut over the seated rib cage", () => {
     const rib = JSON.parse(readFileSync(join(here, "../../scripts/rib-profile-seated.json"), "utf8")) as { y0: number; dy: number; left: number[]; right: number[] };
     let worst = Infinity;
