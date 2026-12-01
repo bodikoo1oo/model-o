@@ -38,7 +38,8 @@ export const FLEXOR_FADE = 0.5;
 export const FLEXOR_END_BAND_M = 0.012;
 export const SKIN_MARGIN_M = 0.001;
 export const PEC_BAND_M = 0.008;
-export const PEC_FADE_M = 0.04;
+/** The move fades out within the tendon's lateral 3 cm (the rest of the pec belongs to the chest-wall seat). */
+export const PEC_FADE_M = 0.03;
 
 const smooth01 = (t: number) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
 
