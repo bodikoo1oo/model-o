@@ -72,6 +72,7 @@ import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMus
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
 import { applyShoulderCapToMuscles } from "@/model/shoulder-cap";
 import { smoothGirdleEnvelope } from "@/model/girdle-envelope-smooth";
+import { seatTrapAndInfra } from "@/model/trap-infra-seat";
 import { seatDeltoid } from "@/model/deltoid-seat";
 import { smoothShoulderContour } from "@/model/shoulder-contour";
 import { reattachPecInsertion, seatArmFlexors } from "@/model/arm-flexor-seat";
@@ -1554,7 +1555,9 @@ export function MannequinView() {
           const deltoidSeated = skeletonData && mhSkinData ? seatDeltoid(scmSeated, wrapped, await skeletonPromise, skeletonData, mhSkinData) : scmSeated;
           const armFlexed = handSeat && skeletonData && mhSkinData ? reattachPecInsertion(seatArmFlexors(deltoidSeated, wrapped, skeletonData, handSeat, mhSkinData), wrapped, handSeat) : deltoidSeated;
           // Deltoid / trapezius / infraspinatus outer faces evened out under the skin (no angular steps from behind).
-          const seated = mhSkinData ? smoothShoulderContour(armFlexed, mhSkinData) : armFlexed;
+          // Trapezius / infraspinatus straight from the pack onto the seated axis and girdle (Gray 1918).
+          const sheetSeated = skeletonData && mhSkinData ? seatTrapAndInfra(armFlexed, wrapped, await skeletonPromise, skeletonData, mhSkinData) : armFlexed;
+          const seated = mhSkinData ? smoothShoulderContour(sheetSeated, mhSkinData) : sheetSeated;
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
