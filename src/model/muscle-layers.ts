@@ -136,12 +136,27 @@ export function isSuperficialDissection(id: string, stem?: string): boolean {
  *  a region is not left empty. Extraocular: orbits. Popliteus and
  *  plantaris: official packed meshes that sit in the popliteal fossa;
  *  without them the muscle-only side view reads as a C-shaped hole
- *  between the thigh and the calf (shots 249 / 327). They stay
- *  classified as deep. */
+ *  between the thigh and the calf (shots 249 / 327). Pelvic outlet
+ *  (external anal sphincter, levator ani parts, coccygeus): the floor
+ *  of the cleft between the glutei; without them the muscle-only back
+ *  view saw the floor through the perineum. Iliopsoas (iliacus, psoas
+ *  major): floor of the femoral triangle, labelled in OpenStax CNX
+ *  fig. 1105's anterior view; without it the groin read as black
+ *  triangles. Adductor magnus: the posterior thigh strip between
+ *  gracilis and the hamstrings under gluteus maximus. All official
+ *  packed meshes; they stay classified as deep. */
 export const DEFAULT_VIEW_DEEP_STEMS = new Set<string>([
   "extraocular",
   "popliteus",
   "plantaris",
+  "external_anal_sphincter",
+  "iliococcygeus",
+  "pubococcygeus",
+  "puborectalis",
+  "coccygeus",
+  "iliacus",
+  "psoas_major",
+  "adductor_magnus",
 ]);
 
 export function isDefaultMuscleVisible(id: string, stem?: string): boolean {

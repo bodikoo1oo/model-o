@@ -1,0 +1,64 @@
+{
+ "source": "BodyParts3D 4.0 (CC BY 4.0, DBCLS) femur + hip bone; packed frame of build-bp3d-bones.py",
+ "method": "official femoral head / acetabulum sphere centres mapped by the packed hip bone's least-squares affine",
+ "sides": {
+  "L": {
+   "head_target_m": [
+    0.082757,
+    0.796573,
+    0.004741
+   ],
+   "acetabulum_centre_m": [
+    0.08412,
+    0.795998,
+    0.005894
+   ],
+   "packed_head_centre_m": [
+    0.135092,
+    0.805406,
+    0.001234
+   ],
+   "official_head_radius_mm": 21.93,
+   "official_acetabulum_radius_mm": 28.71,
+   "official_head_to_acetabulum_mm": 1.79,
+   "packed_dislocation_mm": [
+    52.3,
+    8.8,
+    -3.5
+   ],
+   "affine_rms_mm": {
+    "femur": 0.212,
+    "hip_bone": 0.0
+   }
+  },
+  "R": {
+   "head_target_m": [
+    -0.082549,
+    0.796792,
+    0.004742
+   ],
+   "acetabulum_centre_m": [
+    -0.08372,
+    0.796085,
+    0.006184
+   ],
+   "packed_head_centre_m": [
+    -0.132263,
+    0.807091,
+    0.001532
+   ],
+   "official_head_radius_mm": 21.83,
+   "official_acetabulum_radius_mm": 28.39,
+   "official_head_to_acetabulum_mm": 1.84,
+   "packed_dislocation_mm": [
+    -49.7,
+    10.3,
+    -3.2
+   ],
+   "affine_rms_mm": {
+    "femur": 0.349,
+    "hip_bone": 0.0
+   }
+  }
+ }
+}
