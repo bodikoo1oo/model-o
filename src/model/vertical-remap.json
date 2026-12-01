@@ -1,6 +1,6 @@
 {
   "source": "ANSUR II women, public working data, n=1986, Gordon et al. 2014, NATICK/TR-15/007 (female.csv). iliocristaleheight 995.73 \u00b1 49.69 mm; trochanterionheight 845.35 \u00b1 44.68 mm; stature 1628.47 \u00b1 64.20 mm.",
-  "note": "Piecewise y-map that raises the pelvis and lengthens the femurs so the displayed iliocristale meets the ANSUR II mean, keeps the knees/feet and the suprasternale / crown fixed, and compresses the abdomen between the raised crest and the jugular notch. Landmarks 'knee', 'hip_joint', 'iliocristale' are measured on the unmapped displayed mannequin (abe8ffb / d2d5f7c skin, seated bones). suprasternale is the ANSUR II female mean (n=1986). Shared by src/model/vertical-remap.ts and scripts/vertical_remap.py. chestheight is recorded for reference (ANSUR II mean) but is not a knot: compressing only up to chestheight over-squashed the IMF.",
+  "note": "C1-smooth y-map that raises the pelvis and lengthens the femurs so the displayed iliocristale meets the ANSUR II mean, keeps the knees/feet and the suprasternale / crown fixed, and shortens the abdomen between the raised crest and the bust band. The bust band [breast_lo, breast_hi] is a rigid translation (delta 0, identity) so the official-breast wrap and nipple projection stay as on abe8ffb; earlier, compressing through the breast (or stopping compress at chestheight) pancaked the IMF. C1 Hermite blends (width blend_h) sit just above the knee and just below the hip so d(mapY)/dy is continuous and the knot values stay exact. Landmarks 'knee', 'hip_joint', 'iliocristale' are measured on the unmapped displayed mannequin (abe8ffb / d2d5f7c skin, seated bones). suprasternale is the ANSUR II female mean (n=1986). breast_lo is the unmapped official breast-fat lower extent (~1.130 m, HRA v1.10) rounded to include the IMF. Shared by src/model/vertical-remap.ts and scripts/vertical_remap.py. chestheight is recorded for reference.",
   "units": "m",
   "knee": 0.4608,
   "hip_joint": 0.80224,
@@ -8,5 +8,9 @@
   "suprasternale": 1.31651,
   "iliocristale_target": 0.99573,
   "delta": 0.04661,
-  "chestheight": 1.17164
+  "chestheight": 1.17164,
+  "blend_h": 0.025,
+  "breast_lo": 1.135,
+  "breast_hi": 1.245,
+  "breast_delta": 0
 }

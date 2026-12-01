@@ -36,24 +36,137 @@ export const HIP_RAISE_M = 0.04661;
 
 const SHAFT0 = HIP_JOINT_Y - KNEE_Y;
 const SHAFT1 = HIP_JOINT_Y + HIP_RAISE_M - KNEE_Y;
-const ABDO0 = SUPRASTERNALE_Y - ILIOCRISTALE_Y;
-const ABDO1 = SUPRASTERNALE_Y - (ILIOCRISTALE_Y + HIP_RAISE_M);
+const SHAFT_SLOPE = SHAFT1 / SHAFT0;
 
-/** Body-axis y after the raise. Identity below the knee and at/above the jugular. */
+/**
+ * Half-width of the C1 Hermite blends at the knee (right-sided, so feet
+ * stay identity) and hip (left-sided, so mapY(hip) stays hip+Δ).
+ */
+export const BLEND_H = 0.025;
+/**
+ * Unmapped bust band: official breast-fat lower extent is ~1.130 m
+ * (HRA v1.10, after the abe8ffb wrap). Identity / rigid Δ = 0 here so the
+ * crest→jugular shortening does not pancake the breast or break the
+ * Huang 1.45 mm skin clearance. Upper end sits below the axillary tail
+ * (mammary ymax ~1.249 m) so the jugular can stay fixed with slope 1.
+ */
+export const BREAST_Y0 = 1.135;
+export const BREAST_Y1 = 1.245;
+export const BREAST_DELTA = 0;
+/** Uniform slope of the abdomen piece between the C1 end-blends (crest → IMF). */
+const ABDO_SLOPE = (BREAST_Y0 + BREAST_DELTA - ILIOCRISTALE_TARGET_Y) / (BREAST_Y0 - ILIOCRISTALE_Y);
+function abdoLinear(y: number): number {
+  return ILIOCRISTALE_TARGET_Y + (y - ILIOCRISTALE_Y) * ABDO_SLOPE;
+}
+
+function hermite(y: number, y0: number, f0: number, s0: number, y1: number, f1: number, s1: number): number {
+  const dx = y1 - y0;
+  const t = (y - y0) / dx;
+  const t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * f0 + (t3 - 2 * t2 + t) * dx * s0 + (-2 * t3 + 3 * t2) * f1 + (t3 - t2) * dx * s1;
+}
+
+function hermiteDeriv(y: number, y0: number, f0: number, s0: number, y1: number, f1: number, s1: number): number {
+  const dx = y1 - y0;
+  const t = (y - y0) / dx;
+  const dh00 = 6 * t * t - 6 * t;
+  const dh10 = 3 * t * t - 4 * t + 1;
+  const dh01 = -6 * t * t + 6 * t;
+  const dh11 = 3 * t * t - 2 * t;
+  return (dh00 * f0 + dh10 * dx * s0 + dh01 * f1 + dh11 * dx * s1) / dx;
+}
+
+function shaftLinear(y: number): number {
+  return KNEE_Y + (y - KNEE_Y) * SHAFT_SLOPE;
+}
+
+function invHermite(target: number, y0: number, f0: number, s0: number, y1: number, f1: number, s1: number): number {
+  let y = y0 + (y1 - y0) * 0.5;
+  for (let i = 0; i < 40; i++) {
+    const f = hermite(y, y0, f0, s0, y1, f1, s1) - target;
+    const d = hermiteDeriv(y, y0, f0, s0, y1, f1, s1);
+    if (Math.abs(f) < 1e-15) break;
+    const step = f / (d === 0 ? 1 : d);
+    y -= step;
+    if (y < y0) y = y0;
+    if (y > y1) y = y1;
+    if (Math.abs(step) < 1e-15) break;
+  }
+  return y;
+}
+
+/** Body-axis y after the raise. Identity below the knee, through the bust band, and at/above the jugular. C1 everywhere. */
 export function mapY(y: number): number {
   if (y <= KNEE_Y) return y;
-  if (y <= HIP_JOINT_Y) return KNEE_Y + (y - KNEE_Y) * (SHAFT1 / SHAFT0);
+  const kneeBlend = KNEE_Y + BLEND_H;
+  if (y <= kneeBlend) {
+    return hermite(y, KNEE_Y, KNEE_Y, 1, kneeBlend, shaftLinear(kneeBlend), SHAFT_SLOPE);
+  }
+  const hipBlend = HIP_JOINT_Y - BLEND_H;
+  if (y <= hipBlend) return shaftLinear(y);
+  if (y <= HIP_JOINT_Y) {
+    return hermite(y, hipBlend, shaftLinear(hipBlend), SHAFT_SLOPE, HIP_JOINT_Y, HIP_JOINT_Y + HIP_RAISE_M, 1);
+  }
   if (y <= ILIOCRISTALE_Y) return y + HIP_RAISE_M;
-  if (y <= SUPRASTERNALE_Y) return ILIOCRISTALE_Y + HIP_RAISE_M + (y - ILIOCRISTALE_Y) * (ABDO1 / ABDO0);
+  const abdoLo = ILIOCRISTALE_Y + BLEND_H;
+  const abdoHi = BREAST_Y0 - BLEND_H;
+  if (y <= abdoLo) {
+    return hermite(y, ILIOCRISTALE_Y, ILIOCRISTALE_TARGET_Y, 1, abdoLo, abdoLinear(abdoLo), ABDO_SLOPE);
+  }
+  if (y <= abdoHi) return abdoLinear(y);
+  if (y <= BREAST_Y0) {
+    return hermite(y, abdoHi, abdoLinear(abdoHi), ABDO_SLOPE, BREAST_Y0, BREAST_Y0 + BREAST_DELTA, 1);
+  }
+  if (y <= BREAST_Y1) return y + BREAST_DELTA;
+  if (y <= SUPRASTERNALE_Y) return y; // BREAST_DELTA is 0; slope 1 to the jugular
   return y;
+}
+
+/** d(mapY)/dy. Continuous (C1 field). */
+export function dMapY(y: number): number {
+  if (y <= KNEE_Y) return 1;
+  const kneeBlend = KNEE_Y + BLEND_H;
+  if (y <= kneeBlend) return hermiteDeriv(y, KNEE_Y, KNEE_Y, 1, kneeBlend, shaftLinear(kneeBlend), SHAFT_SLOPE);
+  const hipBlend = HIP_JOINT_Y - BLEND_H;
+  if (y <= hipBlend) return SHAFT_SLOPE;
+  if (y <= HIP_JOINT_Y) return hermiteDeriv(y, hipBlend, shaftLinear(hipBlend), SHAFT_SLOPE, HIP_JOINT_Y, HIP_JOINT_Y + HIP_RAISE_M, 1);
+  if (y <= ILIOCRISTALE_Y) return 1;
+  const abdoLo = ILIOCRISTALE_Y + BLEND_H;
+  const abdoHi = BREAST_Y0 - BLEND_H;
+  if (y <= abdoLo) return hermiteDeriv(y, ILIOCRISTALE_Y, ILIOCRISTALE_TARGET_Y, 1, abdoLo, abdoLinear(abdoLo), ABDO_SLOPE);
+  if (y <= abdoHi) return ABDO_SLOPE;
+  if (y <= BREAST_Y0) return hermiteDeriv(y, abdoHi, abdoLinear(abdoHi), ABDO_SLOPE, BREAST_Y0, BREAST_Y0 + BREAST_DELTA, 1);
+  return 1;
 }
 
 /** Inverse of mapY (world y back to the unmapped packed frame). */
 export function invMapY(y: number): number {
   if (y <= KNEE_Y) return y;
-  if (y <= HIP_JOINT_Y + HIP_RAISE_M) return KNEE_Y + (y - KNEE_Y) * (SHAFT0 / SHAFT1);
-  if (y <= ILIOCRISTALE_Y + HIP_RAISE_M) return y - HIP_RAISE_M;
-  if (y <= SUPRASTERNALE_Y) return ILIOCRISTALE_Y + (y - (ILIOCRISTALE_Y + HIP_RAISE_M)) * (ABDO0 / ABDO1);
+  const kneeBlend = KNEE_Y + BLEND_H;
+  const kneeBlendOut = shaftLinear(kneeBlend);
+  if (y <= kneeBlendOut) {
+    return invHermite(y, KNEE_Y, KNEE_Y, 1, kneeBlend, kneeBlendOut, SHAFT_SLOPE);
+  }
+  const hipBlend = HIP_JOINT_Y - BLEND_H;
+  const hipBlendOut = shaftLinear(hipBlend);
+  if (y <= hipBlendOut) return KNEE_Y + (y - KNEE_Y) * (SHAFT0 / SHAFT1);
+  if (y <= HIP_JOINT_Y + HIP_RAISE_M) {
+    return invHermite(y, hipBlend, hipBlendOut, SHAFT_SLOPE, HIP_JOINT_Y, HIP_JOINT_Y + HIP_RAISE_M, 1);
+  }
+  if (y <= ILIOCRISTALE_TARGET_Y) return y - HIP_RAISE_M;
+  const abdoLo = ILIOCRISTALE_Y + BLEND_H;
+  const abdoHi = BREAST_Y0 - BLEND_H;
+  const abdoLoOut = abdoLinear(abdoLo);
+  const abdoHiOut = abdoLinear(abdoHi);
+  const breast0Out = BREAST_Y0 + BREAST_DELTA;
+  if (y <= abdoLoOut) {
+    return invHermite(y, ILIOCRISTALE_Y, ILIOCRISTALE_TARGET_Y, 1, abdoLo, abdoLoOut, ABDO_SLOPE);
+  }
+  if (y <= abdoHiOut) return ILIOCRISTALE_Y + (y - ILIOCRISTALE_TARGET_Y) / ABDO_SLOPE;
+  if (y <= breast0Out) {
+    return invHermite(y, abdoHi, abdoHiOut, ABDO_SLOPE, BREAST_Y0, breast0Out, 1);
+  }
+  if (y <= SUPRASTERNALE_Y) return y - BREAST_DELTA;
   return y;
 }
 
@@ -593,33 +706,61 @@ function cinchOmphalion(targets: DisplayRemapTargets, fade: Float32Array | null)
   const skin = targets.skin!;
   const arm = (i: number) => armWeight25(skin, i);
   const glutePts = collectGluteMaximusPoints(targets);
+  // The cinch is one spatial field F(x,y,z), not a per-mesh fit:
+  // dx = x * cinchWeight(y) * (scale-1) * armFade, then the Burbridge
+  // posterior floor is sampled from the skin and applied at the same
+  // world position so fat / breast tissue take the identical step.
   const applyAll = (scale: number, maxInward: Float32Array | null) => {
-    const apply = (positions: Float32Array, wVert?: ArrayLike<number>, limit?: Float32Array | null) => {
+    const nSkin = skin.positions.length / 3;
+    // Sparse spatial index of floor-limited posterior skin verts.
+    const floorPts: { x: number; y: number; z: number; allow: number }[] = [];
+    if (maxInward) {
+      for (let i = 0; i < nSkin; i++) {
+        if (maxInward[i]! < 1e8) {
+          floorPts.push({
+            x: skin.positions[i * 3]!,
+            y: skin.positions[i * 3 + 1]!,
+            z: skin.positions[i * 3 + 2]!,
+            allow: maxInward[i]!,
+          });
+        }
+      }
+    }
+    const sampleFloor = (x: number, y: number, z: number): number => {
+      if (!floorPts.length || z > -0.02) return 1e9;
+      let best = 1e9, allow = 1e9;
+      for (const q of floorPts) {
+        if (q.x * x < 0) continue;
+        const d2 = (q.x - x) ** 2 + (q.y - y) ** 2 + (q.z - z) ** 2;
+        if (d2 < best) { best = d2; allow = q.allow; }
+      }
+      return best < 0.025 * 0.025 ? allow : 1e9;
+    };
+    const applyField = (positions: Float32Array, wVert?: ArrayLike<number>, limitByIndex?: Float32Array | null) => {
       const n = positions.length / 3;
       for (let i = 0; i < n; i++) {
-        const yw = cinchWeight(positions[i * 3 + 1]!);
+        const x = positions[i * 3]!;
+        const y = positions[i * 3 + 1]!;
+        const z = positions[i * 3 + 2]!;
+        const yw = cinchWeight(y);
         const w = yw * (wVert ? wVert[i]! : 1);
         if (w <= 0) continue;
-        const x = positions[i * 3]!;
         let nx = x * (1 + w * (scale - 1));
-        if (limit && limit[i]! < 1e8) {
+        const allow = limitByIndex ? (limitByIndex[i]! < 1e8 ? limitByIndex[i]! : 1e9) : sampleFloor(x, y, z);
+        if (allow < 1e8) {
           const inward = Math.abs(x) - Math.abs(nx);
-          if (inward > limit[i]!) nx = Math.sign(x) * (Math.abs(x) - limit[i]!);
+          if (inward > allow) nx = Math.sign(x) * (Math.abs(x) - allow);
         }
         positions[i * 3] = nx;
       }
     };
-    apply(skin.positions, fade ?? undefined, maxInward);
-    // y-map already ran, so skin and cinch-flagged meshes share a frame;
-    // sample arm fade here from the mapped skin. Skeleton and viscera are
-    // not cinched: a lateral scale would close organ gaps and shrink the
-    // lumbar transverse processes at the omphalion band.
+    applyField(skin.positions, fade ?? undefined, maxInward);
     const skinPos = skin.positions;
     if (targets.meshes) {
       for (const m of targets.meshes) {
         if (!m.cinch) continue;
         const w = fade ? weightsFromSkinFade(m.positions, skinPos, fade) : undefined;
-        apply(m.positions, w);
+        applyField(m.positions, w, null);
       }
     }
   };

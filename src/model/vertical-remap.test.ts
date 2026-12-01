@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import {
   HIP_RAISE_M, ILIOCRISTALE_TARGET_Y, ILIOCRISTALE_Y, KNEE_Y, SUPRASTERNALE_Y,
-  CHESTHEIGHT_Y, HIP_JOINT_Y, isArmBone, isArmMuscle, isGirdleBone, isPelvisBone, invMapY, mapY,
+  CHESTHEIGHT_Y, HIP_JOINT_Y, BLEND_H, BREAST_Y0, BREAST_Y1, BREAST_DELTA, dMapY,
+  isArmBone, isArmMuscle, isGirdleBone, isPelvisBone, invMapY, mapY,
   applyDisplayVerticalRemap,
 } from "./vertical-remap.ts";
 
@@ -21,6 +22,10 @@ describe("vertical remap field", () => {
     assert.equal(CHESTHEIGHT_Y, json.chestheight);
     assert.equal(ILIOCRISTALE_TARGET_Y, json.iliocristale_target);
     assert.equal(HIP_RAISE_M, json.delta);
+    assert.equal(BLEND_H, json.blend_h);
+    assert.equal(BREAST_Y0, json.breast_lo);
+    assert.equal(BREAST_Y1, json.breast_hi);
+    assert.equal(BREAST_DELTA, json.breast_delta);
   });
 
   it("holds the feet, knees, suprasternale and crown; raises iliocristale to the ANSUR II mean", () => {
@@ -39,8 +44,21 @@ describe("vertical remap field", () => {
       assert.ok(m + 1e-12 >= prev, `not monotone at ${y}`);
       prev = m;
     }
-    for (const y of [KNEE_Y, HIP_JOINT_Y, ILIOCRISTALE_Y, SUPRASTERNALE_Y]) {
+    for (const y of [KNEE_Y, HIP_JOINT_Y, ILIOCRISTALE_Y, SUPRASTERNALE_Y, BREAST_Y0, BREAST_Y1]) {
       assert.ok(Math.abs(mapY(y - 1e-9) - mapY(y + 1e-9)) < 1e-8, `jump at ${y}`);
+    }
+  });
+
+  it("is C1: d(mapY)/dy is continuous at the knots and throughout the bust band", () => {
+    const h = 1e-5;
+    for (const y of [KNEE_Y, KNEE_Y + BLEND_H, HIP_JOINT_Y - BLEND_H, HIP_JOINT_Y, ILIOCRISTALE_Y, BREAST_Y0, BREAST_Y1, SUPRASTERNALE_Y]) {
+      const sl = dMapY(y - h), sr = dMapY(y + h);
+      assert.ok(Math.abs(sl - sr) < 0.02, `slope jump ${sl.toFixed(4)} vs ${sr.toFixed(4)} at y=${y}`);
+    }
+    // Rigid / identity on the bust band: slope 1, same Δ for every vertex.
+    for (let y = BREAST_Y0; y <= BREAST_Y1; y += 0.002) {
+      assert.ok(Math.abs(dMapY(y) - 1) < 1e-9, `breast slope ${dMapY(y)} at ${y}`);
+      assert.ok(Math.abs(mapY(y) - (y + BREAST_DELTA)) < 1e-12);
     }
   });
 
@@ -60,8 +78,8 @@ describe("vertical remap field", () => {
     }
   });
   it("invMapY is the inverse of mapY, including at the knots", () => {
-    for (const y of [0, KNEE_Y, (KNEE_Y + HIP_JOINT_Y) / 2, HIP_JOINT_Y, 0.9, ILIOCRISTALE_Y, 1.1, CHESTHEIGHT_Y, SUPRASTERNALE_Y, 1.62843]) {
-      assert.ok(Math.abs(invMapY(mapY(y)) - y) < 1e-12, `inv(map(${y}))`);
+    for (const y of [0, KNEE_Y, KNEE_Y + BLEND_H, (KNEE_Y + HIP_JOINT_Y) / 2, HIP_JOINT_Y - BLEND_H, HIP_JOINT_Y, 0.9, ILIOCRISTALE_Y, 1.05, BREAST_Y0, CHESTHEIGHT_Y, BREAST_Y1, SUPRASTERNALE_Y, 1.62843]) {
+      assert.ok(Math.abs(invMapY(mapY(y)) - y) < 1e-10, `inv(map(${y})) got ${invMapY(mapY(y))}`);
     }
     assert.ok(isPelvisBone("left hip bone") && isPelvisBone("sacrum") && isPelvisBone("coccyx"));
     assert.ok(!isPelvisBone("left femur") && !isPelvisBone("fifth lumbar vertebra"));
