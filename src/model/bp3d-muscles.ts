@@ -205,7 +205,7 @@ export function isTendonOrAponeurosis(catalogId: string, id = ""): boolean {
  *  it reads as fascia over muscle, not a pale strip. */
 const FASCIA = 0x8f675e;
 const FASCIA_ACTIVE = 0x9c766c;
-export const FASCIA_OPACITY = 0.8;
+export const FASCIA_OPACITY = 0.92;
 export function isFascialSheet(catalogId: string, id = ""): boolean {
   return `${catalogId} ${id}`.includes("iliotibial");
 }
@@ -263,7 +263,7 @@ export function createMuscleMaterial(catalogId = "", id = ""): THREE.MeshPhysica
   });
   if (fascia) {
     // matte, translucent fascia like the linea alba (roughness 0.7,
-    // opacity 0.8, no clearcoat); rim faded to muscle via vertex colours
+    // opacity 0.92 — at 0.8 the muscle showed through as speckle, no clearcoat); rim faded to muscle via vertex colours
     mat.roughness = 0.7; mat.sheen = 0.12; mat.sheenColor.setHex(0xb49a90); mat.sheenRoughness = 0.7;
     mat.clearcoat = 0; mat.specularIntensity = 0.1; mat.anisotropy = 0;
     mat.transparent = true; mat.opacity = FASCIA_OPACITY; mat.depthWrite = true;

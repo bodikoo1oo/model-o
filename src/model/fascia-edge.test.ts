@@ -14,9 +14,9 @@ const itb = parseBp3dIliotibial(b.buffer.slice(b.byteOffset, b.byteOffset + b.by
   JSON.parse(readFileSync(join(pub, "muscles/iliotibial.meta.json"), "utf8")) as OrgansMeta);
 
 describe("iliotibial tract display: muted, translucent fascia with a soft rim", () => {
-  it("matte linea-alba-like material, opacity 0.8, vertex colours", () => {
+  it("matte linea-alba-like material, opacity 0.92, vertex colours", () => {
     const m = createMuscleMaterial("iliotibial_tract", "iliotibial_tract_l");
-    assert.equal(m.opacity, 0.8); assert.ok(m.transparent && m.vertexColors);
+    assert.equal(m.opacity, 0.92); assert.ok(m.transparent && m.vertexColors);
     assert.equal(m.clearcoat, 0); assert.ok(m.roughness >= 0.7);
     // no paler than the linea alba (0x9c766c)
     assert.ok(m.color.getHex() <= 0x9c766c, m.color.getHexString());
