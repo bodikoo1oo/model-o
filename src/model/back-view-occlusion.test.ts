@@ -32,7 +32,7 @@ describe("back-view head occlusion", () => {
   it("uses depth-only occluders only in muscle-only views, and bone colour for the skull when skin or fat is on", () => {
     const base = { musclesOn: true, bonesOn: false, skinOn: false, fatOn: false, fma: "FMA52735" };
     assert.equal(occluderMode(base), "depth");
-    assert.equal(occluderMode({ ...base, fma: "FMA24475" }), "depth");
+    assert.equal(occluderMode({ ...base, fma: "FMA24475" }), "off"); // femur: no black slivers through the hand
     assert.equal(occluderMode({ ...base, skinOn: true }), "boneColor");
     assert.equal(occluderMode({ ...base, fatOn: true }), "boneColor");
     assert.equal(occluderMode({ ...base, skinOn: true, fma: "FMA24475" }), "off");

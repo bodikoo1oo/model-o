@@ -261,6 +261,41 @@ export function createMuscleHighlightMaterial(): THREE.MeshPhysicalMaterial {
   });
 }
 
+/**
+ * computeTangents divides by the UV area of each triangle; where the
+ * planar fiber UVs collapse (thin tendons, the hand intrinsics seen
+ * end-on) it leaves NaN tangents, which shade as pure black pixels under
+ * anisotropy (arms review, c06/c07 hand close-ups). Replace each
+ * non-finite or zero tangent by the fiber axis projected onto the
+ * vertex tangent plane (or any perpendicular), w = 1.
+ */
+export function sanitizeFiberTangents(geo: THREE.BufferGeometry, axis: THREE.Vector3): number {
+  const t = geo.getAttribute("tangent") as THREE.BufferAttribute | undefined;
+  const nrm = geo.getAttribute("normal") as THREE.BufferAttribute | undefined;
+  if (!t || !nrm) return 0;
+  let fixed = 0;
+  const n = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let i = 0; i < t.count; i++) {
+    const x = t.getX(i), y = t.getY(i), z = t.getZ(i), w = t.getW(i);
+    const len = Math.hypot(x, y, z);
+    if (Number.isFinite(len) && len > 1e-6 && Number.isFinite(w) && w !== 0) continue;
+    n.set(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
+    if (!(n.lengthSq() > 1e-12)) n.set(0, 0, 1);
+    n.normalize();
+    v.copy(axis).addScaledVector(n, -axis.dot(n));
+    if (v.lengthSq() < 1e-8) {
+      if (Math.abs(n.x) < 0.9) v.set(1, 0, 0);
+      else v.set(0, 1, 0);
+      v.addScaledVector(n, -v.dot(n));
+    }
+    v.normalize();
+    t.setXYZW(i, v.x, v.y, v.z, 1);
+    fixed++;
+  }
+  if (fixed) t.needsUpdate = true;
+  return fixed;
+}
+
 /** Project UVs along the muscle long axis (PCA) so anisotropy runs origin→insertion. */
 export function setFiberAttributes(geo: THREE.BufferGeometry) {
   const pos = geo.getAttribute("position") as THREE.BufferAttribute;
@@ -316,6 +351,7 @@ export function setFiberAttributes(geo: THREE.BufferGeometry) {
   } catch {
     // Degenerate sheets may not yield tangents; anisotropy then no-ops.
   }
+  sanitizeFiberTangents(geo, a);
   void bx; void by; void bz;
 }
 

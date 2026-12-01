@@ -10,6 +10,7 @@ public/skin/female-ansur.bin
 
 # Generated from public/bones/skeleton.bin.b64 by scripts/decode-mh-skin.mjs
 public/bones/skeleton.bin
+public/bones/hand-bones.bin
 
 # Generated from public/organs/organs.bin.b64 by scripts/decode-mh-skin.mjs
 public/organs/organs.bin
