@@ -218,9 +218,15 @@ Display-only adjustments (documented, not tissue):
   bald-looking edge. Its front rows slide down the scalp (up to 20 mm + a 3 mm
   widow's peak at the midline, even across the forehead, 0 at the temples,
   0 at 55 mm above the edge; each vertex keeps its own height over the skin,
-  ≥ 1.5 mm), so dense hair starts ≈ 52 mm above the brow ridge (the fringe from ≈ 38 mm); the
-  official strand alpha is multiplied per fragment by a 12 mm smoothstep above
-  the new edge (a density gradient, no new strands or texels). Display
+  ≥ 1.5 mm). The cap is many overlapping cards, so the lowered edge read as
+  a zigzag of card ends; the visible hairline is now one smooth contour on
+  the scalp (lower envelope of the front hair, symmetric, smoothed, 2 mm
+  lower; forehead → temples → sideburns, max kink 18°, tested ≤ 25°), with
+  the card ends packed onto it by a monotone per-azimuth remap. The official
+  strand alpha is multiplied per fragment by a 22 mm fade above that contour,
+  broken up by the official diffuse texture's own luminance (strand pattern),
+  so strands end at different heights; dense hair from ≈ 5–6 cm of forehead
+  arc above the brow ridge. No new strands, texels or alpha values. Display
   target, not a measurement.
 
 ## Display-time changes to the fitted skin (polish-trunk)

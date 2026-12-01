@@ -70,7 +70,7 @@ import type { MakeHumanSkinData } from "@/model/mh-skin";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
 import { bodySkinTextureVisible, createHeadBackdropMaterial, createHeadCoat, headBackdropActive, headCoatActive, headCoatClipUniform, headCoatOverlayVisible, headCraniumHiddenByCoat, prepareHeadCoatClip, headProxiesVisible, shadeCoatHairline, type HeadCoatHandle } from "@/model/head-neck-display";
-import { hairlineEdgeSamples, lowerHairFront, patchHairlineFade } from "@/model/hairline";
+import { hairlineContour, lowerHairFront, patchHairlineFade, snapCardsToContour, type HairlineContour } from "@/model/hairline";
 import { attachHeadProxies, loadHeadProxies, type HeadProxyHandle } from "@/model/mh-head-proxies";
 import { createSkinTextureOverlay, loadSkinTexture, type SkinTextureOverlay } from "@/model/mh-skin-texture";
 import { attachNeckAirway, loadNeckAirway, neckAirwayVisible, type NeckAirwayHandle } from "@/model/neck-airway";
@@ -1339,14 +1339,17 @@ export function MannequinView() {
             .then((proxies) => {
               if (skinCancelled) return;
               // Lower the cap front to a natural hairline (hairline.ts).
-              const fitted = proxies.map((p) => (p.id === "hair" ? { ...p, position: lowerHairFront(p.position, data) } : p));
+              // then one smooth contour with the card ends snapped onto it.
+              let contour: HairlineContour | null = null;
+              const fitted = proxies.map((p) => {
+                if (p.id !== "hair") return p;
+                const lowered = lowerHairFront(p.position, data);
+                contour = hairlineContour(lowered, data);
+                return { ...p, position: snapCardsToContour(lowered, p.index, data, contour) };
+              });
               headProxies = attachHeadProxies(skinned, fitted);
               const hair = headProxies.meshes.find((m) => m.name === "mh-hair");
-              const hairRest = fitted.find((p) => p.id === "hair")?.position;
-              if (hairRest) {
-                const edge = hairlineEdgeSamples(hairRest);
-                for (const m of headProxies.meshes) if (m.name.startsWith("mh-hair")) patchHairlineFade(m.material as THREE.MeshStandardMaterial, edge);
-              }
+              if (contour) for (const m of headProxies.meshes) if (m.name.startsWith("mh-hair")) patchHairlineFade(m.material as THREE.Material, contour);
               shadeCoatHairline(headCoat, skinned, hair);
               shadeCoatHairline(bodyTexture, skinned, hair);
             })

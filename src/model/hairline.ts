@@ -13,10 +13,10 @@
  * a drop that is full at the cap's lowest row and zero 55 mm above it; the
  * lowest 12 mm are stretched a little more. Each moved vertex keeps its
  * height over the skin (offset along the nearest skin normal, at least
- * HAIRLINE_MIN_OFFSET_M), so the cap never dips into the scalp. The official
- * strand alpha is then multiplied per fragment by a smoothstep over
- * HAIRLINE_SOFT_M above the new edge (patchHairlineFade): a density gradient
- * with no triangle outlines. No strands, texels or alpha values are invented.
+ * HAIRLINE_MIN_OFFSET_M), so the cap never dips into the scalp. The visible
+ * edge is then one smooth contour with the card ends packed onto it and a
+ * strand-broken alpha fade over HAIRLINE_SOFT_M (see "contour" below). No
+ * strands, texels or alpha values are invented.
  */
 import type * as THREE from "three";
 import type { MakeHumanSkinData } from "./mh-skin.ts";
@@ -152,53 +152,255 @@ export function lowerHairFront(hair: Float32Array, skin: MakeHumanSkinData): Flo
   return out;
 }
 
-/** Height over the lowered cap edge across which the front hair thins out
- *  (m): a per-fragment density gradient on the official strand alpha. */
-export const HAIRLINE_SOFT_M = 0.012;
-const EDGE_SAMPLES = 17;
-const EDGE_X_MAX = 0.08;
+/* ------------------------------------------------------------------ contour
+ * The ponytail01 cap is built from overlapping hair cards, each with its own
+ * front end, so after lowering the visible edge was the zigzag of card ends
+ * and triangle segments (r4after-body-h34 / -face). The visible hairline is
+ * instead one smooth contour C on the scalp: elevation φ_c(θ) about the head
+ * centre, θ the azimuth (0 at the midline) over ±HAIRLINE_THETA_MAX, sampled
+ * at HAIRLINE_CONTOUR_N nodes. C is the lower envelope of the (lowered) front
+ * hair, made symmetric, smoothed (HAIRLINE_SMOOTH_PASSES × [¼ ½ ¼]) and set
+ * HAIRLINE_CONTOUR_DROP_M lower; it runs from the forehead through the
+ * temples into the sideburns (max kink 18°, tested ≤ 25°). Per azimuth a
+ * monotone remap packs the card ends between C's raw lower and a smoothed
+ * upper envelope into [C, C + HAIRLINE_PACK_M] (within HAIRLINE_SNAP_MAX_M),
+ * the rows above follow over HAIRLINE_SNAP_FALLOFF_M, so no card outline sits
+ * inside the fade; every vertex keeps ≥ HAIRLINE_MIN_OFFSET_M over
+ * the skin. Per fragment the hair alpha is multiplied by a fade from 0 on C to
+ * 1 at HAIRLINE_SOFT_M above it, broken up by the official texture's own
+ * strand pattern (its luminance, p10–p90 over the front cap), so strands end
+ * at different heights. Nothing is added: same texture, same cards.
+ */
+export const HAIRLINE_THETA_MAX = (80 * Math.PI) / 180;
+export const HAIRLINE_CONTOUR_N = 49;
+export const HAIRLINE_SMOOTH_PASSES = 10;
+export const HAIRLINE_CONTOUR_DROP_M = 0.002;
+export const HAIRLINE_SNAP_MAX_M = 0.025;
+export const HAIRLINE_SNAP_FALLOFF_M = 0.05;
+/** Card ends are packed into this height just above C (m). */
+export const HAIRLINE_PACK_M = 0.002;
+/** Fade height above C (m). */
+export const HAIRLINE_SOFT_M = 0.022;
+/** Linear luminance of the official ponytail01 diffuse over the front cap: p10, p90. */
+export const HAIR_STRAND_LUM = [0.019, 0.084] as const;
+/** Share of the fade band over which strands end at different heights: the
+ *  dark gaps (low texture luminance) start up to this far into the band, the
+ *  lit strands at C; alpha then eases out to 1 at HAIRLINE_SOFT_M. */
+export const HAIR_STRAND_BREAK = 0.4;
 
-/** Cap edge height sampled at |x| = 0…EDGE_X_MAX (both sides averaged). */
-export function hairlineEdgeSamples(hair: ArrayLike<number>): Float32Array {
-  const edge = capFrontEdge(hair);
-  const out = new Float32Array(EDGE_SAMPLES);
-  for (let k = 0; k < EDGE_SAMPLES; k++) {
-    const x = (k / (EDGE_SAMPLES - 1)) * EDGE_X_MAX;
-    out[k] = (edge(x) + edge(-x)) / 2;
+export type HairlineContour = {
+  centre: [number, number, number];
+  /** φ_c at θ_k = −θmax + k·2θmax/(N−1) (rad). */
+  phi: Float32Array;
+  thetaMax: number;
+};
+
+/** Head centre for the scalp angles: skin bbox above y 1.50 m (x, z), y 1.56 m. */
+export function headCentre(skin: MakeHumanSkinData): [number, number, number] {
+  const S = skin.positions;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let v = 0; v < S.length / 3; v++) {
+    if (S[v * 3 + 1] <= 1.5) continue;
+    x0 = Math.min(x0, S[v * 3]); x1 = Math.max(x1, S[v * 3]);
+    z0 = Math.min(z0, S[v * 3 + 2]); z1 = Math.max(z1, S[v * 3 + 2]);
+  }
+  return [(x0 + x1) / 2, 1.56, (z0 + z1) / 2];
+}
+
+/** (θ, φ, r) of a rest point about the head centre. */
+export function scalpAngles(c: readonly number[], x: number, y: number, z: number): [number, number, number] {
+  const dx = x - c[0], dy = y - c[1], dz = z - c[2];
+  const h = Math.hypot(dx, dz);
+  return [Math.atan2(dx, dz), Math.atan2(dy, h), Math.hypot(dx, dy, dz)];
+}
+
+/** φ_c(θ), linear between nodes (as the shader does). */
+export function contourPhi(c: HairlineContour, theta: number): number {
+  const N = c.phi.length;
+  const f = Math.min(N - 1, Math.max(0, ((theta + c.thetaMax) / (2 * c.thetaMax)) * (N - 1)));
+  const k = Math.min(N - 2, Math.floor(f)), t = f - k;
+  return c.phi[k] * (1 - t) + c.phi[k + 1] * t;
+}
+
+export function hairlineContour(hair: ArrayLike<number>, skin: MakeHumanSkinData): HairlineContour {
+  const centre = headCentre(skin);
+  const N = HAIRLINE_CONTOUR_N, TH = HAIRLINE_THETA_MAX, D = (2 * TH) / (N - 1);
+  const env = new Array<number>(N).fill(Infinity);
+  let rSum = 0, rN = 0;
+  for (let i = 0; i < hair.length; i += 3) {
+    const [th, ph, r] = scalpAngles(centre, hair[i], hair[i + 1], hair[i + 2]);
+    if (Math.abs(th) > TH + D || r > 0.13) continue;
+    const k0 = (th + TH) / D;
+    for (let k = Math.floor(k0 - 1); k <= Math.ceil(k0 + 1); k++) if (k >= 0 && k < N && ph < env[k]) env[k] = ph;
+    rSum += r; rN++;
+  }
+  for (let k = 0; k < N; k++) if (!Number.isFinite(env[k])) env[k] = env[N - 1 - k];
+  let e = env.map((v, k) => (v + env[N - 1 - k]) / 2);
+  for (let p = 0; p < HAIRLINE_SMOOTH_PASSES; p++) e = e.map((v, k) => (e[Math.max(0, k - 1)] + 2 * v + e[Math.min(N - 1, k + 1)]) / 4);
+  const r = rN ? rSum / rN : 0.1;
+  return { centre, phi: Float32Array.from(e, (v) => v - HAIRLINE_CONTOUR_DROP_M / r), thetaMax: TH };
+}
+
+/** Largest turning angle (deg) between adjacent contour segments, measured in
+ *  the scalp tangent plane (u = r cos φ · θ, v = r · φ, r = 0.1 m). */
+export function contourKinkDeg(c: HairlineContour, r = 0.1): number {
+  const N = c.phi.length, D = (2 * c.thetaMax) / (N - 1);
+  const pts = Array.from(c.phi, (ph, k) => [r * Math.cos(ph) * (-c.thetaMax + k * D), r * ph]);
+  let worst = 0;
+  for (let k = 1; k < N - 1; k++) {
+    const a1 = Math.atan2(pts[k][1] - pts[k - 1][1], pts[k][0] - pts[k - 1][0]);
+    const a2 = Math.atan2(pts[k + 1][1] - pts[k][1], pts[k + 1][0] - pts[k][0]);
+    let d = Math.abs(a2 - a1);
+    if (d > Math.PI) d = 2 * Math.PI - d;
+    worst = Math.max(worst, (d * 180) / Math.PI);
+  }
+  return worst;
+}
+
+/** Welded connected components (hair cards) of an indexed mesh. */
+export function hairCards(pos: ArrayLike<number>, index: ArrayLike<number>): Int32Array {
+  const n = pos.length / 3, key = new Map<string, number>(), parent = new Int32Array(n);
+  for (let v = 0; v < n; v++) parent[v] = v;
+  const find = (v: number): number => { while (parent[v] !== v) { parent[v] = parent[parent[v]]; v = parent[v]; } return v; };
+  const join = (a: number, b: number) => { a = find(a); b = find(b); if (a !== b) parent[a] = b; };
+  for (let v = 0; v < n; v++) {
+    const k = `${Math.round(pos[v * 3] * 1e5)},${Math.round(pos[v * 3 + 1] * 1e5)},${Math.round(pos[v * 3 + 2] * 1e5)}`;
+    const w = key.get(k);
+    if (w === undefined) key.set(k, v); else join(v, w);
+  }
+  for (let t = 0; t < index.length; t += 3) { join(index[t], index[t + 1]); join(index[t], index[t + 2]); }
+  const out = new Int32Array(n);
+  for (let v = 0; v < n; v++) out[v] = find(v);
+  return out;
+}
+
+/** Bring the front ends of the hair cards onto the contour with one smooth,
+ *  monotone remap of the scalp elevation per azimuth (no per-card shear, so
+ *  nothing folds): ends between the lower envelope E(θ) and the smoothed
+ *  upper envelope U(θ) of nearby card ends are packed into
+ *  [C, C + HAIRLINE_PACK_M]; above U the hair is stretched back to its own
+ *  place over HAIRLINE_SNAP_FALLOFF_M; below E it shifts down with C. */
+export function snapCardsToContour(
+  hair: Float32Array,
+  index: ArrayLike<number>,
+  skin: MakeHumanSkinData,
+  c: HairlineContour,
+): Float32Array {
+  const out = new Float32Array(hair);
+  const card = hairCards(hair, index);
+  const N = c.phi.length, TH = c.thetaMax, D = (2 * TH) / (N - 1);
+  const n = hair.length / 3;
+  const ang = new Float32Array(n * 3);
+  for (let v = 0; v < n; v++) ang.set(scalpAngles(c.centre, hair[v * 3], hair[v * 3 + 1], hair[v * 3 + 2]), v * 3);
+  const R0 = 0.1;
+  const E = Float32Array.from(c.phi, (p) => p + HAIRLINE_CONTOUR_DROP_M / R0);
+  // Card ends per node.
+  const bottoms = new Map<number, Float32Array>();
+  for (let v = 0; v < n; v++) {
+    const th = ang[v * 3];
+    if (Math.abs(th) > TH + D || ang[v * 3 + 2] > 0.13) continue;
+    let bb = bottoms.get(card[v]);
+    if (!bb) { bb = new Float32Array(N).fill(Infinity); bottoms.set(card[v], bb); }
+    const k = Math.round(Math.min(N - 1, Math.max(0, (th + TH) / D)));
+    if (ang[v * 3 + 1] < bb[k]) bb[k] = ang[v * 3 + 1];
+  }
+  const Uraw = Float32Array.from(E);
+  for (const bb of bottoms.values()) {
+    for (let k = 0; k < N; k++) {
+      const g = R0 * (bb[k] - E[k]);
+      if (g > 0 && g <= HAIRLINE_SNAP_MAX_M && bb[k] > Uraw[k]) Uraw[k] = bb[k];
+    }
+  }
+  let U = Array.from(Uraw, (v, k) => Math.max(v, Uraw[N - 1 - k]));
+  const Usym = U.slice();
+  // Upper envelope: smooth, but never below a nearby card end.
+  for (let round = 0; round < 4; round++) {
+    for (let p = 0; p < HAIRLINE_SMOOTH_PASSES; p++) U = U.map((v, k) => (U[Math.max(0, k - 1)] + 2 * v + U[Math.min(N - 1, k + 1)]) / 4);
+    U = U.map((v, k) => Math.max(v, Usym[k]));
+  }
+  const lerpNode = (arr: ArrayLike<number>, th: number) => {
+    const f = Math.min(N - 1, Math.max(0, (th + TH) / D));
+    const k = Math.min(N - 2, Math.floor(f)), t = f - k;
+    return arr[k] * (1 - t) + arr[k + 1] * t;
+  };
+  const near = headSkinNearest(skin);
+  for (let v = 0; v < n; v++) {
+    const [th, ph, r] = [ang[v * 3], ang[v * 3 + 1], ang[v * 3 + 2]];
+    if (Math.abs(th) > TH || r > 0.13) continue;
+    const side = 1 - ss(TH - 0.1, TH, Math.abs(th));
+    const e = lerpNode(E, th), cc = contourPhi(c, th);
+    const u = Math.max(lerpNode(U, th), e + 0.001 / R0);
+    const top = u + HAIRLINE_SNAP_FALLOFF_M / R0;
+    if (ph >= top) continue;
+    const pack = HAIRLINE_PACK_M / R0;
+    let ph2: number;
+    if (ph < e) ph2 = ph - (e - cc);
+    else if (ph < u) ph2 = cc + ((ph - e) / (u - e)) * pack;
+    else ph2 = cc + pack + ((ph - u) / (top - u)) * (top - cc - pack);
+    ph2 = ph + side * (ph2 - ph);
+    if (Math.abs(ph2 - ph) < 1e-7) continue;
+    const o0 = Math.max(near(hair[v * 3], hair[v * 3 + 1], hair[v * 3 + 2])?.o ?? 0, HAIRLINE_MIN_OFFSET_M);
+    let x = c.centre[0] + r * Math.cos(ph2) * Math.sin(th);
+    let y = c.centre[1] + r * Math.sin(ph2);
+    let z = c.centre[2] + r * Math.cos(ph2) * Math.cos(th);
+    for (let it = 0; it < 3; it++) {
+      const q = near(x, y, z);
+      if (!q) break;
+      const fix = o0 - q.o;
+      if (Math.abs(fix) < 1e-5) break;
+      x += fix * q.n[0]; y += fix * q.n[1]; z += fix * q.n[2];
+    }
+    out[v * 3] = x; out[v * 3 + 1] = y; out[v * 3 + 2] = z;
   }
   return out;
 }
 
-/** Hair alpha × smoothstep(edge, edge + HAIRLINE_SOFT_M, y) on the front of
- *  the cap (rest-frame position; per fragment, so no triangle outlines). */
-export function patchHairlineFade(mat: THREE.Material, edge: Float32Array): void {
+/** Hair alpha × the contour fade, broken up by the strand pattern; per
+ *  fragment on the rest-frame position, so no triangle outlines. */
+export function patchHairlineFade(mat: THREE.Material, c: HairlineContour): void {
+  const N = c.phi.length;
   const prev = mat.onBeforeCompile;
-  const uEdge = { value: Array.from(edge) };
+  const uniforms = {
+    uHairPhi: { value: Array.from(c.phi) },
+    uHairCentre: { value: c.centre },
+  };
+  const f = (v: number) => v.toFixed(5);
   mat.onBeforeCompile = (shader, renderer) => {
     prev?.call(mat, shader, renderer);
-    shader.uniforms.uHairEdge = uEdge;
+    shader.uniforms.uHairPhi = uniforms.uHairPhi;
+    shader.uniforms.uHairCentre = uniforms.uHairCentre;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vHairRest;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvHairRest = position;");
     shader.fragmentShader = shader.fragmentShader
-      .replace(
-        "#include <common>",
-        `#include <common>\nvarying vec3 vHairRest;\nuniform float uHairEdge[${EDGE_SAMPLES}];`,
-      )
+      .replace("#include <common>", `#include <common>\nvarying vec3 vHairRest;\nuniform float uHairPhi[${N}];\nuniform vec3 uHairCentre;`)
       .replace(
         "#include <map_fragment>",
         `#include <map_fragment>
 {
-  float fx = clamp(abs(vHairRest.x) / ${EDGE_X_MAX.toFixed(4)}, 0.0, 1.0) * ${(EDGE_SAMPLES - 1).toFixed(1)};
-  int i0 = int(floor(fx));
-  int i1 = min(i0 + 1, ${EDGE_SAMPLES - 1});
-  float e = mix(uHairEdge[i0], uHairEdge[i1], fx - float(i0));
-  float front = smoothstep(0.03, 0.07, vHairRest.z);
-  diffuseColor.a *= mix(1.0, smoothstep(e, e + ${HAIRLINE_SOFT_M.toFixed(4)}, vHairRest.y), front);
+  vec3 d = vHairRest - uHairCentre;
+  float th = atan(d.x, d.z);
+  float ph = atan(d.y, length(d.xz));
+  float fk = clamp((th + ${f(c.thetaMax)}) / ${f(2 * c.thetaMax)}, 0.0, 1.0) * ${(N - 1).toFixed(1)};
+  int k0 = int(min(floor(fk), ${(N - 2).toFixed(1)}));
+  float phc = mix(uHairPhi[k0], uHairPhi[k0 + 1], fk - float(k0));
+  float fade = clamp(length(d) * (ph - phc) / ${f(HAIRLINE_SOFT_M)}, 0.0, 1.0);
+  #ifdef USE_MAP
+    float lum = dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  #else
+    float lum = 0.05;
+  #endif
+  float strand = clamp((lum - ${f(HAIR_STRAND_LUM[0])}) / ${f(HAIR_STRAND_LUM[1] - HAIR_STRAND_LUM[0])}, 0.0, 1.0);
+  // Dark gaps between strands thin out first; lit strands reach lowest.
+  float lo = ${f(HAIR_STRAND_BREAK)} * (1.0 - strand);
+  float kt = clamp((fade - lo) / (1.0 - lo), 0.0, 1.0);
+  float keep = kt * (2.0 - kt);
+  float side = 1.0 - smoothstep(${f(c.thetaMax - 0.25)}, ${f(c.thetaMax)}, abs(th));
+  diffuseColor.a *= mix(1.0, keep, side);
 }`,
       );
   };
   const key = mat.customProgramCacheKey.bind(mat);
-  mat.customProgramCacheKey = () => key() + "|hairlineFade";
+  mat.customProgramCacheKey = () => key() + "|hairlineContour";
   mat.needsUpdate = true;
 }
