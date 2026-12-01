@@ -41,6 +41,8 @@
  */
 import type { MakeHumanSkinData } from "./mh-skin.ts";
 import type { MusclesData, MuscleCatalogEntry } from "./bp3d-muscles.ts";
+import type { PointGrid } from "./point-grid.ts";
+import { fillGlutealPole, GLUTEAL_FILL_BAND_M } from "./gluteal-fill.ts";
 import type { SkeletonData } from "./bp3d-bones.ts";
 import { SKIN_BONES } from "./body-skin.ts";
 import { AKYER_THIGH_SAT_M, AKYER_CALF_SAT_M, BURBRIDGE_GLUTEAL_SAT_M } from "./derived-sat.ts";
@@ -465,6 +467,7 @@ export function seatLegMusclesUnderSkin(
   out: Float32Array,
   skin: MakeHumanSkinData,
   seat: LegPoseSeat,
+  anchors: PointGrid | null = null,
 ): LegSeatLog {
   const log: LegSeatLog = { seat, outside_after: { L: 0, R: 0 }, max_push_mm: { L: 0, R: 0 }, snapped: { L: 0, R: 0 } };
   for (const side of ["L", "R"] as const) {
@@ -476,6 +479,30 @@ export function seatLegMusclesUnderSkin(
       const o = ids[k]! * 3;
       const r = poseLegPoint(s, packed.positions[o]!, packed.positions[o + 1]!, packed.positions[o + 2]!);
       px[k] = r[0]; py[k] = r[1]; pz[k] = r[2];
+    }
+    if (anchors) {
+      // gluteus maximus: posterior fill to the Burbridge cap (gluteal-fill.ts)
+      const sgn = side === "L" ? 1 : -1;
+      const sp = skin.positions;
+      const skinBack = (y: number, xLo: number, xHi: number) => {
+        let z = Infinity;
+        for (let i = 0; i < sp.length; i += 3) {
+          const x = sp[i]!;
+          if (x * sgn < 0.005 || x < xLo || x > xHi || Math.abs(sp[i + 1]! - y) > GLUTEAL_FILL_BAND_M / 2) continue;
+          if (sp[i + 2]! < z) z = sp[i + 2]!;
+        }
+        return Number.isFinite(z) ? z : null;
+      };
+      let k0 = 0;
+      for (const m of packed.catalog) {
+        if (!isLegSeatMuscle(m, side)) continue;
+        if (/^gluteus_maximus_[lr]$/.test(m.id)) {
+          const verts: number[] = [];
+          for (let i = 0; i < m.verts; i++) verts.push(k0 + i);
+          fillGlutealPole(px, py, pz, verts, skinBack, BURBRIDGE_GLUTEAL_SAT_M, anchors);
+        }
+        k0 += m.verts;
+      }
     }
     const index = sideSkinIndex(skin, side);
     const need = new Float32Array(n);

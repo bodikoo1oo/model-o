@@ -45,6 +45,8 @@ import {
   type HipTissueField,
 } from "./hip-joint-seat.ts";
 import type { OrgansData } from "./hra-organs.ts";
+import { makePointGrid, type PointGrid } from "./point-grid.ts";
+import { reattachGlutealLateral } from "./gluteal-reattach.ts";
 import { fitLegHips, legSkinIndices, seatLegBonesUnderSkin, type LegBoneSeatLog } from "./leg-bone-seat.ts";
 
 export type LegPipeline = {
@@ -54,7 +56,22 @@ export type LegPipeline = {
   bones: LegBoneSeatLog;
   chain: CalfChainSeat | null;
   hip: { seat: HipJointSeat; field: HipTissueField } | null;
+  /** Seated pelvis + femur vertices: gluteal fill keeps attachments on bone. */
+  anchors: PointGrid | null;
 };
+
+const ANCHOR_BONES = new Set(["left hip bone", "right hip bone", "sacrum", "left femur", "right femur"]);
+function boneAnchors(skel: SkeletonData): PointGrid {
+  const pts: number[] = [];
+  for (const b of skel.catalog) {
+    if (!ANCHOR_BONES.has(b.english)) continue;
+    for (let i = 0; i < b.verts; i++) {
+      const o = (b.v0 + i) * 3;
+      pts.push(skel.positions[o]!, skel.positions[o + 1]!, skel.positions[o + 2]!);
+    }
+  }
+  return makePointGrid(pts, 0.01);
+}
 
 export function seatLegSkeleton(
   skin: MakeHumanSkinData,
@@ -73,7 +90,7 @@ export function seatLegSkeleton(
   const hipDeg = fitLegHips(fixed, seat, indices);
   const posed = applyLegPoseSeatToSkeleton(fixed, seat);
   const seated = seatLegBonesUnderSkin(posed, skin, indices, hipDeg);
-  return { skeleton: seated.skeleton, legs: { seat, fibula, reseat, bones: seated.log, chain, hip } };
+  return { skeleton: seated.skeleton, legs: { seat, fibula, reseat, bones: seated.log, chain, hip, anchors: boneAnchors(seated.skeleton) } };
 }
 
 export async function loadLegSidecars(): Promise<{
@@ -103,7 +120,10 @@ export function reseatLegMuscles(muscles: MusclesData, legs: LegPipeline | null)
   const chained = legs.chain ? applyCalfChainSeat(rigid, legs.chain).muscles : rigid;
   // last: the calf chain writes packed-frame positions, so its femoral
   // origins must take the femur's hip-seat swing too
-  return legs.hip ? applyHipJointSeatToMuscles(chained, legs.hip.field) : chained;
+  if (!legs.hip) return chained;
+  const hipped = applyHipJointSeatToMuscles(chained, legs.hip.field);
+  // gluteals / short rotators back to their official trochanteric reach
+  return reattachGlutealLateral(hipped, { L: legs.hip.seat.L.target, R: legs.hip.seat.R.target }).muscles;
 }
 
 /** Overwrites leg-joint muscle verts of `seated` in place. */
@@ -114,7 +134,7 @@ export function finishLegMuscles(
   legs: LegPipeline | null,
 ): LegSeatLog | null {
   if (!legs) return null;
-  return seatLegMusclesUnderSkin(packed, seated.positions, skin, legs.seat);
+  return seatLegMusclesUnderSkin(packed, seated.positions, skin, legs.seat, legs.anchors ?? null);
 }
 
 /** Pelvic organs follow the hip joint seat's bone field (pelvis shift). */
