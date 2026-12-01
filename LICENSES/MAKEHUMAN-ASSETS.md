@@ -238,7 +238,7 @@ Display-only adjustments (documented, not tissue):
   (rest y 1.39–1.46 m), and the face zone is normalized by the texture's own
   neck mean (tone_ref_linear) instead of the body mean, so the painted lips,
   cheeks and nose read warmer without a tone step. Eyes: the eyeball's
-  outer surface gets a clear coat (1, roughness 0.1) for a cornea glint;
+  outer surface gets a soft clear coat (0.5, roughness 0.2) for a small cornea glint; the eyelid zone (a smooth ellipse mask around each eye) keeps 0.72 texture detail so the painted lid rims are not pink;
   MH's low-poly eye proxy has no separate cornea mesh. No new textures.
 
 ## Display-time changes to the fitted skin (polish-trunk)

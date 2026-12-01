@@ -154,6 +154,25 @@ export const SKIN_FACE_DETAIL = 0.95;
  *  is spread over ~7 cm with no tone seam. */
 export const SKIN_FACE_DETAIL_Y: readonly [number, number] = [1.39, 1.46];
 
+/** Detail in the eyelid / periorbital zone: at the face's 0.95 the painted
+ *  lid rims read pink and irritated, so they go back to about the body's. */
+export const SKIN_LID_DETAIL = 0.72;
+/** Eye centres (rest, m): the MH low-poly eye proxy's left / right halves. */
+export const SKIN_LID_EYES: readonly (readonly [number, number, number])[] = [[0.0285, 1.5217, 0.1159], [-0.0285, 1.5217, 0.1159]];
+/** Lid zone: an ellipse on the face (half-axes x, y in m); full inside
+ *  SKIN_LID_FALLOFF[0] of it, none beyond SKIN_LID_FALLOFF[1] (smoothstep). */
+export const SKIN_LID_AXES: readonly [number, number] = [0.022, 0.015];
+export const SKIN_LID_FALLOFF: readonly [number, number] = [0.7, 1.4];
+
+/** Eyelid-zone weight (0…1) of a rest-frame skin point. */
+export function skinLidWeight(x: number, y: number, z: number): number {
+  if (z < 0.08) return 0;
+  let best = Infinity;
+  for (const e of SKIN_LID_EYES) best = Math.min(best, Math.hypot((x - e[0]) / SKIN_LID_AXES[0], (y - e[1]) / SKIN_LID_AXES[1]));
+  const t = Math.min(1, Math.max(0, (best - SKIN_LID_FALLOFF[0]) / (SKIN_LID_FALLOFF[1] - SKIN_LID_FALLOFF[0])));
+  return 1 - t * t * (3 - 2 * t);
+}
+
 /** Per-channel factor that re-normalizes the face zone of a body-toned
  *  overlay by the neck mean (tone_ref_linear) instead of the body mean;
  *  1 for an overlay already toned by the neck mean. */
@@ -214,6 +233,9 @@ export function createSkinTextureOverlay(
   const face = new Float32Array(n);
   for (let i = 0; i < n; i++) face[i] = skinFaceWeight(pos.array[data.vmap[i] * 3 + 1] as number);
   geo.setAttribute("aSkinFace", new THREE.BufferAttribute(face, 1));
+  const lid = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const v = data.vmap[i] * 3; lid[i] = skinLidWeight(pos.array[v] as number, pos.array[v + 1] as number, pos.array[v + 2] as number); }
+  geo.setAttribute("aSkinLid", new THREE.BufferAttribute(lid, 1));
   const shadeColor = { value: new THREE.Color(0x3b2a20) };
   const index = overlayIndex(data, edge ? edge.draw : null);
   geo.setIndex(new THREE.BufferAttribute(index, 1));
@@ -229,6 +251,7 @@ export function createSkinTextureOverlay(
   material.color = toneMatchedColor(base.color, tone === "body" ? data.toneRefBody : data.toneRef);
   const detail = { value: opts.detail ?? SKIN_TEXTURE_DETAIL };
   const faceDetail = { value: opts.faceDetail ?? SKIN_FACE_DETAIL };
+  const lidDetail = { value: SKIN_LID_DETAIL };
   // Face zone tone: the body overlay is normalized by the mean below the
   // neck, but the painted face/neck is lighter and less red than that mean,
   // so the face came out paler and cooler than the trunk. In the face zone
@@ -251,16 +274,17 @@ export function createSkinTextureOverlay(
     // Keep the base skin's own shading patch (trunk: wrap light + SSS tint).
     baseCompile?.call(base, shader, renderer);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float aSkinFade;\nattribute float aSkinShade;\nattribute float aSkinFace;\nvarying float vSkinFade;\nvarying float vSkinShade;\nvarying float vSkinFace;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSkinFade = aSkinFade;\nvSkinShade = aSkinShade;\nvSkinFace = aSkinFace;");
+      .replace("#include <common>", "#include <common>\nattribute float aSkinFade;\nattribute float aSkinShade;\nattribute float aSkinFace;\nattribute float aSkinLid;\nvarying float vSkinFade;\nvarying float vSkinShade;\nvarying float vSkinFace;\nvarying float vSkinLid;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSkinFade = aSkinFade;\nvSkinShade = aSkinShade;\nvSkinFace = aSkinFace;\nvSkinLid = aSkinLid;");
     shader.uniforms.uSkinShadeColor = shadeColor;
     shader.uniforms.uSkinDetail = detail;
     shader.uniforms.uSkinFaceDetail = faceDetail;
     shader.uniforms.uSkinFaceTone = faceTone;
+    shader.uniforms.uSkinLidDetail = lidDetail;
     shader.uniforms.uSkinBase = baseColor;
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vSkinFade;\nvarying float vSkinShade;\nvarying float vSkinFace;\nuniform vec3 uSkinShadeColor;\nuniform float uSkinDetail;\nuniform float uSkinFaceDetail;\nuniform vec3 uSkinFaceTone;\nuniform vec3 uSkinBase;")
-      .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(1.0), uSkinFaceTone, vSkinFace);\ndiffuseColor.rgb = mix(uSkinBase, diffuseColor.rgb, mix(uSkinDetail, uSkinFaceDetail, vSkinFace));")
+      .replace("#include <common>", "#include <common>\nvarying float vSkinFade;\nvarying float vSkinShade;\nvarying float vSkinFace;\nvarying float vSkinLid;\nuniform float uSkinLidDetail;\nuniform vec3 uSkinShadeColor;\nuniform float uSkinDetail;\nuniform float uSkinFaceDetail;\nuniform vec3 uSkinFaceTone;\nuniform vec3 uSkinBase;")
+      .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(1.0), uSkinFaceTone, vSkinFace);\ndiffuseColor.rgb = mix(uSkinBase, diffuseColor.rgb, mix(mix(uSkinDetail, uSkinFaceDetail, vSkinFace), uSkinLidDetail, vSkinLid));")
       .replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\ndiffuseColor.a *= vSkinFade;\ndiffuseColor.rgb = mix(diffuseColor.rgb, uSkinShadeColor, vSkinShade);");
   };
   material.customProgramCacheKey = () => `mh-skin-texture-overlay|${baseKey ? baseKey() : ""}`;

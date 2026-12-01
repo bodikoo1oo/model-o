@@ -91,8 +91,8 @@ export const HAIR_POLYGON_OFFSET = -1;
  *  specular keep the whites below the face skin's brightness. */
 export const EYE_TINT = 0xd8d2cc;
 /** Cornea glint: clear coat strength and roughness on the eyeball. */
-export const EYE_CLEARCOAT = 1;
-export const EYE_CLEARCOAT_ROUGHNESS = 0.1;
+export const EYE_CLEARCOAT = 0.5;
+export const EYE_CLEARCOAT_ROUGHNESS = 0.2;
 
 /** Display materials per proxy. Hair colour is the official MakeHuman
  *  diffuse texture; only alpha handling and roughness are set here. */

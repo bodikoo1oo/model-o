@@ -10,6 +10,9 @@ import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import {
   SKIN_FACE_DETAIL,
+  SKIN_LID_DETAIL,
+  SKIN_LID_EYES,
+  skinLidWeight,
   SKIN_FACE_DETAIL_Y,
   SKIN_TEXTURE_DETAIL,
   faceToneRatio,
@@ -65,7 +68,9 @@ describe("beauty: eyes", () => {
     assert.ok(m instanceof THREE.MeshPhysicalMaterial);
     assert.equal((m as THREE.MeshPhysicalMaterial).clearcoat, EYE_CLEARCOAT);
     assert.equal((m as THREE.MeshPhysicalMaterial).clearcoatRoughness, EYE_CLEARCOAT_ROUGHNESS);
-    assert.ok(EYE_CLEARCOAT >= 0.8 && EYE_CLEARCOAT_ROUGHNESS <= 0.15);
+    // a small, soft glint: not a glassy streak across the whites
+    assert.ok(EYE_CLEARCOAT >= 0.4 && EYE_CLEARCOAT <= 0.6, `clearcoat ${EYE_CLEARCOAT}`);
+    assert.ok(EYE_CLEARCOAT_ROUGHNESS >= 0.15 && EYE_CLEARCOAT_ROUGHNESS <= 0.25, `roughness ${EYE_CLEARCOAT_ROUGHNESS}`);
     assert.ok(m.roughness >= 0.3, "the eyeball under the coat stays soft");
   });
 });
@@ -98,5 +103,32 @@ describe("beauty: hairline", () => {
     assert.ok(HAIRLINE_SIDEBURN_THETA > (70 * Math.PI) / 180 && HAIRLINE_SIDEBURN_THETA < (88 * Math.PI) / 180);
     assert.ok(HAIRLINE_SIDEBURN_SIGMA >= (10 * Math.PI) / 180);
     assert.ok(0.1 * HAIRLINE_SIDEBURN_MAX <= 0.01, "≤ 10 mm at r 0.1 m");
+  });
+});
+
+describe("eyelid zone detail", () => {
+  it("lids sit at ~70–75% detail while the face keeps 95%", () => {
+    assert.ok(SKIN_LID_DETAIL >= 0.7 && SKIN_LID_DETAIL <= 0.75, `lid ${SKIN_LID_DETAIL}`);
+    assert.ok(SKIN_LID_DETAIL < SKIN_FACE_DETAIL);
+  });
+  it("mask is full on the lids, zero on cheeks, lips and brow-free skin behind", () => {
+    for (const [x, y, z] of SKIN_LID_EYES) {
+      assert.equal(skinLidWeight(x, y + 0.008, z + 0.005), 1);
+      assert.equal(skinLidWeight(x, y - 0.008, z + 0.005), 1);
+      assert.equal(skinLidWeight(x, y - 0.035, z), 0); // cheek
+    }
+    assert.equal(skinLidWeight(0, 1.445, 0.11), 0); // lips
+    assert.equal(skinLidWeight(0.0285, 1.5217, 0.0), 0); // back of head
+  });
+  it("mask has no edge: smooth, small steps along a line through the eye", () => {
+    const [x0, y0, z0] = SKIN_LID_EYES[0];
+    let prev = skinLidWeight(x0, y0, z0 + 0.01);
+    for (let i = 1; i <= 200; i++) {
+      const w = skinLidWeight(x0, y0 - i * 0.0002, z0 + 0.01);
+      assert.ok(Math.abs(w - prev) < 0.03, `step ${(w - prev).toFixed(3)} at ${i}`);
+      assert.ok(w <= prev + 1e-9);
+      prev = w;
+    }
+    assert.equal(prev, 0);
   });
 });
