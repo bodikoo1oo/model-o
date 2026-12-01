@@ -145,6 +145,14 @@ export function overlayIndex(data: SkinTextureData, mask: Uint8Array | null): Ui
 /** Share of the texture's local variation kept (1 = as painted). The full
  *  painted blotching read as mottled next to the plain trunk (int3-body-h34). */
 export const SKIN_TEXTURE_DETAIL = 0.7;
+/** Below the neck on the whole-body overlay: the official diffuse's
+ *  painted blotches and dark, stubble-like speckles on the back, lower
+ *  back and posterior thighs read as patchy skin at 0.7. Shading only:
+ *  the map is the official one, its local variation is kept at 45 %
+ *  (face, lips and scalp line keep SKIN_TEXTURE_DETAIL). */
+export const SKIN_BODY_TEXTURE_DETAIL = 0.45;
+/** Rest-pose height band (m) over which detail eases from body to face. */
+export const SKIN_DETAIL_NECK_BAND: [number, number] = [1.36, 1.44];
 
 export type SkinTextureOverlay = {
   mesh: THREE.SkinnedMesh;
@@ -189,6 +197,18 @@ export function createSkinTextureOverlay(
   if (edge) for (let i = 0; i < n; i++) fade[i] = edge.fade[data.vmap[i]];
   geo.setAttribute("aSkinFade", new THREE.BufferAttribute(fade, 1));
   geo.setAttribute("aSkinShade", new THREE.BufferAttribute(new Float32Array(n), 1));
+  // Body-detail share per vertex (1 = uSkinDetail as is); whole-body overlay only.
+  const detailW = new Float32Array(n).fill(1);
+  if (!mask) {
+    const p = geo.getAttribute("position") as THREE.BufferAttribute;
+    const [y0, y1] = SKIN_DETAIL_NECK_BAND;
+    const bodyShare = SKIN_BODY_TEXTURE_DETAIL / (opts.detail ?? SKIN_TEXTURE_DETAIL);
+    for (let i = 0; i < n; i++) {
+      const t = Math.min(1, Math.max(0, (p.getY(i) - y0) / (y1 - y0)));
+      detailW[i] = bodyShare + (1 - bodyShare) * t * t * (3 - 2 * t);
+    }
+  }
+  geo.setAttribute("aSkinDetail", new THREE.BufferAttribute(detailW, 1));
   const shadeColor = { value: new THREE.Color(0x3b2a20) };
   const index = overlayIndex(data, edge ? edge.draw : null);
   geo.setIndex(new THREE.BufferAttribute(index, 1));
@@ -228,6 +248,13 @@ export function createSkinTextureOverlay(
       .replace("#include <common>", "#include <common>\nvarying float vSkinFade;\nvarying float vSkinShade;\nuniform vec3 uSkinShadeColor;\nuniform float uSkinDetail;\nuniform vec3 uSkinBase;")
       .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = mix(uSkinBase, diffuseColor.rgb, uSkinDetail);")
       .replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\ndiffuseColor.a *= vSkinFade;\ndiffuseColor.rgb = mix(diffuseColor.rgb, uSkinShadeColor, vSkinShade);");
+    // Body-detail share (aSkinDetail): separate step so the shader strings above stay as they are.
+    shader.vertexShader = shader.vertexShader
+      .replace("attribute float aSkinFade;", "attribute float aSkinFade;\nattribute float aSkinDetail;\nvarying float vSkinDetail;")
+      .replace("vSkinFade = aSkinFade;", "vSkinFade = aSkinFade;\nvSkinDetail = aSkinDetail;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("varying float vSkinFade;", "varying float vSkinFade;\nvarying float vSkinDetail;")
+      .replace("diffuseColor.rgb, uSkinDetail);", "diffuseColor.rgb, uSkinDetail * vSkinDetail);");
   };
   material.customProgramCacheKey = () => `mh-skin-texture-overlay|${baseKey ? baseKey() : ""}`;
   const mesh = new THREE.SkinnedMesh(geo, material);
