@@ -64,6 +64,7 @@ import { attachDerivedSat, buildDerivedSat } from "@/model/derived-sat";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
 import { applyShoulderCapToMuscles } from "@/model/shoulder-cap";
+import { smoothGirdleEnvelope } from "@/model/girdle-envelope-smooth";
 import { computeArmChainSeat, applyArmChainSeatToSkeleton, applyArmChainSeatToMuscles, applyArmChainSeatToOrgans, applyArmSleeveToMuscles, reattachHumeralInsertions, type ArmChainSeat } from "@/model/arm-chain-seat";
 import { loadOfficialHandBones, withOfficialHandBones, withOfficialHandIntrinsics } from "@/model/official-hand-bones";
 import { computeFingerSeat, applyFingerSeatToSkeleton, applyFingerSeatToMuscles, applyFingerSeatToOrgans, type FingerSeatAll } from "@/model/finger-seat";
@@ -1473,7 +1474,9 @@ export function MannequinView() {
           // Legs overwrite their own verts of the envelope-seated set in
           // place; the arms' humeral insertions re-attach after both.
           if (mhSkinData) finishLegMuscles(handSeated, enveloped, mhSkinData, legPipeline);
-          const seated = handSeat ? reattachHumeralInsertions(enveloped, wrapped, handSeat) : enveloped;
+          // Shoulder girdle: the envelope column steps and the insertion re-attach
+          // become one smooth displacement field (no torn sheets or spikes).
+          const seated = handSeat ? smoothGirdleEnvelope(handSeated, reattachHumeralInsertions(enveloped, wrapped, handSeat)) : enveloped;
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
