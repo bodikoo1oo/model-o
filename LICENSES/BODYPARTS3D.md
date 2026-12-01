@@ -383,3 +383,12 @@ mis-cited in the code as "Hackett"; Kaydu et al. 2021, Anesth Essays Res
 muscles follow through a fold-free (y, z) field that narrows to the column
 below the iliac crest. No intervertebral disc meshes exist in the assets;
 discs are gaps.
+
+Intrinsic laryngeal muscles (FMA46570 group: thyroarytenoid, vocalis,
+crico-arytenoids, arytenoids, aryepiglottic, cricothyroid parts) are drawn
+in the relation to the thyroid cartilage that the BodyParts3D 4.0 source
+OBJs have: the packs seat every mesh with its own regional rigid fit, which
+rotated these small muscles 5-50 deg off the larynx. The per-muscle rigid
+transforms (ICP onto the source, residual < 1 mm) are in
+src/model/larynx-intrinsic-seat.ts (scripts/build-larynx-intrinsic.py);
+no vertex is invented.

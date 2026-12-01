@@ -23,6 +23,7 @@ import type { MusclesData, MuscleCatalogEntry } from "./bp3d-muscles.ts";
 import type { SkeletonData, SkeletonMeta } from "./bp3d-bones.ts";
 import type { OrgansData } from "./hra-organs.ts";
 import type { MakeHumanSkinData } from "./mh-skin.ts";
+import { INTRINSIC_LARYNX_SEAT } from "./larynx-intrinsic-seat.ts";
 
 export const HEAD_FOLLOW_URL = "/bones/head-follow.json";
 
@@ -658,13 +659,66 @@ function larynxMidY(data: OrgansData, ids: Set<string>): number | null {
   return n ? (y0 + y1) / 2 : null;
 }
 
-export function wrapLarynxWithInfrahyoids(
+/** Intrinsic muscles of the larynx (FMA46570 group: FMA46577-46593 crico-
+ *  and thyro-arytenoids, vocalis, arytenoids; FMA46604-46605 aryepiglottic;
+ *  FMA46611-46614 cricothyroid parts). They sit on and inside the thyroid /
+ *  cricoid / arytenoid cartilages and are carried with them. */
+export const INTRINSIC_LARYNX_RE = /^(thyro_arytenoid|vocalis|lateral_crico_arytenoid|posterior_crico_arytenoid|oblique_arytenoid|transverse_arytenoid|aryepiglotticus|oblique_part_of_cricothyroid|straight_part_of_cricothyroid)(_|$)/;
+
+/** Translation that carried a cartilage from the packed to the seated pack
+ *  (followLaryngealCartilage + capLarynxInsideSkin are pure translations). */
+export function cartilageTranslation(seated: OrgansData, packed: OrgansData, id: string): [number, number, number] | null {
+  const a = seated.catalog.find((o) => o.id === id), b = packed.catalog.find((o) => o.id === id);
+  if (!a || !b || !a.verts || a.verts !== b.verts) return null;
+  let dx = 0, dy = 0, dz = 0;
+  for (let i = 0; i < a.verts; i++) {
+    const s = (a.v0 + i) * 3, t = (b.v0 + i) * 3;
+    dx += seated.positions[s] - packed.positions[t];
+    dy += seated.positions[s + 1] - packed.positions[t + 1];
+    dz += seated.positions[s + 2] - packed.positions[t + 2];
+  }
+  return [dx / a.verts, dy / a.verts, dz / a.verts];
+}
+
+/** Intrinsic laryngeal muscles = packed mesh + the thyroid cartilage's
+ *  packed → seated translation (the four cartilages move as one group). */
+export function carryIntrinsicLarynx(
   muscles: MusclesData,
+  seatedCartilage: OrgansData,
+  packedMuscles: MusclesData,
+  packedCartilage: OrgansData,
+): MusclesData {
+  const T = cartilageTranslation(seatedCartilage, packedCartilage, "thyroid_cartilage");
+  if (!T) return muscles;
+  const positions = muscles.positions.slice();
+  for (const mu of muscles.catalog) {
+    if (!INTRINSIC_LARYNX_RE.test(mu.id)) continue;
+    const pk = packedMuscles.catalog.find((m) => m.id === mu.id);
+    if (!pk || pk.verts !== mu.verts) continue;
+    // Official BodyParts3D relation to the thyroid (the packs Kabsch-seated
+    // each small mesh on its own; larynx-intrinsic-seat.ts restores it).
+    const fit = INTRINSIC_LARYNX_SEAT[mu.id];
+    const R = fit?.R ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]], t0 = fit?.t ?? [0, 0, 0];
+    const P = packedMuscles.positions;
+    for (let i = 0; i < mu.verts; i++) {
+      const s = (mu.v0 + i) * 3, t = (pk.v0 + i) * 3;
+      const x = P[t], y = P[t + 1], z = P[t + 2];
+      positions[s] = R[0][0] * x + R[0][1] * y + R[0][2] * z + t0[0] + T[0];
+      positions[s + 1] = R[1][0] * x + R[1][1] * y + R[1][2] * z + t0[1] + T[1];
+      positions[s + 2] = R[2][0] * x + R[2][1] * y + R[2][2] * z + t0[2] + T[2];
+    }
+  }
+  return { ...muscles, positions };
+}
+
+export function wrapLarynxWithInfrahyoids(
+  musclesIn: MusclesData,
   seatedCartilage: OrgansData,
   packedMuscles: MusclesData,
   packedCartilage: OrgansData,
   skin?: MakeHumanSkinData,
 ): MusclesData {
+  const muscles = carryIntrinsicLarynx(musclesIn, seatedCartilage, packedMuscles, packedCartilage);
   const ids = new Set(["thyroid_cartilage", "cricoid_cartilage", "arytenoid_cartilage", "epiglottis"]);
   const packedMid = larynxMidY(packedCartilage, ids);
   const seatedMid = larynxMidY(seatedCartilage, ids);
@@ -692,7 +746,8 @@ export function wrapLarynxWithInfrahyoids(
       positions[(mu.v0 + i) * 3 + 2] += dz;
     }
   }
-  return { ...muscles, positions };
+  const out = { ...muscles, positions };
+  return out;
 }
 
 export function followCervicalEsophagus(data: OrgansData, follow: HeadFollow): OrgansData {

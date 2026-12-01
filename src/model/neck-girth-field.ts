@@ -101,6 +101,9 @@ export function neckTapeGirth(skin: MakeHumanSkinData): number {
 
 /** Superficial neck layer whose outer face is held under the skin. */
 export const NECK_SHELL_RE = /^(sternocleidomastoid|trapezius|levator_scapulae|platysma|splenius_capitis|splenius_cervicis|sternohyoid|sternothyroid|omohyoid)_/;
+/** Not moved by the shell field: the intrinsic laryngeal muscles ride with
+ *  their cartilages (carryIntrinsicLarynx, head-follow.ts). */
+export const NECK_SHELL_SKIP_RE = /^(thyro_arytenoid|vocalis|lateral_crico_arytenoid|posterior_crico_arytenoid|oblique_arytenoid|transverse_arytenoid|aryepiglotticus|oblique_part_of_cricothyroid|straight_part_of_cricothyroid)(_|$)/;
 /** Skin surface → superficial fascia, lateral neck, women: 3.71 ± 0.55 mm,
  *  range 2.0–5.0 mm (Frank, Cotofana et al., J Drugs Dermatol 19(1), 2020,
  *  US 15 MHz, 5 cm below the mandible). Front and sides keep the outer
@@ -225,7 +228,7 @@ export function seatNeckMusclesUnderSkin(data: MusclesData, skin: MakeHumanSkinD
   const idx: number[] = [];
   const shell: boolean[] = [];
   for (const mu of data.catalog) {
-    if (mu.joint === "head") continue;
+    if (mu.joint === "head" || NECK_SHELL_SKIP_RE.test(mu.id)) continue;
     const sh = NECK_SHELL_RE.test(mu.id);
     for (let i = 0; i < mu.verts; i++) {
       const s = (mu.v0 + i) * 3;
