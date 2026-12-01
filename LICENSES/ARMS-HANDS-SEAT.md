@@ -75,3 +75,40 @@ by the fiber axis projected on the tangent plane, and the intrinsics now
 get `setFiberAttributes` like every other muscle. Pure-black pixels in
 the hand close-up: 28,902 (trunk base) → 456. In addition the femur
 depth-only occluder (depth-occluders.ts) is off in muscle views.
+(Superseded on the integration branch: the femur occluder is now the legs'
+dark muscle-tone depth occluder, kept on in muscle views.)
+
+## Shoulder girdle on the integrated chain (int-arms)
+
+Data: BodyParts3D/TARO bones and muscles (CC BY 4.0), MakeHuman skin
+(CC0). Nothing is grown or invented; bones move rigidly (the clavicle also
+gets one uniform scale inside the cited range), muscles are only displaced.
+
+1. `computeScapulaSeat` (scapula-seat.ts), at display time after the spine
+   seat, against the ribs of the skeleton actually shown (so a later rib
+   move re-seats it): per side one rotation about the glenoid centre plus
+   ≤ 4 mm anterior shift, chosen by grid + pattern search so the closest
+   scapula–rib distance is 10–15 mm and the blade stays under the back skin.
+   Source for the band: Dietrich TJ, Agten CA, Fürnstahl P, Vlachopoulos L,
+   Pfirrmann CWA, AJR 209(1), 2017, PMID 28504571,
+   doi:10.2214/AJR.16.17232 — control group
+   minimum scapula–rib-cage distance 14.0 ± 9.0 mm (observer 1) /
+   12.8 ± 7.5 mm (observer 2).
+   The clavicle is rotated about its sternal end to meet the acromial facet
+   (3 mm AC joint space) and, where the TARO clavicle (124.5 / 125.6 mm) is
+   too short, scaled uniformly, capped at the female mean + 1 SD of King,
+   Scheepers & Ikram, Surg Radiol Anat 36 (2014): 145.79 ± 7.95 mm, n = 216.
+   Result: gap L 21.7 → 10.2 mm, R 17.8 → 10.0 mm; AC 72.6 / 84.0 → 3.0 mm;
+   clavicle 140.5 / 137.9 mm.
+2. Muscle follow: measured on the chain, the trunk and cuff muscles already
+   lie on the re-seated bones (serratus, rhomboids, levator, trapezius,
+   subclavius, SCM gain contact), so only the deltoid and the clavicular
+   head of pectoralis major follow, with 120 / 160 mm distance tapers.
+3. `smoothGirdleEnvelope` (girdle-envelope-smooth.ts): the muscle envelope
+   caps per 20 mm column, so its displacement is piecewise constant and
+   tore thin sheets (serratus p99.9 edge stretch 11×, pec minor 12×, lat
+   9.6×, trapezius 9.3×; 300–900 flipped triangles in pec/lat from the
+   humeral re-attach). The envelope + re-attach displacement of the girdle
+   muscles is splatted on a 10 mm grid, Gaussian-blurred (σ 20 mm,
+   normalised) and read back. Now every girdle muscle ≤ 1.92× (p99.9) from
+   the finger-seated state; pec/deltoid ≤ 2.13× vs the raw TARO mesh.
