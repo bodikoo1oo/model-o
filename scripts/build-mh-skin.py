@@ -834,6 +834,75 @@ SACRAL_APEX_TAPER_M = 0.035
 SACRAL_COVER_XFALL_M = 0.006
 
 
+# Soft tissue over the lumbar spinous processes, skin to tip, at the
+# L3/4, L4/5 and L5/S1 interspaces: 18.6, 25.4, 29.5 mm (Kaydu et al.,
+# Anesth Essays Res 15(1):38, 2021, MRI, 203 adults, SD 9-15 mm), the same
+# values spine-chain.ts targets. After the buttock rebuild the midline
+# lumbar furrow sat only ~15 mm behind the spine-seated L4/L5 tips
+# (scripts/lumbar-seated.json, dumped by scripts/dump-seated-lumbar.ts).
+LUMBAR_COVER_M = {"L3": 0.0186, "L4": 0.0254, "L5": 0.0295}
+# Geometric (not tissue): smoothing of the field along the spine and its
+# fall-off across the back (about the width of the furrow between the
+# erector spinae columns), so the waist silhouette and lordosis stay smooth.
+LUMBAR_COVER_SIGMA_Y_M = 0.015
+LUMBAR_COVER_XFALL_M = 0.06
+
+
+def cover_lumbar(verts, lumbar_path: Path, *, n=BODY_N):
+    """Move the midline lower-back skin back over L3-L5 to the cited cover.
+
+    Need per spinous-process point = how far the skin in front of it lies
+    forward of (tip z - cover). The needs are binned along y (2 mm), their
+    upper envelope is blurred (Gaussian, LUMBAR_COVER_SIGMA_Y_M) until it is
+    above every bin, and the posterior skin is translated back by that
+    profile times a Gaussian across the midline: one smooth field."""
+    if not lumbar_path.is_file():
+        print(f"lumbar cover skipped: {lumbar_path} missing")
+        return 0
+    levels = json.loads(lumbar_path.read_text())["levels"]
+    body = verts[:n]
+    back = (body[:, 2] < -0.01) & (np.abs(body[:, 0]) < 0.12) & (body[:, 1] > 0.8) & (body[:, 1] < 1.1)
+    g = 0.002
+    ys_all = [p[1] for v in levels.values() for p in v]
+    gy = np.arange(min(ys_all) - 0.06, max(ys_all) + 0.06 + g / 2, g)
+    N = np.zeros(len(gy))
+    for key, pts in levels.items():
+        cover = LUMBAR_COVER_M[key]
+        for x, y, z in pts:
+            m = back & (np.abs(body[:, 0] - x) < 0.008) & (np.abs(body[:, 1] - y) < 0.006)
+            if not m.any():
+                continue
+            skin_z = float(body[m, 2].mean())
+            need = skin_z - (z - cover)
+            if need > 0:
+                iy = int(round((y - gy[0]) / g))
+                N[iy] = max(N[iy], need)
+    if N.max() <= 0:
+        print("lumbar cover: already covered")
+        return 0
+    r = int(round(3 * LUMBAR_COVER_SIGMA_Y_M / g))
+    kern = np.exp(-0.5 * (np.arange(-r, r + 1) * g / LUMBAR_COVER_SIGMA_Y_M) ** 2)
+    kern /= kern.sum()
+    # Upper envelope: running max over +-sigma, blurred, then scaled so it
+    # meets every bin's need (scaling keeps it one smooth bump).
+    M = np.array([N[max(0, j - r // 3):j + r // 3 + 1].max() for j in range(len(N))])
+    A = np.convolve(np.pad(M, r), kern, mode="valid")
+    sel = N > 1e-5
+    A *= max(1.0, float(np.max(N[sel] / np.maximum(A[sel], 1e-9))))
+    moved = 0
+    for i in np.nonzero(back)[0]:
+        x, y, z = body[i]
+        a = float(np.interp(y, gy, A, left=0.0, right=0.0))
+        if a < 1e-5:
+            continue
+        # Fade in over 10 mm behind the coronal plane (sides of the waist stay).
+        wz = min(1.0, (-0.01 - z) / 0.01)
+        body[i, 2] -= a * math.exp(-0.5 * (x / LUMBAR_COVER_XFALL_M) ** 2) * wz
+        moved += 1
+    print(f"lumbar cover: moved {moved} verts, max {A.max() * 1000:.1f} mm (need {N.max() * 1000:.1f})")
+    return moved
+
+
 def cover_sacrum(verts, faces, sacrum_path: Path, *, cover=SACRAL_COVER_M, n=BODY_N):
     """Make the natal cleft shallower only over the seated sacrum.
 
@@ -1357,7 +1426,7 @@ def measure_report(verts, faces, *, torso_mask=None, arm_mask=None, leg_mask=Non
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mh-root", type=Path, default=Path("/tmp/makehuman-src"))
-    ap.add_argument("--out", type=Path, default=Path("/workspace/model-o/public/skin/female-ansur.bin"))
+    ap.add_argument("--out", type=Path, default=Path(__file__).resolve().parent.parent / "public/skin/female-ansur.bin")
     args = ap.parse_args()
     root = args.mh_root
     obj_path = root / "makehuman/data/3dobjs/base.obj"
@@ -1584,6 +1653,7 @@ def main():
     verts[:, 1] *= ANSUR_STATURE / h
     place_on_ground(verts)
     fair_posterior_profile(verts, body_faces, n=BODY_N)
+    cover_lumbar(verts, Path(__file__).with_name("lumbar-seated.json"))
     cover_sacrum(verts, body_faces, Path(__file__).with_name("sacrum-seated.json"))
     # Recompute A-pose marker: should now be near 0 (hanging).
     sh = J("joint-l-shoulder")
