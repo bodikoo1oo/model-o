@@ -4,8 +4,10 @@
  * supraglenoid tubercle (Gray 1918) inside the skin, the pectoralis major
  * tendon on its pack humeral relation (crest of the greater tubercle), and
  * the shoulder contour field (deltoid / trapezius / infraspinatus) volume-
- * neutral without torn edges, and the trapezius / infraspinatus seated from
- * the pack onto the seated axis and girdle (Gray 1918).
+ * neutral without torn edges, the trapezius / infraspinatus seated from
+ * the pack onto the seated axis and girdle (Gray 1918), and a local
+ * volume-preserving fairing of the trapezius / deltoid seam and the front
+ * of the deltoid cap.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -46,17 +48,19 @@ import { seatArmFlexors, reattachPecInsertion, insideSkinByParity, PEC_BAND_M, t
 import { smoothShoulderContour, meshVolume, flippedFaces, CONTOUR_RE, type ContourReport } from "./shoulder-contour.ts";
 import { seatDeltoid, DELTOID_CLAV_BAND_M, type DeltoidReport } from "./deltoid-seat.ts";
 import { seatTrapAndInfra, type SheetReport } from "./trap-infra-seat.ts";
+import { fairShoulderSeam, type SeamReport } from "./shoulder-seam.ts";
 import { makePointGrid } from "./point-grid.ts";
 
 const PUB = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 const realFetch = globalThis.fetch;
 
-let skin: MakeHumanSkinData, raw: MusclesData, wrapped: MusclesData, scm: MusclesData, flexed: MusclesData, trapSeated: MusclesData, contoured: MusclesData;
+let skin: MakeHumanSkinData, raw: MusclesData, wrapped: MusclesData, scm: MusclesData, flexed: MusclesData, trapSeated: MusclesData, contoured: MusclesData, faired: MusclesData;
 let arm: ArmChainSeat, bones: SkeletonData, bonesPacked: SkeletonData, deltoidSeated: MusclesData;
 const flexRep: FlexorReport = {};
 const contourRep: ContourReport = {};
 const deltRep: DeltoidReport = {};
 const sheetRep: SheetReport = {};
+const seamRep: SeamReport = {};
 
 before(async () => {
   globalThis.fetch = (async (u: string | URL) => {
@@ -113,6 +117,7 @@ before(async () => {
     flexed = reattachPecInsertion(seatArmFlexors(deltoidSeated, wrapped, bones, arm, skin, flexRep), wrapped, arm);
     trapSeated = seatTrapAndInfra(flexed, raw, bonesPacked, bones, skin, sheetRep);
     contoured = smoothShoulderContour(trapSeated, skin, contourRep);
+    faired = fairShoulderSeam(contoured, skin, seamRep, raw.positions);
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -317,6 +322,23 @@ describe("arm and shoulder polish on the integrated chain", () => {
       dSc.sort((a, b) => a - b); dH.sort((a, b) => a - b);
       assert.ok(dSc.length > 20 && dSc[dSc.length >> 1]! < 0.010, `${side} fossa median ${(dSc[dSc.length >> 1]! * 1e3).toFixed(1)} mm (n=${dSc.length})`);
       assert.ok(dH.length > 5 && dH[dH.length >> 1]! < 0.012, `${side} greater tubercle median ${(dH[dH.length >> 1]! * 1e3).toFixed(1)} mm (n=${dH.length})`);
+    }
+  });
+  it("trapezius / deltoid seam and front cap: volume within 1 %, inside the skin, no torn edges", () => {
+    for (const id of ["deltoid_l", "deltoid_r", "trapezius_l", "trapezius_r"] as const) {
+      const e = entry(id);
+      const dv = meshVolume(raw, e, faired.positions) / meshVolume(raw, e, contoured.positions) - 1;
+      assert.ok(Math.abs(dv) < 0.01, `${id} volume ${(dv * 100).toFixed(2)} %`);
+      assert.equal(outsideSkin(id, faired.positions), 0, `${id} outside the skin`);
+      assert.ok(over2(id, contoured.positions, faired.positions) <= 0.01, `${id} >2x vs contour`);
+      assert.ok(over2(id, raw.positions, faired.positions) <= 0.01, `${id} >2x vs pack`);
+      const fl = flippedFaces(raw, e, contoured.positions, faired.positions).length / (e.indices / 3);
+      assert.ok(fl <= 0.003, `${id} flipped vs contour ${(fl * 100).toFixed(2)} %`);
+    }
+    for (const s of ["l", "r"] as const) {
+      const id = `deltoid_${s}`, e = entry(id);
+      const v0 = meshVolume(raw, e, raw.positions), v = meshVolume(raw, e, faired.positions);
+      assert.ok(v >= 0.85 * v0, `${id} ${(v * 1e6).toFixed(1)} of ${(v0 * 1e6).toFixed(1)} cm³`);
     }
   });
 
