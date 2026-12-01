@@ -32,6 +32,8 @@ export type BreastEnvelopeStats = {
   movedVerts: number;
   maxLiftMm: number;
   tissueVerts: number;
+  /** Largest need (protrusion + Huang skin) measured in each pass, mm. */
+  passNeedMm: number[];
 };
 
 export function breastTissuePoints(fat: OrgansData): Float32Array {
@@ -271,25 +273,15 @@ export function armPinMask(skin: MakeHumanSkinData, threshold = 0.3): Uint8Array
   return mask;
 }
 
-/** New skin data with the bust wrapped over the official breast tissue. Input is not modified. */
-export function wrapSkinOverOfficialBreast(
-  skin: MakeHumanSkinData,
-  fat: OrgansData,
-): { skin: MakeHumanSkinData; lift: Float32Array; stats: BreastEnvelopeStats } {
-  const tissue = breastTissuePoints(fat);
-  const pinned = armPinMask(skin);
-  const need = breastLiftNeed(skin, tissue, HUANG_BREAST_SKIN_M, pinned);
-  const lift = smoothLift(coneDilate(need, skin.positions, skin.indices, MAX_SLOPE, pinned), skin.indices, skin.positions, 60, pinned);
+function liftBy(skin: MakeHumanSkinData, need: Float32Array, pinned: Uint8Array, slope = MAX_SLOPE): { skin: MakeHumanSkinData; lift: Float32Array } {
+  const lift = smoothLift(coneDilate(need, skin.positions, skin.indices, slope, pinned), skin.indices, skin.positions, 60, pinned);
   // Relaxation leaks hundredths of a millimetre round the whole torso;
   // drop that tail so the back keeps the fitted surface exactly.
   for (let i = 0; i < lift.length; i++) if (lift[i]! < LIFT_FLOOR_M) lift[i] = 0;
   const positions = skin.positions.slice();
-  let moved = 0, maxLift = 0;
   for (let i = 0; i < lift.length; i++) {
     const d = lift[i]!;
     if (d < 1e-5) continue;
-    moved++;
-    maxLift = Math.max(maxLift, d);
     positions[i * 3] += skin.normals[i * 3]! * d;
     positions[i * 3 + 1] += skin.normals[i * 3 + 1]! * d;
     positions[i * 3 + 2] += skin.normals[i * 3 + 2]! * d;
@@ -312,9 +304,48 @@ export function wrapSkinOverOfficialBreast(
     normals[i * 3 + 1] = fresh[i * 3 + 1]!;
     normals[i * 3 + 2] = fresh[i * 3 + 2]!;
   }
+  return { skin: { ...skin, positions, normals }, lift };
+}
+
+/** Lift passes. The first need is measured on the MakeHuman surface; once
+ *  it lifts, the apex tissue (x ±100 mm, y 1.15 m) falls to other, 8–12 mm
+ *  distant vertices whose lifted tangent planes it still crosses by up to
+ *  4.6 mm (0.50 % of the tissue outside). The second pass measures that
+ *  residual on the lifted surface and lifts by it, with a shallower cone
+ *  (CORRECTION_SLOPE) so the summed lift stays smooth. */
+export const BREAST_LIFT_PASSES = 2;
+/** Cone slope of the correction pass (summed slope stays under the 0.4 test limit). */
+export const CORRECTION_SLOPE = 0.15;
+
+/** New skin data with the bust wrapped over the official breast tissue. Input is not modified. */
+export function wrapSkinOverOfficialBreast(
+  skin: MakeHumanSkinData,
+  fat: OrgansData,
+): { skin: MakeHumanSkinData; lift: Float32Array; stats: BreastEnvelopeStats } {
+  const tissue = breastTissuePoints(fat);
+  const pinned = armPinMask(skin);
+  const passNeedMm: number[] = [];
+  const measure = (sk: MakeHumanSkinData) => {
+    const need = breastLiftNeed(sk, tissue, HUANG_BREAST_SKIN_M, pinned);
+    passNeedMm.push(need.reduce((m, v) => Math.max(m, v), 0) * 1000);
+    return need;
+  };
+  let r = liftBy(skin, measure(skin), pinned);
+  const lift = r.lift.slice();
+  for (let p = 1; p < BREAST_LIFT_PASSES; p++) {
+    r = liftBy(r.skin, measure(r.skin), pinned, CORRECTION_SLOPE);
+    for (let i = 0; i < lift.length; i++) lift[i] += r.lift[i]!;
+  }
+  const cur = r.skin;
+  let moved = 0, maxLift = 0;
+  for (let i = 0; i < lift.length; i++) {
+    if (lift[i]! < 1e-5) continue;
+    moved++;
+    maxLift = Math.max(maxLift, lift[i]!);
+  }
   return {
-    skin: { ...skin, positions, normals },
+    skin: cur,
     lift,
-    stats: { movedVerts: moved, maxLiftMm: maxLift * 1000, tissueVerts: tissue.length / 3 },
+    stats: { movedVerts: moved, maxLiftMm: maxLift * 1000, tissueVerts: tissue.length / 3, passNeedMm },
   };
 }
