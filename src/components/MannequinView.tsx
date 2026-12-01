@@ -78,6 +78,7 @@ import { loadOfficialHandBones, withOfficialHandBones, withOfficialHandIntrinsic
 import { computeFingerSeat, applyFingerSeatToSkeleton, applyFingerSeatToMuscles, applyFingerSeatToOrgans, type FingerSeatAll } from "@/model/finger-seat";
 import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
   wrapLarynxWithInfrahyoids, loadHeadFollow, type HeadFollow } from "@/model/head-follow";
+import { seatSternocleidomastoid } from "@/model/scm-seat";
 import type { MakeHumanSkinData } from "@/model/mh-skin";
 import { finishLegMuscles, followLegPipelineOrgans, loadLegSidecars, reseatLegMuscles, seatLegSkeleton, type LegPipeline } from "@/model/leg-seat-pipeline";
 import { attachLegSkinBacking, biasLegTendons, buildLegSkinBacking } from "@/model/leg-skin-backing";
@@ -1505,7 +1506,9 @@ export function MannequinView() {
           // Psoas major and quadratus lumborum: official meshes carried onto the seated T12–L5, pelvis and femur.
           const iliopsoas = spineSeat && skeletonData ? seatIliopsoasOnSpine(muscleData, sheeted, await skeletonPromise, skeletonData) : sheeted;
           // Latissimus lumbar part back behind the seated posterior iliac crest (was in front of it, over the psoas).
-          const seated = spineSeat && skeletonData ? seatLatissimusBehindCrest(iliopsoas, skeletonData, mhSkinData ?? undefined) : iliopsoas;
+          const latSeated = spineSeat && skeletonData ? seatLatissimusBehindCrest(iliopsoas, skeletonData, mhSkinData ?? undefined) : iliopsoas;
+          // Sternocleidomastoid heads on the manubrium/clavicle, its end on the mastoid, inside the skin.
+          const seated = seatSternocleidomastoid(latSeated, skeletonData, mhSkinData);
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
