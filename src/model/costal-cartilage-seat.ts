@@ -137,17 +137,13 @@ export function concatOrgans(a: OrgansData, b: OrgansData): OrgansData {
   return { ...a, positions, indices, catalog, ymin: Math.min(a.ymin, b.ymin), ymax: Math.max(a.ymax, b.ymax) };
 }
 
-/**
- * Muscle-only view (muscles on; bones, skin and fat off): the costal
- * cartilages are not drawn. Pectoralis major arises from the sternum and
- * cartilages 1–6 and covers them, the intercostals fill the spaces below;
- * but the official BodyParts3D pectoralis (after the muscle seats) ends
- * ~1 cm lateral to the sternocostal joints and the seated chest wall stands
- * in front of the sheets there (sternum front 0.124 m, pectoralis ≤ 0.100 m,
- * cartilage 6 up to 0.179 m), so white bars showed on the muscle layer. In
- * every view with bones, skin or fat on they are drawn as before.
- */
-export function costalHiddenInMuscleView(opts: { musclesOn: boolean; bonesOn: boolean; skinOn: boolean; fatOn: boolean }): boolean {
-  return opts.musclesOn && !opts.bonesOn && !opts.skinOn && !opts.fatOn;
-}
 export const isCostalCartilageId = (id: string) => /^costal_cartilage_\d+_[lr]$/.test(id);
+/**
+ * Depth bias of the costal cartilages: the muscle sheets are drawn with
+ * polygonOffset (factor 1–2, units ≤ 5, bp3d-muscles.ts) so overlapping
+ * sheets coexist; that pushes them back in depth by up to factor × slope,
+ * which on the steep lower chest let cartilage lying 3–5 mm behind
+ * pectoralis major win the depth test. The cartilages get a larger bias
+ * of the same kind, so geometry decides as for muscle-on-muscle.
+ */
+export const COSTAL_POLYGON_OFFSET = { factor: 3, units: 6 } as const;

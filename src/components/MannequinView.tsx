@@ -58,9 +58,10 @@ import { attachHraOrgans, createOrganHighlightMaterial, loadHraOrgans, setHighli
 import { loadBp3dViscera } from "@/model/bp3d-viscera";
 import { attachBp3dLineaAlba, loadBp3dLineaAlba, seatLineaAlbaOnRectus } from "@/model/bp3d-linea-alba";
 import { attachBp3dCartilage, loadBp3dCartilage } from "@/model/bp3d-cartilage";
-import { concatOrgans, costalHiddenInMuscleView, isCostalCartilageId, loadCostalCartilage, seatCostalCartilage } from "@/model/costal-cartilage-seat";
+import { concatOrgans, COSTAL_POLYGON_OFFSET, isCostalCartilageId, loadCostalCartilage, seatCostalCartilage } from "@/model/costal-cartilage-seat";
 import { seatKidneys } from "@/model/kidney-seat";
 import { seatLatissimusBehindCrest } from "@/model/lat-crest-seat";
+import { alignRibEndsToSternum, applyWallFieldsToMuscles, fitChestWallInSkin, seatPectoralsOnChestWall, type WallField } from "@/model/chest-wall-seat";
 import { attachBp3dHandIntrinsics, loadBp3dHandIntrinsics } from "@/model/bp3d-hand-intrinsics";
 import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachDerivedSat, buildDerivedSat } from "@/model/derived-sat";
@@ -1189,11 +1190,8 @@ export function MannequinView() {
         }
       }
       if (realCartilage) {
-        const costalInterior = costalHiddenInMuscleView({ musclesOn: Boolean(state.layers.muscles), bonesOn: Boolean(state.layers.bones), skinOn: Boolean(state.layers.skin), fatOn: Boolean(state.layers.fat) });
         for (const mesh of realCartilage.meshes) {
           mesh.visible = Boolean(state.layers.cartilage) && !(headCoat && headCoatActive(headL) && headCoat.covers(mesh));
-          // Muscle-only view: the costal cartilages lie under pectoralis major / the intercostals; not drawn there.
-          if (costalInterior && isCostalCartilageId(mesh.name)) mesh.visible = false;
         }
       }
       // HRA eyes live on the organs layer; also show them with muscles
@@ -1397,6 +1395,7 @@ export function MannequinView() {
         mhSkinData && spineSeat ? (capLarynxInsideSkin(c, mhSkinData, spineSeat).data as T) : c;
       let handSeat: ArmChainSeat | null = null;
       let scapSeat: ScapulaSeat | null = null;
+      let chestWall: { costal: OrgansData; fields: WallField[] } | null = null;
       let fingerSeat: FingerSeatAll | null = null;
       let legPipeline: LegPipeline | null = null;
       try {
@@ -1425,6 +1424,18 @@ export function MannequinView() {
           // Head/neck: the spine seat runs on the arm-seated skeleton.
           spineSeat = computeSpineSeat(mhSkinData, skeletonData);
           skeletonData = applySpineSeatToSkeleton(skeletonData, spineSeat);
+          // Anterior chest wall: rib ends 1–7 move with the sternum, the wall (and the
+          // costal cartilages seated on it) stays inside the skin.
+          try {
+            const costalRaw = await loadCostalCartilage();
+            const rawSkel = await skeletonPromise;
+            const aligned = alignRibEndsToSternum(rawSkel, skeletonData, costalRaw);
+            const fit = fitChestWallInSkin(aligned, seatCostalCartilage(costalRaw, rawSkel, aligned), mhSkinData);
+            skeletonData = fit.bones;
+            chestWall = { costal: fit.costal, fields: fit.fields };
+          } catch (err) {
+            console.warn("chest wall seat failed, ribs stay on the spine seat", err);
+          }
           // Scapula onto the (spine-seated) ribs, clavicle to the acromion.
           scapSeat = computeScapulaSeat(mhSkinData, skeletonData, handSeat);
           skeletonData = applyScapulaSeatToSkeleton(skeletonData, scapSeat);
@@ -1508,7 +1519,11 @@ export function MannequinView() {
           // Latissimus lumbar part back behind the seated posterior iliac crest (was in front of it, over the psoas).
           const latSeated = spineSeat && skeletonData ? seatLatissimusBehindCrest(iliopsoas, skeletonData, mhSkinData ?? undefined) : iliopsoas;
           // Sternocleidomastoid heads on the manubrium/clavicle, its end on the mastoid, inside the skin.
-          const seated = seatSternocleidomastoid(latSeated, skeletonData, mhSkinData);
+          // Intercostals follow the chest wall; pectoralis minor/major in front of ribs, cartilages and sternum.
+          const chestSeated = chestWall && skeletonData && mhSkinData
+            ? seatPectoralsOnChestWall(applyWallFieldsToMuscles(latSeated, chestWall.fields), skeletonData, chestWall.costal, mhSkinData)
+            : latSeated;
+          const seated = seatSternocleidomastoid(chestSeated, skeletonData, mhSkinData);
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
@@ -1629,11 +1644,20 @@ export function MannequinView() {
           let costal: OrgansData | null = null;
           try {
             const costalData = await loadCostalCartilage();
-            costal = skeletonData ? seatCostalCartilage(costalData, await skeletonPromise, skeletonData) : costalData;
+            costal = chestWall ? chestWall.costal : skeletonData ? seatCostalCartilage(costalData, await skeletonPromise, skeletonData) : costalData;
           } catch (err) {
             console.warn("BodyParts3D costal cartilage failed", err);
           }
           realCartilage = attachBp3dCartilage(skinJoints, costal ? concatOrgans(seatedCartilage, costal) : seatedCartilage, realMuscleHi);
+          // Costal cartilages take a depth bias past the muscle sheets' own polygonOffset.
+          const costalMeshes = realCartilage.meshes.filter((m) => isCostalCartilageId(m.name));
+          if (costalMeshes.length) {
+            const biased = (costalMeshes[0]!.material as THREE.Material).clone();
+            biased.polygonOffset = true;
+            biased.polygonOffsetFactor = COSTAL_POLYGON_OFFSET.factor;
+            biased.polygonOffsetUnits = COSTAL_POLYGON_OFFSET.units;
+            for (const m of costalMeshes) { m.material = biased; m.userData.baseMaterial = biased; }
+          }
         }
       } catch (err) {
         console.warn("BodyParts3D laryngeal cartilage failed", err);
