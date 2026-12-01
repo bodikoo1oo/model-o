@@ -26,6 +26,7 @@ import { loadBodyPartsMuscles, type MusclesData } from "./bp3d-muscles.ts";
 import { seatMusclesInsideEnvelope } from "./muscle-envelope.ts";
 import { applyShoulderCapToMuscles, seatedHead } from "./shoulder-cap.ts";
 import { smoothGirdleEnvelope } from "./girdle-envelope-smooth.ts";
+import { seatSerratusOnRibs, ribPoints } from "./serratus-rib-seat.ts";
 import { makeMeshSdf } from "./mesh-sdf.ts";
 import { makePointGrid } from "./point-grid.ts";
 import {
@@ -40,6 +41,7 @@ type Chain = {
   skin: MakeHumanSkinData; arm: ArmChainSeat; seat: ScapulaSeat;
   bonesBefore: SkeletonData; bones: SkeletonData;
   raw: MusclesData; fingered: MusclesData; seated: MusclesData;
+  pre: MusclesData; girdled: MusclesData;
 };
 let C: Chain;
 
@@ -52,7 +54,7 @@ before(async () => {
     const fat = await loadHraFat();
     const skin = softenPelvicNormals(fairHipStep(wrapSkinOverOfficialBreast(await loadMakeHumanSkin(), fat).skin).skin);
     const side = await loadLegSidecars();
-    const legSeated = seatLegSkeleton(skin, await loadBodyPartsSkeleton(), side.fibula, side.reseat, side.chain);
+    const legSeated = seatLegSkeleton(skin, await loadBodyPartsSkeleton(), side.fibula, side.reseat, side.chain, side.hip);
     const withHands = withOfficialHandBones(legSeated.skeleton, await loadOfficialHandBones());
     const arm = computeArmChainSeat(skin, withHands);
     const chained = applyArmChainSeatToSkeleton(withHands, arm);
@@ -64,7 +66,8 @@ before(async () => {
     const bones = applyScapulaSeatToSkeleton(bonesBefore, seat);
     const headFollow = await loadHeadFollow();
     const raw = await loadBodyPartsMuscles();
-    const followed = applySpineSeatToMuscles(followHeadMuscles(reseatLegMuscles(raw, legSeated.legs), headFollow), spineSeat);
+    const pre = followHeadMuscles(reseatLegMuscles(raw, legSeated.legs), headFollow);
+    const followed = applySpineSeatToMuscles(pre, spineSeat);
     const earlyCart = await loadBp3dCartilage();
     const cart = capLarynxInsideSkin(followLaryngealCartilage(earlyCart, bones, headFollow, skin), skin, spineSeat).data;
     const wrapped = wrapLarynxWithInfrahyoids(followed, cart, raw, earlyCart, skin);
@@ -73,8 +76,9 @@ before(async () => {
     const handSeated = applyScapulaSeatToMuscles(fingered, seat);
     const enveloped = seatMusclesInsideEnvelope(handSeated, skin, fat).muscles;
     finishLegMuscles(handSeated, enveloped, skin, legSeated.legs);
-    const seated = smoothGirdleEnvelope(handSeated, reattachHumeralInsertions(enveloped, wrapped, arm));
-    C = { skin, arm, seat, bonesBefore, bones, raw, fingered, seated };
+    const girdled = smoothGirdleEnvelope(handSeated, reattachHumeralInsertions(enveloped, wrapped, arm));
+    const seated = seatSerratusOnRibs(girdled, bones);
+    C = { skin, arm, seat, bonesBefore, bones, raw, fingered, seated, pre, girdled };
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -113,6 +117,17 @@ function stretch(raw: MusclesData, A: ArrayLike<number>, B: ArrayLike<number>, i
   }
   st.sort((x, y) => x - y);
   return st[Math.floor(0.999 * (st.length - 1))]!;
+}
+
+function edgeRatios(A: MusclesData, B: MusclesData, e: MusclesData["catalog"][number]) {
+  const r: number[] = [];
+  for (let t = e.i0; t < e.i0 + e.indices; t += 3) for (const [p, q] of [[0, 1], [1, 2], [2, 0]] as const) {
+    const a = (e.v0 + C.raw.indices[t + p]!) * 3, b = (e.v0 + C.raw.indices[t + q]!) * 3;
+    const L = (X: ArrayLike<number>) => Math.hypot(X[a]! - X[b]!, X[a + 1]! - X[b + 1]!, X[a + 2]! - X[b + 2]!);
+    const l0 = L(A.positions);
+    if (l0 > 1e-4) r.push(L(B.positions) / l0);
+  }
+  return r.sort((x, y) => x - y);
 }
 
 describe("shoulder girdle on the integrated chain", () => {
@@ -194,5 +209,46 @@ describe("shoulder girdle on the integrated chain", () => {
     const e = C.raw.catalog.find((m) => m.id === "serratus_anterior_l")!;
     const a = C.fingered.positions, b = applyScapulaSeatToMuscles(C.fingered, C.seat).positions;
     for (let i = e.v0 * 3; i < (e.v0 + e.verts) * 3; i++) assert.equal(a[i], b[i]);
+  });
+
+  it("serratus anterior lies on the seated ribs (deep face ≤ 5 mm, no spikes)", () => {
+    for (const s of ["l", "r"] as const) {
+      const g = makePointGrid(ribPoints(C.bones, s === "l" ? "left" : "right"));
+      const e = C.seated.catalog.find((m) => m.id === `serratus_anterior_${s}`)!;
+      const cell = new Map<string, number>();
+      const all: number[] = [];
+      for (let i = 0; i < e.verts; i++) {
+        const k = (e.v0 + i) * 3;
+        const p = [C.seated.positions[k]!, C.seated.positions[k + 1]!, C.seated.positions[k + 2]!];
+        const d = g.nearest(p[0]!, p[1]!, p[2]!, 0.1);
+        all.push(d);
+        const ck = p.map((c) => Math.floor(c / 0.01)).join();
+        cell.set(ck, Math.min(cell.get(ck) ?? Infinity, d));
+      }
+      const deep = [...cell.values()].sort((a, b) => a - b);
+      all.sort((a, b) => a - b);
+      const med = deep[deep.length >> 1]!, p80 = deep[Math.floor(deep.length * 0.8)]!;
+      assert.ok(med <= 0.005 && p80 <= 0.005, `${s}: deep-face gap median ${(med * 1000).toFixed(1)} p80 ${(p80 * 1000).toFixed(1)} mm`);
+      assert.ok(all[all.length >> 1]! < 0.008, `${s}: all-vertex median ${(all[all.length >> 1]! * 1000).toFixed(1)} mm (was ~17)`);
+      const r = edgeRatios(C.girdled, C.seated, e);
+      assert.ok(r[r.length - 1]! < 1.5 && r[0]! > 0.4, `${s}: edge ratio vs pre-seat ${r[0]!.toFixed(2)}–${r[r.length - 1]!.toFixed(2)}`);
+    }
+  });
+
+  it("latissimus lumbar sheet: no packed band over the iliac crest (vertical edge ratio p01 ≥ 0.35)", () => {
+    for (const id of ["latissimus_dorsi_l", "latissimus_dorsi_r"]) {
+      const e = C.raw.catalog.find((m) => m.id === id)!;
+      const rs: number[] = [];
+      for (let t = e.i0; t < e.i0 + e.indices; t += 3) for (const [p, q] of [[0, 1], [1, 2], [2, 0]] as const) {
+        const a = (e.v0 + C.raw.indices[t + p]!) * 3, b = (e.v0 + C.raw.indices[t + q]!) * 3;
+        const ya = C.pre.positions[a + 1]!, yb = C.pre.positions[b + 1]!;
+        if (Math.min(ya, yb) < 0.86 || Math.max(ya, yb) > 0.95) continue;
+        const dy0 = Math.abs(ya - yb);
+        if (dy0 < 0.004) continue;
+        rs.push(Math.abs(C.seated.positions[a + 1]! - C.seated.positions[b + 1]!) / dy0);
+      }
+      rs.sort((x, y) => x - y);
+      assert.ok(rs[Math.floor(rs.length * 0.01)]! >= 0.35, `${id}: p01 ${rs[Math.floor(rs.length * 0.01)]!.toFixed(2)} (column ramp gave 0.03)`);
+    }
   });
 });
