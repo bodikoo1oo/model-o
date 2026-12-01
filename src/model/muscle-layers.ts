@@ -88,6 +88,9 @@ const SUPERFICIAL_STEMS = new Set<string>([
   // standard superficial gluteal view (OpenStax CNX fig. 1105).
   "gluteus_medius",
   "tensor_fasciae_latae",
+  // Official BP3D fascia lata band over the greater trochanter
+  // (Gray's 42e: GM upper fibres and TFL insert into it).
+  "iliotibial_tract",
   "rectus_femoris",
   "vastus_lateralis",
   "vastus_medialis",

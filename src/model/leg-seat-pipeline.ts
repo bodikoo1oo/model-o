@@ -48,6 +48,7 @@ import type { OrgansData } from "./hra-organs.ts";
 import { makePointGrid, type PointGrid } from "./point-grid.ts";
 import { reattachGlutealLateral } from "./gluteal-reattach.ts";
 import { flexCoccyx } from "./coccyx-flex.ts";
+import { seatIliotibialTracts } from "./iliotibial-seat.ts";
 import { findAsis } from "./sartorius-origin.ts";
 import { fitLegHips, legSkinIndices, seatLegBonesUnderSkin, type LegBoneSeatLog } from "./leg-bone-seat.ts";
 
@@ -60,6 +61,8 @@ export type LegPipeline = {
   hip: { seat: HipJointSeat; field: HipTissueField } | null;
   /** Seated pelvis + femur vertices: gluteal fill keeps attachments on bone. */
   anchors: PointGrid | null;
+  /** Seated femur vertices per side (iliotibial tract over the trochanter). */
+  femurs?: { L: Float32Array; R: Float32Array };
   /** Seated ASIS per side (sartorius origin). */
   asis?: { L: [number, number, number] | null; R: [number, number, number] | null };
 };
@@ -101,7 +104,12 @@ export function seatLegSkeleton(
     return b ? findAsis(skeleton.positions, b.v0, b.verts) : null;
   };
   const asis = { L: hipBone("left hip bone"), R: hipBone("right hip bone") };
-  return { skeleton, legs: { seat, fibula, reseat, bones: seated.log, chain, hip, anchors: boneAnchors(skeleton), asis } };
+  const femur = (name: string) => {
+    const b = skeleton.catalog.find((e) => e.english === name);
+    return b ? skeleton.positions.slice(b.v0 * 3, (b.v0 + b.verts) * 3) : new Float32Array(0);
+  };
+  const femurs = { L: femur("left femur"), R: femur("right femur") };
+  return { skeleton, legs: { seat, fibula, reseat, bones: seated.log, chain, hip, anchors: boneAnchors(skeleton), asis, femurs } };
 }
 
 export async function loadLegSidecars(): Promise<{
@@ -168,6 +176,9 @@ export function finishLegMuscles(
   if (!legs) return null;
   const log = seatLegMusclesUnderSkin(packed, seated.positions, skin, legs.seat, legs.anchors ?? null, legs.asis ?? null,
     legs.hip ? { L: legs.hip.seat.L.target, R: legs.hip.seat.R.target } : null);
+  if (legs.femurs) {
+    log.itb = seatIliotibialTracts(seated, seated.positions, skin, legs.femurs, legs.seat);
+  }
   if (legs.anchors) seated.displayHold = { ...(seated.displayHold ?? {}), ...refineHolds(seated, legs.anchors) };
   return log;
 }

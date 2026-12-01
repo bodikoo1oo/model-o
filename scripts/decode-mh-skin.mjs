@@ -107,6 +107,12 @@ const okHands = decodeAsset({
   magic: "ORG1",
   label: "BodyParts3D hand lumbricals and interossei",
 });
+const okItb = decodeAsset({
+  b64Path: join(root, "public/muscles/iliotibial.bin.b64"),
+  binPath: join(root, "public/muscles/iliotibial.bin"),
+  magic: "ORG1",
+  label: "BodyParts3D iliotibial tracts",
+});
 const okCartilage = decodeAsset({
   b64Path: join(root, "public/cartilage/laryngeal.bin.b64"),
   binPath: join(root, "public/cartilage/laryngeal.bin"),
@@ -119,4 +125,4 @@ const okHandBones = decodeAsset({
   magic: "BPS1",
   label: "BodyParts3D official hand bones",
 });
-if (!okSkin || !okBones || !okOrgans || !okMuscles || !okFat || !okViscera || !okLinea || !okHands || !okCartilage || !okHandBones) process.exit(1);
+if (!okSkin || !okBones || !okOrgans || !okMuscles || !okFat || !okViscera || !okLinea || !okItb || !okHands || !okCartilage || !okHandBones) process.exit(1);

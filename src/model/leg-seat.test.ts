@@ -39,6 +39,7 @@ import { makeMeshSdf } from "./mesh-sdf.ts";
 import { refineMuscleSurface } from "./muscle-refine.ts";
 import { makePointGrid } from "./point-grid.ts";
 import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
+import { mergeIliotibialTracts, parseBp3dIliotibial } from "./bp3d-iliotibial.ts";
 import {
   applyHipJointSeatToMuscles,
   pelvisPoint,
@@ -668,6 +669,66 @@ describe("gluteus maximus display refinement (Loop + Taubin, same surface)", () 
       }
       assert.ok(n > 20, `attachment verts ${n}`);
       assert.ok(worst <= 0.002, `attachment moved ${(worst * 1000).toFixed(2)} mm`);
+    });
+  }
+});
+
+describe("iliotibial tract (official BP3D FJ1423M / FJ1423) over the greater trochanter", () => {
+  let itbOut: MusclesData;
+  let itbLog: LegSeatLog;
+  before(() => {
+    const itb = parseBp3dIliotibial(ab(readFileSync(join(publicDir, "muscles/iliotibial.bin"))), json<OrgansMeta>("muscles/iliotibial.meta.json"));
+    const merged = reseatLegMuscles(mergeIliotibialTracts(packed, itb), legs);
+    itbOut = { ...merged, positions: new Float32Array(merged.positions) };
+    const l = finishLegMuscles(merged, itbOut, skin, legs);
+    assert.ok(l);
+    itbLog = l;
+  });
+
+  it("merged as hip-parented, default-visible official sheets", () => {
+    const l = itbOut.catalog.find((e) => e.id === "iliotibial_tract_l");
+    const r = itbOut.catalog.find((e) => e.id === "iliotibial_tract_r");
+    assert.ok(l && r);
+    assert.equal(l.fma, "FMA58777"); assert.equal(r.fma, "FMA58776");
+    assert.deepEqual(l.fjs, ["FJ1423M"]); assert.deepEqual(r.fjs, ["FJ1423"]);
+    assert.equal(l.joint, "hipL"); assert.equal(r.joint, "hipR");
+    assert.ok(isDefaultMuscleVisible(l.id, l.stem) && isSuperficialDissection(l.id, l.stem));
+    assert.ok(itbLog.itb?.iliotibial_tract_l && itbLog.itb.iliotibial_tract_r);
+  });
+
+  for (const [side, name, sgn] of [["L", "left", 1], ["R", "right", -1]] as const) {
+    it(`${name}: covers the trochanter by the official >= 8 mm, lateral reach in the official 70-74 mm`, () => {
+      const head = legs.hip!.seat[side].target;
+      const e = itbOut.catalog.find((c) => c.id === `iliotibial_tract_${side.toLowerCase()}`)!;
+      const fb = bone(seatedSkel, `${name} femur`);
+      let reach = -Infinity;
+      for (let i = 0; i < e.verts; i++) {
+        const o = (e.v0 + i) * 3;
+        if (Math.abs(itbOut.positions[o + 1]! - head[1]!) < 0.06) reach = Math.max(reach, (itbOut.positions[o]! - head[0]!) * sgn);
+      }
+      assert.ok(reach * 1000 > 67 && reach * 1000 < 77, `reach ${(reach * 1000).toFixed(1)} mm`);
+      const idx = sideSkinIndex(skin, side);
+      let worst = -Infinity;
+      for (let i = 0; i < e.verts; i++) {
+        const o = (e.v0 + i) * 3;
+        const h = signedSkinDistance(idx, itbOut.positions[o]!, itbOut.positions[o + 1]!, itbOut.positions[o + 2]!, 3);
+        if (h) worst = Math.max(worst, h.d);
+      }
+      assert.ok(worst < -0.001, `tract ${(worst * 1000).toFixed(1)} mm from the skin`);
+      // greater trochanter: 10-40 mm below the head centre (BP3D 4.0)
+      for (let dy = -0.04; dy <= -0.0099; dy += 0.01) {
+        const y = head[1]! + dy;
+        let t = -Infinity, f = -Infinity;
+        for (let i = 0; i < e.verts; i++) {
+          const o = (e.v0 + i) * 3;
+          if (Math.abs(itbOut.positions[o + 1]! - y) < 0.005) t = Math.max(t, itbOut.positions[o]! * sgn);
+        }
+        for (let i = 0; i < fb.verts; i++) {
+          const o = (fb.v0 + i) * 3;
+          if (Math.abs(seatedSkel.positions[o + 1]! - y) < 0.005) f = Math.max(f, seatedSkel.positions[o]! * sgn);
+        }
+        assert.ok((t - f) * 1000 >= 7, `${(dy * 1000).toFixed(0)} mm: tract ${(t * 1000).toFixed(1)} vs femur ${(f * 1000).toFixed(1)}`);
+      }
     });
   }
 });

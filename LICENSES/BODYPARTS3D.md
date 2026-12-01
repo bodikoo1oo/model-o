@@ -268,6 +268,26 @@ A thyroid *gland* mesh is not present in the BodyParts3D 4.0 or 3.0
 arteries). HuBMAP HRA v1.10 likewise has no thyroid gland. The gland is
 not invented here.
 
+## Iliotibial tract
+
+The packed left and right iliotibial tracts (`FMA 58777` / `FJ1423M`,
+`FMA 58776` / `FJ1423`) in `public/muscles/iliotibial.bin` come from the
+same BodyParts3D 4.0 99% IS-A set, licensed CC BY 4.0, with the
+attribution above (built by `scripts/build-bp3d-iliotibial.py`; stored
+as a gzip+Base64 sidecar). They are merged into the muscles layer as
+hip-parented sheets in a muted fascia tone (as the linea alba).
+
+Placement is the muscles' crown-to-toe scale and bone-field rigid
+Kabsch. At display time (`src/model/iliotibial-seat.ts`) each sheet gets
+a smooth, height-dependent lateral shift so it keeps the official gaps
+measured on the BodyParts3D 4.0 meshes (left side, beyond the femoral
+head centre): 3–4 mm lateral of vastus lateralis down the thigh and
+≥ 8 mm lateral of the greater trochanter (tract 70–74 mm vs femur
+58–62 mm at 10–40 mm below the head). The shift is backed off where the
+sheet would come closer to the skin than the cited SAT (skin-to-fascia).
+Without the tract the muscle view showed the bare greater trochanter
+(`FJ3259`) as a lump below gluteus maximus.
+
 ## Linea alba
 
 The packed linea alba (`FMA 11336` / `FJ1448`) in

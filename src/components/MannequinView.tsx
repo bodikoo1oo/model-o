@@ -61,6 +61,7 @@ import { attachBp3dCartilage, loadBp3dCartilage } from "@/model/bp3d-cartilage";
 import { attachBp3dHandIntrinsics, loadBp3dHandIntrinsics } from "@/model/bp3d-hand-intrinsics";
 import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachDerivedSat, buildDerivedSat } from "@/model/derived-sat";
+import { loadBp3dIliotibial, mergeIliotibialTracts } from "@/model/bp3d-iliotibial";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
 import { applyShoulderCapToMuscles } from "@/model/shoulder-cap";
@@ -1450,7 +1451,7 @@ export function MannequinView() {
       let seatedCartilageEarly: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;
       let followedMuscles: Awaited<ReturnType<typeof loadBodyPartsMuscles>> | null = null;
       try {
-        const muscleData = await loadBodyPartsMuscles();
+        const muscleData = mergeIliotibialTracts(await loadBodyPartsMuscles(), await loadBp3dIliotibial());
         if (!skinCancelled) {
           const legPacked = reseatLegMuscles(muscleData, legPipeline);
           const headFollowed = headFollow ? followHeadMuscles(legPacked, headFollow) : legPacked;

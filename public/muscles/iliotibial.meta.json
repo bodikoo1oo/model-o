@@ -1,0 +1,82 @@
+{
+  "source": "BodyParts3D / Anatomography version 4.0, 99% polygon-reduced IS-A set, Database Center for Life Science (DBCLS)",
+  "license": "CC-BY-4.0",
+  "attribution": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International",
+  "license_note": "LICENSES/BODYPARTS3D.md",
+  "source_url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip",
+  "license_url": "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html",
+  "ansur_stature_m": 1.62843,
+  "scale": 0.9541116715460186,
+  "seat": "bone_field_kabsch (same as packed muscles); display seat at runtime by the leg muscle seat",
+  "verts": 18850,
+  "tris": 34344,
+  "organs": 2,
+  "index_format": "uint16-local",
+  "bytes": 432300,
+  "gzip_bytes": 330393,
+  "bbox": {
+    "miny": 0.3620069921016693,
+    "maxy": 0.9655195474624634
+  },
+  "catalog": [
+    {
+      "id": "iliotibial_tract_l",
+      "stem": "iliotibial_tract",
+      "catalogId": "iliotibial_tract",
+      "uk": "лівий клубово-гомілковий тракт",
+      "latin": "tractus iliotibialis",
+      "english": "left iliotibial tract",
+      "fma": "FMA58777",
+      "fjs": [
+        "FJ1423M"
+      ],
+      "side": "l",
+      "joint": "hipL",
+      "jointIndex": 11,
+      "v0": 0,
+      "verts": 9425,
+      "i0": 0,
+      "indices": 51516
+    },
+    {
+      "id": "iliotibial_tract_r",
+      "stem": "iliotibial_tract",
+      "catalogId": "iliotibial_tract",
+      "uk": "правий клубово-гомілковий тракт",
+      "latin": "tractus iliotibialis",
+      "english": "right iliotibial tract",
+      "fma": "FMA58776",
+      "fjs": [
+        "FJ1423"
+      ],
+      "side": "r",
+      "joint": "hipR",
+      "jointIndex": 15,
+      "v0": 9425,
+      "verts": 9425,
+      "i0": 51516,
+      "indices": 51516
+    }
+  ],
+  "joints": [
+    "pelvis",
+    "lumbar",
+    "thoracic",
+    "neck",
+    "head",
+    "shoulderL",
+    "elbowL",
+    "wristL",
+    "shoulderR",
+    "elbowR",
+    "wristR",
+    "hipL",
+    "kneeL",
+    "ankleL",
+    "ballL",
+    "hipR",
+    "kneeR",
+    "ankleR",
+    "ballR"
+  ]
+}

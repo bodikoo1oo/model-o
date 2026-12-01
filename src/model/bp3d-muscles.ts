@@ -197,6 +197,10 @@ export function isTendonOrAponeurosis(catalogId: string, id = ""): boolean {
   return s.includes("tendon") || s.includes("aponeuros") || s.includes("tendo");
 }
 
+/** Fascial sheets (official BP3D iliotibial tract) in a muted fascia tone, as the linea alba. */
+const FASCIA = 0x9c766c;
+const FASCIA_ACTIVE = 0xac867c;
+
 function hash32(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
@@ -205,6 +209,7 @@ function hash32(s: string): number {
 
 /** Subtle per-muscle hue/lightness shift (±8°, ±3% L) so neighbouring bellies separate. */
 export function muscleRestHex(catalogId: string, id: string): { rest: number; active: number } {
+  if (`${catalogId} ${id}`.includes("iliotibial")) return { rest: FASCIA, active: FASCIA_ACTIVE };
   if (isTendonOrAponeurosis(catalogId, id)) return { rest: TENDON, active: TENDON_ACTIVE };
   const u = hash32(id || catalogId);
   const dHue = ((u % 2101) / 2100 - 0.5) * (8 / 360);
