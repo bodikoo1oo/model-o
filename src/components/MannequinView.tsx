@@ -65,6 +65,7 @@ import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMus
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
 import { applyShoulderCapToMuscles } from "@/model/shoulder-cap";
 import { smoothGirdleEnvelope } from "@/model/girdle-envelope-smooth";
+import { applyScapulaSeatToMuscles, applyScapulaSeatToSkeleton, computeScapulaSeat, type ScapulaSeat } from "@/model/scapula-seat";
 import { computeArmChainSeat, applyArmChainSeatToSkeleton, applyArmChainSeatToMuscles, applyArmChainSeatToOrgans, applyArmSleeveToMuscles, reattachHumeralInsertions, type ArmChainSeat } from "@/model/arm-chain-seat";
 import { loadOfficialHandBones, withOfficialHandBones, withOfficialHandIntrinsics } from "@/model/official-hand-bones";
 import { computeFingerSeat, applyFingerSeatToSkeleton, applyFingerSeatToMuscles, applyFingerSeatToOrgans, type FingerSeatAll } from "@/model/finger-seat";
@@ -1380,6 +1381,7 @@ export function MannequinView() {
       const capLarynx = <T extends Parameters<typeof capLarynxInsideSkin>[0]>(c: T): T =>
         mhSkinData && spineSeat ? (capLarynxInsideSkin(c, mhSkinData, spineSeat).data as T) : c;
       let handSeat: ArmChainSeat | null = null;
+      let scapSeat: ScapulaSeat | null = null;
       let fingerSeat: FingerSeatAll | null = null;
       let legPipeline: LegPipeline | null = null;
       try {
@@ -1408,6 +1410,9 @@ export function MannequinView() {
           // Head/neck: the spine seat runs on the arm-seated skeleton.
           spineSeat = computeSpineSeat(mhSkinData, skeletonData);
           skeletonData = applySpineSeatToSkeleton(skeletonData, spineSeat);
+          // Scapula onto the (spine-seated) ribs, clavicle to the acromion.
+          scapSeat = computeScapulaSeat(mhSkinData, skeletonData, handSeat);
+          skeletonData = applyScapulaSeatToSkeleton(skeletonData, scapSeat);
         } else {
           skeletonData = skel;
         }
@@ -1465,7 +1470,8 @@ export function MannequinView() {
           const handSeated = handSeat && mhSkinData
             ? (() => {
                 const sleeved = applyArmSleeveToMuscles(applyShoulderCapToMuscles(applyArmChainSeatToMuscles(wrapped, handSeat), mhSkinData, handSeat), mhSkinData, handSeat);
-                return fingerSeat ? applyFingerSeatToMuscles(sleeved, fingerSeat, handSeat) : sleeved;
+                const fingered = fingerSeat ? applyFingerSeatToMuscles(sleeved, fingerSeat, handSeat) : sleeved;
+                return scapSeat ? applyScapulaSeatToMuscles(fingered, scapSeat) : fingered;
               })()
             : wrapped;
           const enveloped = mhSkinData
