@@ -6,10 +6,10 @@
  * 232.9 mm) the official gluteus maximus sat ~48 mm under the buttock
  * pole: a flat plate with a fat-only shell behind it.
  *
- * Per 20 mm height band the sheet is slid back (z only, never forward)
+ * Per 20 x 20 mm (height x width) cell the sheet is slid back (z only, never forward)
  * until its most posterior point sits BURBRIDGE_GLUTEAL_SAT_M (33.2 mm,
  * Burbridge 2007 female pelvic CT) under the same-side back skin over
- * the muscle's own x range. Bands are smoothed and slope-limited so the
+ * the cell's own x column. Cells are smoothed and slope-limited so the
  * sheet is not sheared, and the slide fades to zero within
  * GLUTEAL_FILL_ANCHOR_M of the pelvis / femur, so the origin (ilium,
  * sacrum, coccyx) and the insertion (gluteal tuberosity) stay on bone:
@@ -24,7 +24,7 @@ export const GLUTEAL_FILL_BAND_M = 0.02;
 export const GLUTEAL_FILL_ANCHOR_M = 0.025;
 /** Below this distance from bone the slide is zero (attachment). */
 export const GLUTEAL_FILL_ATTACH_M = 0.004;
-/** Max change of the slide between neighbouring 20 mm bands (m). */
+/** Max change of the slide between neighbouring 20 mm cells (m). */
 const MAX_BAND_STEP_M = 0.008;
 /** Never slide further than this (m). */
 const MAX_SLIDE_M = 0.035;
@@ -48,53 +48,67 @@ export function fillGlutealPole(
   bones: PointGrid | null,
 ): GlutealFillLog {
   const B = GLUTEAL_FILL_BAND_M;
-  type Band = { zmin: number; xLo: number; xHi: number; n: number };
-  const bands = new Map<number, Band>();
+  // cells: 20 mm height band x 20 mm column, so the medial (sacral /
+  // cleft-side) belly is filled to its own skin, not to the band's
+  // lateral pole (a band-wide slide left the medial third ~50-65 mm
+  // under the skin and the coccyx showing).
+  const key = (by: number, bx: number) => `${by},${bx}`;
+  type Cell = { zmin: number; n: number; by: number; bx: number };
+  const cells = new Map<string, Cell>();
   for (const k of verts) {
-    const b = Math.floor(py[k]! / B);
-    let e = bands.get(b);
-    if (!e) bands.set(b, (e = { zmin: Infinity, xLo: Infinity, xHi: -Infinity, n: 0 }));
+    const by = Math.floor(py[k]! / B), bx = Math.floor(px[k]! / B);
+    const kk = key(by, bx);
+    let e = cells.get(kk);
+    if (!e) cells.set(kk, (e = { zmin: Infinity, n: 0, by, bx }));
     e.zmin = Math.min(e.zmin, pz[k]!);
-    e.xLo = Math.min(e.xLo, px[k]!);
-    e.xHi = Math.max(e.xHi, px[k]!);
     e.n++;
   }
-  const raw = new Map<number, number>();
-  for (const [b, e] of bands) {
-    if (e.n < 8) { raw.set(b, 0); continue; }
-    const back = skinBack((b + 0.5) * B, e.xLo, e.xHi);
-    if (back == null) { raw.set(b, 0); continue; }
+  const raw = new Map<string, number>();
+  for (const [kk, e] of cells) {
+    const back = skinBack((e.by + 0.5) * B, e.bx * B, (e.bx + 1) * B);
+    if (back == null) { raw.set(kk, 0); continue; }
     const d = back + sat - e.zmin; // negative: muscle is in front of the cap
-    raw.set(b, Math.max(-MAX_SLIDE_M, Math.min(0, d)));
+    raw.set(kk, Math.max(-MAX_SLIDE_M, Math.min(0, d)));
   }
-  // 3-tap smoothing, then slope limit (both directions)
-  const keys = [...raw.keys()].sort((a, b) => a - b);
-  const sm = new Map<number, number>();
-  for (const b of keys) {
-    let s = raw.get(b)!, w = 1;
-    for (const o of [b - 1, b + 1]) { const v = raw.get(o); if (v != null) { s += v; w++; } }
-    sm.set(b, s / w);
+  // 3x3 smoothing, then slope limit along y and x (both directions)
+  const sm = new Map<string, number>();
+  for (const [kk, e] of cells) {
+    let s = 0, w = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const v = raw.get(key(e.by + dy, e.bx + dx));
+      if (v != null) { const ww = dy === 0 && dx === 0 ? 2 : 1; s += v * ww; w += ww; }
+    }
+    sm.set(kk, s / w);
   }
-  for (let pass = 0; pass < 2; pass++) {
-    const order = pass === 0 ? keys : [...keys].reverse();
-    for (let i = 1; i < order.length; i++) {
-      const a = sm.get(order[i - 1]!)!, c = sm.get(order[i]!)!;
-      if (c < a - MAX_BAND_STEP_M) sm.set(order[i]!, a - MAX_BAND_STEP_M);
+  for (let pass = 0; pass < 4; pass++) {
+    for (const e of cells.values()) {
+      const kk = key(e.by, e.bx);
+      for (const [dy, dx] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nb = sm.get(key(e.by + dy, e.bx + dx));
+        if (nb == null) continue;
+        if (sm.get(kk)! < nb - MAX_BAND_STEP_M) sm.set(kk, nb - MAX_BAND_STEP_M);
+      }
     }
   }
   let maxSlide = 0;
-  const at = (y: number) => {
-    const f = y / B - 0.5, b0 = Math.floor(f), t = f - b0;
-    const a = sm.get(b0) ?? sm.get(b0 + 1) ?? 0, c = sm.get(b0 + 1) ?? a;
-    return a + (c - a) * t;
+  const get = (by: number, bx: number): number | null => sm.get(key(by, bx)) ?? null;
+  const at = (x: number, y: number) => {
+    const fy = y / B - 0.5, fx = x / B - 0.5;
+    const y0 = Math.floor(fy), x0 = Math.floor(fx), ty = fy - y0, tx = fx - x0;
+    let s = 0, w = 0;
+    for (const [dy, dx, ww] of [[0, 0, (1 - ty) * (1 - tx)], [0, 1, (1 - ty) * tx], [1, 0, ty * (1 - tx)], [1, 1, ty * tx]] as const) {
+      const v = get(y0 + dy, x0 + dx);
+      if (v != null && ww > 0) { s += v * ww; w += ww; }
+    }
+    return w > 0 ? s / w : 0;
   };
   for (const k of verts) {
-    const d = at(py[k]!);
+    const d = at(px[k]!, py[k]!);
     if (d >= 0) continue;
     const dist = bones ? bones.nearest(px[k]!, py[k]!, pz[k]!, GLUTEAL_FILL_ANCHOR_M + 0.01) : Infinity;
     const w = smooth01((dist - GLUTEAL_FILL_ATTACH_M) / (GLUTEAL_FILL_ANCHOR_M - GLUTEAL_FILL_ATTACH_M));
     pz[k] = pz[k]! + d * w;
     maxSlide = Math.max(maxSlide, -d * w);
   }
-  return { bands: bands.size, maxSlideMm: maxSlide * 1000 };
+  return { bands: cells.size, maxSlideMm: maxSlide * 1000 };
 }

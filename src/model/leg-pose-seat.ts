@@ -490,13 +490,42 @@ export function seatLegMusclesUnderSkin(
     if (anchors) {
       // gluteus maximus: posterior fill to the Burbridge cap (gluteal-fill.ts)
       const sgn = side === "L" ? 1 : -1;
-      const sp = skin.positions;
+      // Most posterior skin z along +z rays at (x, y): the MH skin is
+      // ~25 mm between vertices at the buttock, so a vertex window per
+      // 20 mm cell misses the surface; intersect the triangles instead.
+      const sp = skin.positions, si = skin.indices;
+      const tris: number[] = [];
+      for (let t = 0; t < si.length; t += 3) {
+        const a = si[t]! * 3, b = si[t + 1]! * 3, c = si[t + 2]! * 3;
+        const ymax = Math.max(sp[a + 1]!, sp[b + 1]!, sp[c + 1]!), ymin = Math.min(sp[a + 1]!, sp[b + 1]!, sp[c + 1]!);
+        if (ymax < 0.6 || ymin > 1.05) continue;
+        if (Math.max(sp[a + 2]!, sp[b + 2]!, sp[c + 2]!) > 0) continue;
+        if (Math.max(sp[a]! * sgn, sp[b]! * sgn, sp[c]! * sgn) < 0) continue;
+        tris.push(a, b, c);
+      }
+      const rayBack = (x: number, y: number): number | null => {
+        let z = Infinity;
+        for (let t = 0; t < tris.length; t += 3) {
+          const a = tris[t]!, b = tris[t + 1]!, c = tris[t + 2]!;
+          const x1 = sp[a]!, y1 = sp[a + 1]!, x2 = sp[b]!, y2 = sp[b + 1]!, x3 = sp[c]!, y3 = sp[c + 1]!;
+          const den = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3);
+          if (Math.abs(den) < 1e-12) continue;
+          const l1 = ((y2 - y3) * (x - x3) + (x3 - x2) * (y - y3)) / den;
+          const l2 = ((y3 - y1) * (x - x3) + (x1 - x3) * (y - y3)) / den;
+          const l3 = 1 - l1 - l2;
+          if (l1 < 0 || l2 < 0 || l3 < 0) continue;
+          const zz = l1 * sp[a + 2]! + l2 * sp[b + 2]! + l3 * sp[c + 2]!;
+          if (zz < z) z = zz;
+        }
+        return Number.isFinite(z) ? z : null;
+      };
       const skinBack = (y: number, xLo: number, xHi: number) => {
         let z = Infinity;
-        for (let i = 0; i < sp.length; i += 3) {
-          const x = sp[i]!;
-          if (x * sgn < 0.005 || x < xLo || x > xHi || Math.abs(sp[i + 1]! - y) > GLUTEAL_FILL_BAND_M / 2) continue;
-          if (sp[i + 2]! < z) z = sp[i + 2]!;
+        for (const f of [0.1, 0.5, 0.9]) {
+          const x = xLo + (xHi - xLo) * f;
+          if (x * sgn < 0.005) continue;
+          const r = rayBack(x, y);
+          if (r != null && r < z) z = r;
         }
         return Number.isFinite(z) ? z : null;
       };
