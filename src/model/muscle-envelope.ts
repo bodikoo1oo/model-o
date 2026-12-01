@@ -346,8 +346,19 @@ export type MuscleEnvelopeLog = {
   by_muscle: Record<string, { moved: number; max_pull_mm: number }>;
 };
 
+/** Pelvic floor (levator ani parts, coccygeus) and the external anal
+ *  sphincter lie inside the bony pelvic outlet, on the pubis, the
+ *  arcus tendineus, the ischial spine and the coccyx (Gray's Anatomy
+ *  42e, pelvic floor), never under the back skin. They follow the pelvis
+ *  through the hip-joint seat field; the envelope's posterior slide
+ *  auto-classified them as back muscles and slid them 25–75 mm behind
+ *  the coccyx (anal sphincter z −19…16 → −88…−55 mm, coccygeus to the
+ *  buttock skin at −103 mm), so the envelope leaves them alone. */
+export const PELVIC_FLOOR_RE = /^(coccygeus|iliococcygeus|pubococcygeus|puborectalis|external_anal_sphincter)(_[lr])?$/;
+
 function marginFor(joint: string, id = ""): number | null {
   if (joint === "head" || joint === "neck") return null;
+  if (PELVIC_FLOOR_RE.test(id)) return null;
   if (joint.startsWith("ball") || joint.startsWith("ankle")) return null;
   if (/gluteus_maximus/.test(id)) return BURBRIDGE_GLUTEAL_SAT_M;
   if (/gluteus_medius|gluteus_minimus/.test(id)) return TUGRUL_VENTROGLUTEAL_SAT_M;
