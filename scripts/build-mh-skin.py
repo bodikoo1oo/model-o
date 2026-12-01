@@ -1590,9 +1590,12 @@ NATURAL_WAIST_HEIGHT = 1.0587
 # Underbust (ANSUR 1988 CHEST_CIRC-BELOW_BUST_, women 769.7 +- 51.0 mm), same
 # regression at the ANSUR II means: 800.6 mm (resid. SD 23.8 mm). Taped just
 # below the breasts: the inframammary fold of this skin is at y 1.134-1.146 m
-# (commit 1ca0c32), so the tape is at 1.130 m. Reported, not fitted: a station
-# there steepened the official-breast lift under the fold (breast-envelope
-# slope 0.385 -> 0.421) and moved the 7th costal cartilage off its rib end.
+# (commit 1ca0c32), so the tape is at 1.130 m. Pinned at its legacy girth, not
+# fitted: a station pulling toward 800.6 steepened the official-breast lift
+# under the fold (breast-envelope slope 0.385 -> 0.421) and moved the 7th
+# costal cartilage off its rib end, and letting it float (922 -> 904 mm) left
+# the left pectoralis deep face 0.0 mm (< 1 mm) in front of a costal
+# cartilage after the chest-wall seat (9bf7c12).
 UNDERBUST = 0.8006
 UNDERBUST_HEIGHT = 1.130
 # Depth share of the correction pass: z is left alone (z_gain 0). The back
@@ -1659,7 +1662,8 @@ def trunk_tape_correction(verts, faces, torso_mask, non_arm, w_trunk, rib_path: 
     """Re-tape the trunk at the ANSUR heights after the legacy pass.
 
     Stations: the natural waist (ANSUR 1988 regression above) between three
-    pins that keep what already matches ANSUR II: the
+    pins (plus the underbust at its legacy girth, see UNDERBUST) that keep
+    what already matches ANSUR II: the
     omphalion waist (ANSUR II value), the chest tape at the bustpoint height
     (ANSUR II chestheight; legacy girth kept, +0.3 SD after the breast wrap, so
     the official breast tissue needs no more lift) and the buttock tape
@@ -1692,6 +1696,7 @@ def trunk_tape_correction(verts, faces, torso_mask, non_arm, w_trunk, rib_path: 
                 (BUTTOCK_HEIGHT, legacy_butt, non_arm, None, "buttock (pin)", w_trunk, 0.0, cx0),
                 (WAIST_HEIGHT_OMPHALION, GIRTH["waist"], torso_mask, None, "waist@omphalion", w_trunk, 0.11, cx0),
                 (NATURAL_WAIST_HEIGHT, nw, torso_mask, None, "natural waist", w_trunk, 0.11, cx0),
+                (UNDERBUST_HEIGHT, legacy_ub, torso_mask, None, "underbust (pin)", w_trunk, 0.11, cx0),
                 (CHEST_HEIGHT, legacy_chest, torso_mask, None, "chest@bustpoint (pin)", w_trunk, 0.11, cx0),
             ],
             iterations=6, sigma=0.06, strength=0.8, anchor_pad=0.08, cz_field=cz, z_gain=TRUNK_CORR_Z_GAIN,
@@ -1722,7 +1727,7 @@ def trunk_tape_correction(verts, faces, torso_mask, non_arm, w_trunk, rib_path: 
     nw = bisect(NATURAL_WAIST, legacy_nw, ok)
     run(nw, verts)
     ub = slice_girth(verts, faces, UNDERBUST_HEIGHT, vert_mask=torso_mask)
-    print(f"  natural-waist tape target {nw * 1000:.1f} mm (ANSUR-derived {NATURAL_WAIST * 1000:.1f}; rib floor {RIB_LATERAL_FLOOR_M * 1000:.1f} mm); underbust {legacy_ub * 1000:.1f} -> {ub * 1000:.1f} mm (ANSUR-derived {UNDERBUST * 1000:.1f}, not a station)")
+    print(f"  natural-waist tape target {nw * 1000:.1f} mm (ANSUR-derived {NATURAL_WAIST * 1000:.1f}; rib floor {RIB_LATERAL_FLOOR_M * 1000:.1f} mm); underbust {legacy_ub * 1000:.1f} -> {ub * 1000:.1f} mm (ANSUR-derived {UNDERBUST * 1000:.1f}, pinned)")
     return nw, ub
 
 
