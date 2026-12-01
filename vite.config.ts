@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
@@ -19,6 +20,31 @@ function hasGlobbedMigrations(root: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Generated binary assets (skin, skeleton, official hand bones, muscles,
+ * organs, fat, cartilage) are committed as *.b64 sidecars and decoded by
+ * scripts/decode-mh-skin.mjs. npm's predev/prebuild/pretest run it, but a
+ * dev server started with `npx vite` skips npm hooks, so a fresh checkout
+ * served /bones/hand-bones.bin as 404 and fell back to the packed hand.
+ * Decode here too (idempotent, ~0.2 s, rewrites only changed files).
+ */
+function decodeAssetsPlugin(): Plugin {
+  let done = false;
+  return {
+    name: "mannk:decode-b64-assets",
+    config(_cfg, env) {
+      if (done) return;
+      done = true;
+      try {
+        execFileSync(process.execPath, ["scripts/decode-mh-skin.mjs"], { cwd: process.cwd(), stdio: "inherit" });
+      } catch (err) {
+        if (env.command === "build") throw err;
+        console.error("[mannk] asset decode failed:", err);
+      }
+    },
+  };
 }
 
 /**
@@ -158,6 +184,7 @@ export default defineConfig(({ command, isPreview }) => ({
   },
   resolve: { tsconfigPaths: true },
   plugins: [
+    decodeAssetsPlugin(),
     pgliteBootstrapPlugin(),
     // Before tanstackStart so /auth/popup never falls through to the SPA.
     authPopupPlugin(),
