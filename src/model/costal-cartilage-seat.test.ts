@@ -15,7 +15,7 @@ import { seatLegSkeleton } from "./leg-seat-pipeline.ts";
 import { applySpineSeatToSkeleton, computeSpineSeat } from "./spine-seat.ts";
 import { parseHraOrgans, type OrgansData, type OrgansMeta } from "./hra-organs.ts";
 import { makeMeshSdf } from "./mesh-sdf.ts";
-import { concatOrgans, seatCostalCartilage, STERNAL_PARTS, type CostalEntry } from "./costal-cartilage-seat.ts";
+import { concatOrgans, costalHiddenInMuscleView, isCostalCartilageId, seatCostalCartilage, STERNAL_PARTS, type CostalEntry } from "./costal-cartilage-seat.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pub = join(here, "../../public");
@@ -151,5 +151,13 @@ describe("costal cartilages 1–7 on the seated ribs and sternum", () => {
     const e = both.catalog[14]!;
     assert.equal(both.positions[e.v0 * 3], seated.positions[0]);
     assert.equal(both.indices[e.i0], seated.indices[0]);
+  });
+
+  it("muscle-only view hides them (under pectoralis / intercostals); any view with bones, skin or fat keeps them", () => {
+    for (const e of costal.catalog) assert.ok(isCostalCartilageId(e.id), e.id);
+    for (const id of ["thyroid_cartilage", "cricoid_cartilage", "epiglottis"]) assert.equal(isCostalCartilageId(id), false, id);
+    assert.equal(costalHiddenInMuscleView({ musclesOn: true, bonesOn: false, skinOn: false, fatOn: false }), true);
+    for (const o of [{ musclesOn: true, bonesOn: true, skinOn: false, fatOn: false }, { musclesOn: false, bonesOn: true, skinOn: false, fatOn: false }, { musclesOn: true, bonesOn: false, skinOn: true, fatOn: false }, { musclesOn: true, bonesOn: false, skinOn: false, fatOn: true }, { musclesOn: false, bonesOn: false, skinOn: false, fatOn: false }])
+      assert.equal(costalHiddenInMuscleView(o), false, JSON.stringify(o));
   });
 });

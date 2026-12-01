@@ -58,7 +58,7 @@ import { attachHraOrgans, createOrganHighlightMaterial, loadHraOrgans, setHighli
 import { loadBp3dViscera } from "@/model/bp3d-viscera";
 import { attachBp3dLineaAlba, loadBp3dLineaAlba, seatLineaAlbaOnRectus } from "@/model/bp3d-linea-alba";
 import { attachBp3dCartilage, loadBp3dCartilage } from "@/model/bp3d-cartilage";
-import { concatOrgans, loadCostalCartilage, seatCostalCartilage } from "@/model/costal-cartilage-seat";
+import { concatOrgans, costalHiddenInMuscleView, isCostalCartilageId, loadCostalCartilage, seatCostalCartilage } from "@/model/costal-cartilage-seat";
 import { seatKidneys } from "@/model/kidney-seat";
 import { seatLatissimusBehindCrest } from "@/model/lat-crest-seat";
 import { attachBp3dHandIntrinsics, loadBp3dHandIntrinsics } from "@/model/bp3d-hand-intrinsics";
@@ -1188,8 +1188,11 @@ export function MannequinView() {
         }
       }
       if (realCartilage) {
+        const costalInterior = costalHiddenInMuscleView({ musclesOn: Boolean(state.layers.muscles), bonesOn: Boolean(state.layers.bones), skinOn: Boolean(state.layers.skin), fatOn: Boolean(state.layers.fat) });
         for (const mesh of realCartilage.meshes) {
           mesh.visible = Boolean(state.layers.cartilage) && !(headCoat && headCoatActive(headL) && headCoat.covers(mesh));
+          // Muscle-only view: the costal cartilages lie under pectoralis major / the intercostals; not drawn there.
+          if (costalInterior && isCostalCartilageId(mesh.name)) mesh.visible = false;
         }
       }
       // HRA eyes live on the organs layer; also show them with muscles

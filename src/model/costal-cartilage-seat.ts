@@ -136,3 +136,18 @@ export function concatOrgans(a: OrgansData, b: OrgansData): OrgansData {
   const catalog = [...a.catalog, ...b.catalog.map((e) => ({ ...e, v0: e.v0 + nv, i0: e.i0 + ni }))];
   return { ...a, positions, indices, catalog, ymin: Math.min(a.ymin, b.ymin), ymax: Math.max(a.ymax, b.ymax) };
 }
+
+/**
+ * Muscle-only view (muscles on; bones, skin and fat off): the costal
+ * cartilages are not drawn. Pectoralis major arises from the sternum and
+ * cartilages 1–6 and covers them, the intercostals fill the spaces below;
+ * but the official BodyParts3D pectoralis (after the muscle seats) ends
+ * ~1 cm lateral to the sternocostal joints and the seated chest wall stands
+ * in front of the sheets there (sternum front 0.124 m, pectoralis ≤ 0.100 m,
+ * cartilage 6 up to 0.179 m), so white bars showed on the muscle layer. In
+ * every view with bones, skin or fat on they are drawn as before.
+ */
+export function costalHiddenInMuscleView(opts: { musclesOn: boolean; bonesOn: boolean; skinOn: boolean; fatOn: boolean }): boolean {
+  return opts.musclesOn && !opts.bonesOn && !opts.skinOn && !opts.fatOn;
+}
+export const isCostalCartilageId = (id: string) => /^costal_cartilage_\d+_[lr]$/.test(id);
