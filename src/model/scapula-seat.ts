@@ -117,7 +117,7 @@ function bonePts(bones: SkeletonData, re: RegExp, step = 1): number[][] {
 }
 
 type SideGeo = {
-  sg: number; scap: number[][]; dorsal: number[][]; sample: number[][]; clav: number[][];
+  sg: number; scap: number[][]; dorsal: number[][]; sample: number[][]; lateral: number[][]; upper: number[][]; clav: number[][];
   ribs: ReturnType<typeof makePointGrid>; ribField: (x: number, y: number, z: number) => number; G: V3; SC: V3; CL: V3; F: number[]; L: number;
 };
 
@@ -148,7 +148,12 @@ function sideGeo(bones: SkeletonData, arm: ArmChainSeat, side: "left" | "right")
   // Back-skin check on the dorsal blade only (behind the glenoid): lateral
   // points next to the armpit read a flipped whole-body sign.
   const dorsal = scap.filter((p) => p[2]! < G[2] - DORSAL_Z_M);
-  return { sg, scap, dorsal, sample: dorsal.filter((_, i) => i % 6 === 0), clav, ribs, ribField, G, SC, CL, F, L };
+  // Blade below the spine, also beside the armpit where the closest-point
+  // sign flips: checked by ray parity (as the shoulder test does), with a
+  // 1 mm margin behind each point.
+  const lateral = scap.filter((p, i) => i % 3 === 0 && p[1]! < G[1] - 0.03);
+  const upper = scap.filter((p, i) => i % 3 === 0 && p[1]! >= G[1] - 0.03);
+  return { sg, scap, dorsal, sample: dorsal.filter((_, i) => i % 6 === 0), lateral, upper, clav, ribs, ribField, G, SC, CL, F, L };
 }
 
 type Eval = { gap: number; poke: number };
@@ -173,8 +178,40 @@ function evalPose(g: SideGeo, sdf: ReturnType<typeof makeMeshSdf>, R: M3, t: V3,
   return { gap, poke, at };
 }
 
+/** Exact ray-parity poke (the shoulder test's rule: outside when an even
+ *  number of skin crossings lie both in +z and in −z), on the skin
+ *  triangles whose (x, y) box overlaps `box`; poke = z distance to the
+ *  nearest crossing, 0 inside. */
+export function skinParityPoke(skin: MakeHumanSkinData, box: [number, number, number, number]) {
+  const X = skin.positions, T = skin.indices, tris: number[] = [];
+  for (let t = 0; t < T.length; t += 3) {
+    const a = T[t]! * 3, b = T[t + 1]! * 3, c = T[t + 2]! * 3;
+    if (Math.max(X[a]!, X[b]!, X[c]!) < box[0] || Math.min(X[a]!, X[b]!, X[c]!) > box[1]) continue;
+    if (Math.max(X[a + 1]!, X[b + 1]!, X[c + 1]!) < box[2] || Math.min(X[a + 1]!, X[b + 1]!, X[c + 1]!) > box[3]) continue;
+    tris.push(a, b, c);
+  }
+  return (x: number, y: number, z: number): number => {
+    let above = 0, below = 0, best = Infinity;
+    for (let t = 0; t < tris.length; t += 3) {
+      const i = tris[t]!, j = tris[t + 1]!, k = tris[t + 2]!;
+      if (x < Math.min(X[i]!, X[j]!, X[k]!) || x > Math.max(X[i]!, X[j]!, X[k]!) || y < Math.min(X[i + 1]!, X[j + 1]!, X[k + 1]!) || y > Math.max(X[i + 1]!, X[j + 1]!, X[k + 1]!)) continue;
+      const d = (X[j + 1]! - X[k + 1]!) * (X[i]! - X[k]!) + (X[k]! - X[j]!) * (X[i + 1]! - X[k + 1]!);
+      if (Math.abs(d) < 1e-14) continue;
+      const l0 = ((X[j + 1]! - X[k + 1]!) * (x - X[k]!) + (X[k]! - X[j]!) * (y - X[k + 1]!)) / d;
+      const l1 = ((X[k + 1]! - X[i + 1]!) * (x - X[k]!) + (X[i]! - X[k]!) * (y - X[k + 1]!)) / d;
+      const l2 = 1 - l0 - l1;
+      if (l0 < 0 || l1 < 0 || l2 < 0) continue;
+      const zz = l0 * X[i + 2]! + l1 * X[j + 2]! + l2 * X[k + 2]!;
+      if (zz > z) above++; else below++;
+      best = Math.min(best, Math.abs(zz - z));
+    }
+    return above % 2 === 1 || below % 2 === 1 || !Number.isFinite(best) ? 0 : best;
+  };
+}
+
 export function computeScapulaSeat(skin: MakeHumanSkinData, bones: SkeletonData, arm: ArmChainSeat): ScapulaSeat {
   const sdf = makeMeshSdf(skin.positions, skin.indices, skin.normals, 0.01);
+  const parity = { left: skinParityPoke(skin, [0.04, 0.26, 0.98, 1.42]), right: skinParityPoke(skin, [-0.26, -0.04, 0.98, 1.42]) };
   const geo = { left: sideGeo(bones, arm, "left"), right: sideGeo(bones, arm, "right") };
   const deg = Math.PI / 180;
   const pose = (g: SideGeo, rx: number, ry: number, rz: number) => euler(rx * deg, g.sg * ry * deg, g.sg * rz * deg);
@@ -207,8 +244,20 @@ export function computeScapulaSeat(skin: MakeHumanSkinData, bones: SkeletonData,
   // coarse grid, then a pattern search from its three best poses.
   const refine = (g: SideGeo) => {
     const one = (rx: number, ry: number, rz: number, tz: number) => {
-      const e = evalPose(g, sdf, pose(g, rx, ry, rz), [0, 0, tz], g.sample, 0.03);
-      return e.poke + 10 * (Math.max(0, SCAP_RIB_GAP_MIN_M + GAP_SEARCH_MARGIN_M - e.gap) + Math.max(0, e.gap - SCAP_RIB_GAP_MAX_M + GAP_SEARCH_MARGIN_M));
+      const R = pose(g, rx, ry, rz);
+      const e = evalPose(g, sdf, R, [0, 0, tz], g.sample, 0.03);
+      // Lower lateral blade (beside the armpit) outside by ray parity.
+      let lat = 0;
+      for (const p of g.lateral) {
+        const v = ap(R, [p[0]! - g.G[0], p[1]! - g.G[1], p[2]! - g.G[2]]);
+        lat = Math.max(lat, (g.sg > 0 ? parity.left : parity.right)(v[0] + g.G[0], v[1] + g.G[1], v[2] + g.G[2] + tz - 0.001));
+      }
+      // Spine / acromion: the test allows a few points ≤ 4 mm out; weighted half.
+      for (const p of g.upper) {
+        const v = ap(R, [p[0]! - g.G[0], p[1]! - g.G[1], p[2]! - g.G[2]]);
+        lat = Math.max(lat, (g.sg > 0 ? parity.left : parity.right)(v[0] + g.G[0], v[1] + g.G[1], v[2] + g.G[2] + tz) * 0.5);
+      }
+      return Math.max(e.poke, lat) + 10 * (Math.max(0, SCAP_RIB_GAP_MIN_M + GAP_SEARCH_MARGIN_M - e.gap) + Math.max(0, e.gap - SCAP_RIB_GAP_MAX_M + GAP_SEARCH_MARGIN_M));
     };
     const grid: Pose[] = [];
     for (let rx = -10; rx <= 5; rx += 5) for (let ry = -5; ry <= 25; ry += 5) for (let rz = -20; rz <= 20; rz += 5) for (const tz of [SCAP_GLENOID_SHIFT_MAX_M])
