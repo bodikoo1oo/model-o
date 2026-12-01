@@ -42,6 +42,7 @@ import type { OrgansData } from "./hra-organs.ts";
 import type { MakeHumanSkinData } from "./mh-skin.ts";
 import { pitchNeckAirway, seatNeckAirway, type NeckAirwayData } from "./neck-airway.ts";
 import { midSlice, rigid, s1Endplate, solveSpineChain, SPINE_CHAIN_NAMES, type ChainPose, type SpineChain } from "./spine-chain.ts";
+import { seatNeckMusclesUnderSkin } from "./neck-girth-field.ts";
 
 /** Skin/fat/ligament over the spinous tips (Little 2019: 13.5 − 4 mm). */
 export const SPINE_SEAT_POSTERIOR_M = 0.0095;
@@ -106,6 +107,8 @@ export type SpineStation = {
 
 export type SpineSeat = {
   stations: SpineStation[];
+  /** Skin the seat was measured on: the neck muscle shell seat runs on it. */
+  neckSkin?: MakeHumanSkinData;
   y0: number;
   step: number;
   /** Per-height tables (1 mm). */
@@ -322,7 +325,7 @@ export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): 
     T.back[i] = hit.back ?? lerp(a.skinBack, b.skinBack);
     T.throat[i] = hit.front ?? lerp(a.skinFront, b.skinFront);
   }
-  return { stations: raw, y0, step, ...T, chain, pin: chain ? pelvisPin(bones) : null };
+  return { stations: raw, y0, step, ...T, chain, pin: chain ? pelvisPin(bones) : null, neckSkin: skin };
 }
 
 
@@ -484,7 +487,8 @@ export function applySpineSeatToMuscles(muscles: MusclesData, seat: SpineSeat): 
       positions[s + 2] = r[1];
     }
   }
-  return { ...muscles, positions };
+  const out = { ...muscles, positions };
+  return seat.neckSkin ? seatNeckMusclesUnderSkin(out, seat.neckSkin) : out;
 }
 
 export function applySpineSeatToOrgans(data: OrgansData, seat: SpineSeat, pred: (id: string) => boolean): OrgansData {
