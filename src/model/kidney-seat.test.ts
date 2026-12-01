@@ -1,7 +1,7 @@
 /**
  * Kidneys on the seated posterior abdominal wall (kidney-seat.ts):
  * poles between T12 and L3 (Garza & Leslie, StatPearls NBK482385; OpenStax
- * A&P 2e §25.1), the right one lower, resting on psoas major / quadratus
+ * A&P 2e §25.1), the right one 0.1 vertebral level lower (Glodny et al. 2009), resting on psoas major / quadratus
  * lumborum, nothing of the bed, ribs, back muscles, liver or spleen inside
  * them, and the HRA shape carried unchanged (one translation per kidney).
  */
@@ -18,7 +18,7 @@ import { applySpineSeatToMuscles, applySpineSeatToSkeleton, computeSpineSeat } f
 import { parseHraOrgans, type OrgansData, type OrgansMeta } from "./hra-organs.ts";
 import { seatIliopsoasOnSpine, windingNumber } from "./psoas-seat.ts";
 import { makeMeshSdf } from "./mesh-sdf.ts";
-import { BED_IDS, BLOCK_BONES, BLOCK_MUSCLES, BLOCK_ORGANS, KIDNEY_IDS, seatKidneys, type KidneySeatReport } from "./kidney-seat.ts";
+import { BED_IDS, BLOCK_BONES, BLOCK_MUSCLES, BLOCK_ORGANS, KIDNEY_IDS, LINE_STEP_M, RIGHT_KIDNEY_DROP_LEVELS, rightKidneyDropM, seatKidneys, type KidneySeatReport } from "./kidney-seat.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pub = join(here, "../../public");
@@ -61,8 +61,22 @@ describe("kidneys on the seated psoas / quadratus lumborum bed", () => {
       assert.ok(r.upperPole >= upLo - 0.005 && r.upperPole <= t12[1] + 0.005, `${id} upper pole ${r.upperPole.toFixed(3)} vs T12 ${t12.map((v) => v.toFixed(3))}`);
       assert.ok(r.lowerPole >= l3[0] - 0.005 && r.lowerPole <= l3[1] + 0.005, `${id} lower pole ${r.lowerPole.toFixed(3)} vs L3 ${l3.map((v) => v.toFixed(3))}`);
     }
+    // Right below left by Glodny et al. 2009 (BMC Urol 9:19, MDCT n = 1,040): renal pelvis at
+    // L-level 2.2 ± 0.7 right vs 2.1 ± 0.6 left = 0.1 level of this skeleton's L1→L2 pitch.
     const c = (id: string) => (report[id]!.upperPole + report[id]!.lowerPole) / 2;
-    assert.ok(c("kidney_r") < c("kidney_l"), `centres r ${c("kidney_r").toFixed(3)} l ${c("kidney_l").toFixed(3)}`);
+    const drop = rightKidneyDropM(bones), d = c("kidney_l") - c("kidney_r");
+    console.log(`right kidney drop ${mm(d)} mm (cited ${mm(drop)} mm = ${RIGHT_KIDNEY_DROP_LEVELS} level); height shift r ${mm(report.kidney_r!.heightShiftM)} l ${mm(report.kidney_l!.heightShiftM)} mm`);
+    assert.equal(report.kidney_l!.heightShiftM, 0, "left kidney at its cited level");
+    // Any extra drop of the right kidney is a COLLISION CONSTRAINT, not anatomy: the least
+    // shift (2 mm lines, height searched before the medial shift) that clears the HRA liver.
+    assert.ok(d > 0 && d - drop >= -LINE_STEP_M - 1e-6 && d - drop <= -report.kidney_r!.heightShiftM + LINE_STEP_M + 1e-6, `drop ${mm(d)} vs ${mm(drop)} mm`);
+  });
+
+  it("the right kidney's extra drop is the liver's doing: without the liver it sits at the cited level", () => {
+    const r2: KidneySeatReport = {};
+    seatKidneys(organs, muscles, bones, r2, { blockOrgans: BLOCK_ORGANS.filter((o) => o !== "liver") });
+    console.log(`without liver: height shift r ${mm(r2.kidney_r!.heightShiftM)} mm; with liver ${mm(report.kidney_r!.heightShiftM)} mm`);
+    assert.equal(r2.kidney_r!.heightShiftM, 0);
   });
 
   it("rigid: every vertex moved by the same translation (HRA shape kept)", () => {
