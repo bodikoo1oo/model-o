@@ -26,6 +26,7 @@ import {
   bodyBackAtEnd, skinRayIndex, skinFrontBehind, type SpineSeat,
 } from "./spine-seat.ts";
 import { midSlice } from "./spine-chain.ts";
+import { CERVICAL_FAIR_NAMES, CERVICAL_LAMINA_MRI_M } from "./cervical-fairing.ts";
 import { loadHeadFollow, followHeadMuscles, followLaryngealCartilage, wrapLarynxWithInfrahyoids, INTRINSIC_LARYNX_RE } from "./head-follow.ts";
 import { INTRINSIC_LARYNX_SEAT } from "./larynx-intrinsic-seat.ts";
 import { loadBp3dCartilage } from "./bp3d-cartilage.ts";
@@ -202,25 +203,30 @@ describe("larynx and neck layers after the neck shell seat", () => {
     assert.equal(out, 0, `${out} strap verts in front of the throat skin (worst ${(worst * 1000).toFixed(1)} mm)`);
   });
 
-  it("C1–C3 posterior body line has no step > 1.5 mm; C3/C5/C7 skin → lamina depths unchanged", () => {
+  it("C2–T1 posterior body line: no step > 3.5 mm (White & Panjabi), C1–C5 ≤ 1.5 mm; C3/C5/C7 skin → lamina within MRI mean ± 1 SD; C2–C7 lordosis in the cited range", () => {
     const back = (n: string, e: "top" | "bottom") => bodyBackAtEnd(bones, n, e);
     const c2 = back("axis", "bottom"), c3 = back("third cervical vertebra", "top");
     assert.ok(c2 != null && c3 != null);
     assert.ok(Math.abs(c3! - c2!) <= 0.0015, `C2–C3 step ${((c3! - c2!) * 1000).toFixed(1)} mm`);
     const c1 = back("atlas", "bottom"), c2t = back("axis", "top");
     if (c1 != null && c2t != null) assert.ok(Math.abs(c2t - c1) <= 0.0015 + Math.abs(bodyBackAtEnd(bones0, "axis", "top")! - bodyBackAtEnd(bones0, "atlas", "bottom")!), "C1–C2 not worse than the pack");
+    const fair = seat.cervical!;
+    assert.ok(fair, "cervical fairing solved");
+    fair.stepsAfter.forEach((s, k) => {
+      const lim = k <= 2 ? 0.0015 : 0.0035;
+      assert.ok(Math.abs(s) <= lim, `${CERVICAL_FAIR_NAMES[k]}–${CERVICAL_FAIR_NAMES[k + 1]} step ${(s * 1000).toFixed(1)} mm (was ${(fair.stepsBefore[k] * 1000).toFixed(1)})`);
+    });
+    assert.ok(fair.lordosisDeg >= 14.48 && fair.lordosisDeg <= 22.63, `C2–C7 posterior-tangent lordosis ${fair.lordosisDeg.toFixed(1)}° vs 18.55 [14.48, 22.63]`);
+    for (const q of fair.poses) assert.ok(Math.abs(q.rot) <= (15 * Math.PI) / 180, `${q.name} tilt ${((q.rot * 180) / Math.PI).toFixed(1)}°`);
     const ix = skinRayIndex(skin, 0.06, 1.25, 1.56);
-    // Values before the fade (fade moves only C1/C2): 39.7 / 37.1 / 47.0 mm.
-    const WAS: Record<string, number> = { "third cervical vertebra": 0.0397, "fifth cervical vertebra": 0.0371, "seventh cervical vertebra": 0.047 };
-    for (const [n, was] of Object.entries(WAS)) {
+    for (const [n, [mean, sd]] of Object.entries(CERVICAL_LAMINA_MRI_M)) {
       const S = midSlice(bones, n).sort((a, b) => a[1] - b[1]);
       let g = 0, lam = 0;
       for (let i = 1; i < S.length; i++) if (S[i][1] - S[i - 1][1] > g) { g = S[i][1] - S[i - 1][1]; lam = S[i - 1][1]; }
       const yc = S.reduce((a, p) => a + p[0], 0) / S.length;
       const sb = skinFrontBehind(ix, 0.0013, yc).back!;
-      assert.ok(Math.abs(lam - sb - was) <= 0.001, `${n} skin → lamina ${((lam - sb) * 1000).toFixed(1)} mm (was ${was * 1000})`);
+      assert.ok(Math.abs(lam - sb - mean) <= sd, `${n} skin → lamina ${((lam - sb) * 1000).toFixed(1)} mm vs MRI ${mean * 1000} ± ${sd * 1000}`);
     }
-    assert.ok(seat.stations.some((s) => s.name === "atlas"));
   });
 
   it("SCM: sternal head on the manubrium, clavicular head on the clavicle, end on the mastoid (median ≤ 3 mm), ≤ 1 % > 1 mm outside the skin, no folds", () => {

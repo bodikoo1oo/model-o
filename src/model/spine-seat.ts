@@ -43,6 +43,7 @@ import type { MakeHumanSkinData } from "./mh-skin.ts";
 import { pitchNeckAirway, seatNeckAirway, type NeckAirwayData } from "./neck-airway.ts";
 import { midSlice, rigid, s1Endplate, solveSpineChain, SPINE_CHAIN_NAMES, type ChainPose, type SpineChain } from "./spine-chain.ts";
 import { seatNeckMusclesUnderSkin, seatPlatysmaUnderSkin } from "./neck-girth-field.ts";
+import { CERVICAL_FAIR_NAMES, fairCervicalChain, type CervicalFairing } from "./cervical-fairing.ts";
 
 /** Skin/fat/ligament over the spinous tips (Little 2019: 13.5 − 4 mm). */
 export const SPINE_SEAT_POSTERIOR_M = 0.0095;
@@ -126,6 +127,8 @@ export type SpineSeat = {
   /** Iliac crest narrowing of the lateral fade (null: no hip bones). */
   pin: PelvisPin | null;
   chain: SpineChain | null;
+  /** C3–C7 rigid poses of the cervical fairing (cervical-fairing.ts). */
+  cervical?: CervicalFairing | null;
 };
 
 /* ---------------------------------------------------------- skin rays */
@@ -291,6 +294,14 @@ export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): 
   }
   raw.forEach((s, k) => (s.dz = sm[k] + 0));
   fadeCraniocervicalStep(raw, bones);
+  // C3–C7: continuous posterior body line, lordosis in the cited range.
+  const cervical = fairCervicalChain(
+    bones,
+    CERVICAL_FAIR_NAMES.map((n) => raw.find((r) => r.name === n)?.dz ?? 0),
+    (y) => skinFrontBehind(ix, RAY_X, y).back,
+  );
+  // Soft-tissue field keeps the faired dz (stations untouched): the poses
+  // only re-align the bones inside the prevertebral space.
   for (const s of raw) { s.dzTip = s.dz; s.dzFront = s.dz; }
   // T6–L5: rigid chain from the seated T6 down to the sacrum.
   let chain: SpineChain | null = null;
@@ -375,7 +386,7 @@ export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): 
     T.back[i] = hit.back ?? lerp(a.skinBack, b.skinBack);
     T.throat[i] = hit.front ?? lerp(a.skinFront, b.skinFront);
   }
-  return { stations: raw, y0, step, ...T, chain, pin: chain ? pelvisPin(bones) : null, neckSkin: skin };
+  return { stations: raw, y0, step, ...T, chain, cervical, pin: chain ? pelvisPin(bones) : null, neckSkin: skin };
 }
 
 
@@ -490,7 +501,7 @@ const FIELD_BONE_RE = /\brib$/;
  *  ribs per vertex; skull, hyoid, girdles, limbs untouched. */
 export function applySpineSeatToSkeleton(bones: SkeletonData, seat: SpineSeat): SkeletonData {
   const positions = bones.positions.slice();
-  const pose = new Map<string, ChainPose>((seat.chain?.poses ?? []).map((q) => [q.name, q]));
+  const pose = new Map<string, ChainPose>([...(seat.chain?.poses ?? []), ...(seat.cervical?.poses ?? []).filter((q) => q.rot !== 0)].map((q) => [q.name, q]));
   for (const b of bones.catalog) {
     const n = b.english;
     const q = pose.get(n);
