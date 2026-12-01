@@ -72,6 +72,7 @@ import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMus
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
 import { applyShoulderCapToMuscles } from "@/model/shoulder-cap";
 import { smoothGirdleEnvelope } from "@/model/girdle-envelope-smooth";
+import { reattachPecInsertion, seatArmFlexors } from "@/model/arm-flexor-seat";
 import { seatSerratusOnRibs } from "@/model/serratus-rib-seat";
 import { smoothLumbarSheet } from "@/model/lumbar-sheet-smooth";
 import { seatIliopsoasOnSpine } from "@/model/psoas-seat";
@@ -1544,7 +1545,11 @@ export function MannequinView() {
           const chestSeated = chestWall && skeletonData && mhSkinData
             ? seatPectoralsOnChestWall(applyWallFieldsToMuscles(latSeated, chestWall.fields), skeletonData, chestWall.costal, mhSkinData)
             : latSeated;
-          const seated = seatSternocleidomastoid(chestSeated, skeletonData, mhSkinData);
+          const scmSeated = seatSternocleidomastoid(chestSeated, skeletonData, mhSkinData);
+          // Biceps / coracobrachialis origins on the coracoid apex and supraglenoid tubercle, inside the skin;
+          // pectoralis major tendon back on the crest of the greater tubercle (Gray 1918).
+          const armFlexed = handSeat && skeletonData && mhSkinData ? reattachPecInsertion(seatArmFlexors(scmSeated, wrapped, skeletonData, handSeat, mhSkinData), wrapped, handSeat) : scmSeated;
+          const seated = armFlexed;
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
