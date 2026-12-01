@@ -898,6 +898,15 @@ LUMBAR_COVER_MARGIN_M = 0.002
 # erector spinae columns), so the waist silhouette and lordosis stay smooth.
 LUMBAR_COVER_SIGMA_Y_M = 0.015
 LUMBAR_COVER_XFALL_M = 0.06
+# Geometric (not tissue): the median furrow. Over the lumbar spine the
+# spinous processes lie in a median furrow between the erector spinae
+# columns (Gray's Anatomy 20th ed., "Surface Anatomy of the Back"). A field
+# that only pushes the midline back leaves the back flat there, so the
+# profile across is dipped at the midline by this fraction (width sigma) and
+# scaled so the midline still gets exactly the cover it needs; the columns
+# beside it go back a little further.
+LUMBAR_FURROW_FRAC = 0.5
+LUMBAR_FURROW_SIGMA_M = 0.012
 
 
 def cover_lumbar(verts, lumbar_path: Path, *, n=BODY_N):
@@ -949,7 +958,8 @@ def cover_lumbar(verts, lumbar_path: Path, *, n=BODY_N):
             continue
         # Fade in over 10 mm behind the coronal plane (sides of the waist stay).
         wz = min(1.0, (-0.01 - z) / 0.01)
-        body[i, 2] -= a * math.exp(-0.5 * (x / LUMBAR_COVER_XFALL_M) ** 2) * wz
+        across = math.exp(-0.5 * (x / LUMBAR_COVER_XFALL_M) ** 2) * (1.0 - LUMBAR_FURROW_FRAC * math.exp(-0.5 * (x / LUMBAR_FURROW_SIGMA_M) ** 2))
+        body[i, 2] -= a * across / (1.0 - LUMBAR_FURROW_FRAC) * wz
         moved += 1
     print(f"lumbar cover: moved {moved} verts, max {A.max() * 1000:.1f} mm (need {N.max() * 1000:.1f})")
     return moved
