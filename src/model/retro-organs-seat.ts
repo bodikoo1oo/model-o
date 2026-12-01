@@ -21,9 +21,11 @@ import type { MusclesData } from "./bp3d-muscles.ts";
 import type { SkeletonData } from "./bp3d-bones.ts";
 import { KIDNEY_IDS, LINE_STEP_M, lineSolids, meshOf, type Mesh } from "./kidney-seat.ts";
 import { windingNumber } from "./psoas-seat.ts";
+import { makeMeshSdf } from "./mesh-sdf.ts";
 const winding = (m: Mesh, p: V3) => windingNumber((m.pos as Float32Array).subarray(m.v0 * 3, (m.v0 + m.verts) * 3), m.idx as Uint32Array, p);
 
-export const CLEAR_IDS = ["pancreas", "large_intestine"] as const;
+/** Rigidly shifted off the kidneys. The colon is not: a rigid shift that clears it moves it 5.3 cm (over the ilium, into psoas); it is pressed locally instead (pressColonOffKidneys). */
+export const CLEAR_IDS = ["pancreas"] as const;
 export const CLEAR_M = 0.001;
 export const CLEAR_SEARCH_M = 0.04;
 export const URETER_IDS = { l: "ureter_l", r: "ureter_r" } as const;
@@ -33,7 +35,7 @@ export const URETER_STEP_M = 0.004;
 type V3 = [number, number, number];
 const s = LINE_STEP_M;
 
-export type RetroReport = { shifts: Record<string, V3>; soft: Record<string, string[]>; ureters: Record<string, { hilum: V3; brim: V3; end: V3; lengthBefore: number; lengthAfter: number }> };
+export type RetroReport = { shifts: Record<string, V3>; soft: Record<string, string[]>; colonPress: { iterations: number; sources: number[]; maxMm: number; moved: number }; colonRounds: { kidney: string; dir: V3; mm: number; overlap: number }[]; ureters: Record<string, { hilum: V3; brim: V3; end: V3; lengthBefore: number; lengthAfter: number }> };
 
 type Solids = Map<number, [number, number][]>;
 function solidsOf(list: { pos: ArrayLike<number>; idx: ArrayLike<number>; v0: number; verts: number; name: string }[]): Solids {
@@ -289,6 +291,118 @@ export function seatUreters(organs: OrgansData, muscles: MusclesData, bones: Ske
 
 export function seatRetroperitoneum(organs: OrgansData, muscles: MusclesData, bones: SkeletonData, report?: Partial<RetroReport>): OrgansData {
   const pelvis = seatPelvicOrgans(organs, muscles, bones, report);
+  const cleared = pressColonOffKidneys(clearOrgansOffKidneys(pelvis, muscles, bones, CLEAR_IDS, report), muscles, bones, report);
   // The ureters' bladder ends go with the bladder.
-  return seatUreters(clearOrgansOffKidneys(pelvis, muscles, bones, CLEAR_IDS, report), muscles, bones, report, report?.shifts?.bladder);
+  return seatUreters(cleared, muscles, bones, report, report?.shifts?.bladder);
+}
+
+/**
+ * The colon pressed off the seated kidneys by a local smooth field (a soft
+ * hollow organ; the ascending / descending colon lie on the front of the
+ * kidneys' lower poles, OpenStax A&P 2e §23.5, CC BY 4.0). Per kidney: the
+ * contact patch (colon vertices inside the kidney, and those within
+ * PRESS_NEAR_M of kidney vertices inside the colon) is moved along the
+ * direction from the kidney's centre to the patch's centre by the least
+ * distance (bisection) after which no vertex of either is inside the other;
+ * the rest of the colon follows with a Gaussian falloff (PRESS_SIGMA_M) of
+ * its distance to the patch, so the colon is pressed locally, not moved.
+ */
+export const PRESS_SIGMA_M = 0.06;
+/** Wall vertices the press may add per wall (z-line point tests). */
+export const PRESS_WALL_SLACK = 0;
+export const PRESS_NEAR_M = 0.01;
+export const PRESS_MAX_M = 0.06;
+export const PRESS_STEP_M = 0.002;
+/** Press rounds: each re-measures the contact patch and its direction on the pressed colon. */
+export const PRESS_ROUNDS = 4;
+/** Edge stretch limit against the HRA colon (here, after the pancreas shift). */
+export const PRESS_MAX_STRETCH = 1.5;
+const inSolid = (sol: Solids, p: V3) => { const iv = sol.get(Math.round(p[0] / s) * 65536 + Math.round(p[1] / s)); return !!iv && iv.some(([a, b]) => p[2] > a && p[2] < b); };
+export function pressColonOffKidneys(organs: OrgansData, muscles: MusclesData, bones: SkeletonData, report?: Partial<RetroReport>, id = "large_intestine"): OrgansData {
+  const e = organs.catalog.find((o) => o.id === id);
+  if (!e) return organs;
+  let positions = organs.positions.slice();
+  const colonMesh = (P: Float32Array): Mesh => ({ name: id, pos: P, idx: organs.indices.subarray(e.i0, e.i0 + e.indices), v0: e.v0, verts: e.verts });
+  const sources: number[] = [];
+  let maxT = 0;
+  const total = new Float32Array(e.verts * 3);
+  // Walls the press must not push it into any deeper than it already is (z-line solids, point tests).
+  const walls = [...present(bilateral(["psoas_major", "quadratus_lumborum", "iliacus"]).map((x) => musMesh(muscles, x))), ...present(["left hip bone", "right hip bone"].map((n) => boneMesh(bones, n))), ...present(["small_intestine", "liver"].map((x) => organMesh(organs, x)))].map((m) => lineSolids(m));
+  const cv = (P: Float32Array, j: number): V3 => [P[(e.v0 + j) * 3]!, P[(e.v0 + j) * 3 + 1]!, P[(e.v0 + j) * 3 + 2]!];
+  for (let round = 0; round < PRESS_ROUNDS; round++) for (const kidId of KIDNEY_IDS) {
+    const km = organMesh(organs, kidId);
+    if (!km) continue;
+    const kSol = lineSolids(km);
+    const kv: V3[] = [];
+    for (let i = km.v0; i < km.v0 + km.verts; i++) kv.push([organs.positions[i * 3]!, organs.positions[i * 3 + 1]!, organs.positions[i * 3 + 2]!]);
+    const overlap = (P: Float32Array, js: number[]) => { const cs = lineSolids(colonMesh(P)); let n = 0; for (const j of js) if (inSolid(kSol, cv(P, j))) n++; for (const q of kv) if (inSolid(cs, q)) n++; return n; };
+    const all = Array.from({ length: e.verts }, (_, j) => j);
+    const cs0 = lineSolids(colonMesh(positions));
+    const patch = all.filter((j) => inSolid(kSol, cv(positions, j)));
+    const kIn = kv.filter((q) => inSolid(cs0, q));
+    for (const j of all) if (!patch.includes(j) && kIn.some((q) => len(sub(cv(positions, j), q)) < PRESS_NEAR_M)) patch.push(j);
+    sources.push(patch.length);
+    if (!patch.length) continue;
+    const kc = mul(kv.reduce((a, q) => add(a, q), [0, 0, 0] as V3), 1 / kv.length);
+    const pc = mul(patch.reduce((a, j) => add(a, cv(positions, j)), [0, 0, 0] as V3), 1 / patch.length);
+    const u0 = norm(sub(pc, kc)), fwd: V3 = [0, 0, 1], lat: V3 = [Math.sign(pc[0]) || 1, 0, 0];
+    // Falloff weight per colon vertex: 1 on the patch, Gaussian of its distance to the patch outside.
+    const w = new Float32Array(e.verts);
+    const pts = patch.map((j) => cv(positions, j));
+    for (const j of all) {
+      let d2 = Infinity;
+      const p = cv(positions, j);
+      for (const q of pts) { const dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2]; d2 = Math.min(d2, dx * dx + dy * dy + dz * dz); }
+      w[j] = Math.exp(-d2 / (2 * PRESS_SIGMA_M * PRESS_SIGMA_M));
+    }
+    const live = all.filter((j) => w[j]! > 0.01);
+    const moved = (u: V3, tt: number) => { const P = positions.slice(); for (const j of live) for (let c = 0; c < 3; c++) P[(e.v0 + j) * 3 + c] += u[c]! * tt * w[j]!; return P; };
+    const wallHits = (P: Float32Array) => walls.map((ws) => live.filter((j) => inSolid(ws, cv(P, j))).length);
+    const base = wallHits(positions);
+    // Edges touching the press, for the stretch limit.
+    const liveSet = new Uint8Array(e.verts);
+    for (const j of live) liveSet[j] = 1;
+    const I = organs.indices.subarray(e.i0, e.i0 + e.indices), edges: [number, number, number][] = [];
+    for (let f = 0; f < I.length; f += 3) for (let k = 0; k < 3; k++) { const a = I[f + k]!, b = I[f + (k + 1) % 3]!; if (a < b && (liveSet[a] || liveSet[b])) { const l = len(sub(cv(organs.positions, a), cv(organs.positions, b))); if (l > 1e-6) edges.push([a, b, l]); } }
+    const stretchOk = (P: Float32Array) => edges.every(([a, b, l]) => len(sub(cv(P, a), cv(P, b))) <= PRESS_MAX_STRETCH * l);
+    const ok = (P: Float32Array) => stretchOk(P) && wallHits(P).every((n, k) => n <= base[k]! + PRESS_WALL_SLACK);
+    // Least overlap first, then least press, over directions x steps (z-line point tests).
+    const cands: { u: V3; tt: number; n: number }[] = [];
+    const n0 = overlap(positions, live);
+    for (const u of [u0, norm(add(u0, fwd)), fwd, norm(add(lat, fwd)), lat, norm(add(u0, lat)), norm(add(fwd, [0, -1, 0])), norm(add(fwd, [0, 1, 0]))]) {
+      for (let tt = PRESS_STEP_M; tt <= PRESS_MAX_M + 1e-9; tt += PRESS_STEP_M) {
+        const P = moved(u, tt);
+        if (!ok(P)) continue;
+        const n = overlap(P, live);
+        if (n < n0) cands.push({ u, tt, n });
+        if (n === 0) break;
+      }
+    }
+    cands.sort((a, b) => a.n - b.n || a.tt - b.tt);
+    const best = cands[0] ?? { u: u0, tt: 0, n: n0 };
+    if (best.tt === 0) continue;
+    positions = moved(best.u, best.tt);
+    for (const j of live) for (let c = 0; c < 3; c++) total[j * 3 + c] += best.u[c]! * best.tt * w[j]!;
+    maxT = Math.max(maxT, best.tt);
+    if (report) (report.colonRounds ??= []).push({ kidney: kidId, dir: best.u, mm: best.tt * 1000, overlap: best.n });
+  }
+  let movedN = 0;
+  maxT = 0;
+  for (let j = 0; j < e.verts; j++) { const m = Math.hypot(total[j * 3]!, total[j * 3 + 1]!, total[j * 3 + 2]!); if (m > 1e-4) movedN++; maxT = Math.max(maxT, m); }
+  if (report) report.colonPress = { iterations: KIDNEY_IDS.length, sources, maxMm: maxT * 1000, moved: movedN };
+  return { ...organs, positions };
+}
+function vertexNormalsOf(pos: Float32Array, idx: ArrayLike<number>): Float32Array {
+  const n = new Float32Array(pos.length);
+  for (let t = 0; t < idx.length; t += 3) {
+    const f = faceNormalRaw(pos, idx, t);
+    for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) n[idx[t + k]! * 3 + c] += f[c]!;
+  }
+  for (let i = 0; i < n.length; i += 3) { const l = Math.hypot(n[i]!, n[i + 1]!, n[i + 2]!) || 1; n[i] /= l; n[i + 1] /= l; n[i + 2] /= l; }
+  return n;
+}
+function faceNormalRaw(P: ArrayLike<number>, I: ArrayLike<number>, t: number): V3 {
+  const a = I[t]! * 3, b = I[t + 1]! * 3, c = I[t + 2]! * 3;
+  const u: V3 = [P[b]! - P[a]!, P[b + 1]! - P[a + 1]!, P[b + 2]! - P[a + 2]!], v: V3 = [P[c]! - P[a]!, P[c + 1]! - P[a + 1]!, P[c + 2]! - P[a + 2]!];
+  return cross(u, v);
 }

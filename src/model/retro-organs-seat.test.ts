@@ -50,7 +50,7 @@ before(async () => {
   console.log(`  retro seat ${ms.toFixed(0)} ms`, JSON.stringify(report.shifts, (_, v) => (typeof v === "number" ? +mm(v) : v)), "(mm)");
 });
 
-describe("pancreas and colon off the moved kidneys, rigidly", () => {
+describe("pancreas off the moved kidneys, rigidly", () => {
   for (const id of CLEAR_IDS) it(`${id}: 0 verts overlapping either kidney, one translation`, () => {
     for (const k of ["kidney_l", "kidney_r"]) {
       const a = inside(O(out, k), O(out, id)), b = inside(O(out, id), O(out, k));
@@ -60,9 +60,30 @@ describe("pancreas and colon off the moved kidneys, rigidly", () => {
     const p0 = O(kid, id).pos, p1 = O(out, id).pos;
     for (let i = 0; i < p0.length; i += 3) for (let c = 0; c < 3; c++) assert.ok(Math.abs(p1[i + c]! - p0[i + c]! - (p1[c]! - p0[c]!)) < 1e-6);
   });
-  it("logs what the colon shift costs elsewhere", () => {
-    for (const [o, x] of [["large_intestine", "small_intestine"], ["pancreas", "liver"]] as const) console.log(`  ${o} verts in ${x}: ${inside(O(kid, o), O(kid, x))} -> ${inside(O(out, o), O(out, x))}`);
-    for (const m of ["psoas_major_l", "psoas_major_r"]) console.log(`  large_intestine verts in ${m}: ${inside(O(kid, "large_intestine"), M(m))} -> ${inside(O(out, "large_intestine"), M(m))}`);
+});
+
+describe("colon pressed off the kidneys by a local smooth field (not moved)", () => {
+  it("left kidney 0, right kidney reduced; no deeper into psoas (grid tolerance 3), small intestine, hip bones or liver; edges <= 1.5x", () => {
+    const C0 = O(kid, "large_intestine"), C1 = O(out, "large_intestine");
+    const k = (d: OrgansData, C: Mesh, s: "l" | "r") => [inside(O(d, `kidney_${s}`), C), inside(C, O(d, `kidney_${s}`))];
+    const l0 = k(kid, C0, "l"), l1 = k(out, C1, "l"), r0 = k(kid, C0, "r"), r1 = k(out, C1, "r");
+    console.log(`  colon | kidney_l ${l0.join("|")} -> ${l1.join("|")}, kidney_r ${r0.join("|")} -> ${r1.join("|")}`, JSON.stringify(report.colonPress));
+    assert.equal(l1[0]! + l1[1]!, 0);
+    assert.ok(r1[0]! + r1[1]! <= 0.8 * (r0[0]! + r0[1]!));
+    for (const [n, X, tol] of [["psoas_major_l", M("psoas_major_l"), 3], ["psoas_major_r", M("psoas_major_r"), 3], ["small_intestine", O(out, "small_intestine"), 0], ["left hip bone", B("left hip bone"), 0], ["right hip bone", B("right hip bone"), 0], ["liver", O(out, "liver"), 0]] as const) {
+      const a = inside(C0, X), b = inside(C1, X);
+      console.log(`  colon verts in ${n}: ${a} -> ${b}`);
+      assert.ok(b <= a + tol, n);
+    }
+    let worst = 0;
+    const I = C0.idx;
+    for (let f = 0; f < I.length; f += 3) for (let e = 0; e < 3; e++) {
+      const a = I[f + e]! * 3, b = I[f + (e + 1) % 3]! * 3;
+      const l = Math.hypot(C0.pos[a]! - C0.pos[b]!, C0.pos[a + 1]! - C0.pos[b + 1]!, C0.pos[a + 2]! - C0.pos[b + 2]!);
+      if (l > 1e-6) worst = Math.max(worst, Math.hypot(C1.pos[a]! - C1.pos[b]!, C1.pos[a + 1]! - C1.pos[b + 1]!, C1.pos[a + 2]! - C1.pos[b + 2]!) / l);
+    }
+    console.log(`  colon edge stretch worst x${worst.toFixed(3)}`);
+    assert.ok(worst <= 1.5 + 1e-3);
   });
 });
 
