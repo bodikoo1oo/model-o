@@ -83,21 +83,30 @@ export async function loadHeadProxies(url = HEAD_PROXIES_URL): Promise<HeadProxy
  *  strand ends at the hairline then fade instead of a cut helmet edge. */
 export const HAIR_CORE_ALPHA = 0.55;
 export const HAIR_FRINGE_ALPHA = 0.03;
+/** Polygon offset of both hair passes; matches the skin texture overlay. */
+export const HAIR_POLYGON_OFFSET = -1;
 
 /** Eyes: the official sclera is near-white; under the ACES studio light it
  *  glowed (shot int-body-face). A diffuse multiplier and a rougher, dimmer
  *  specular keep the whites below the face skin's brightness. */
 export const EYE_TINT = 0xd8d2cc;
+/** Cornea glint: clear coat strength and roughness on the eyeball. */
+export const EYE_CLEARCOAT = 0.5;
+export const EYE_CLEARCOAT_ROUGHNESS = 0.2;
 
 /** Display materials per proxy. Hair colour is the official MakeHuman
  *  diffuse texture; only alpha handling and roughness are set here. */
-function materialFor(id: HeadProxyId, map: THREE.Texture): THREE.MeshStandardMaterial {
+export function materialFor(id: HeadProxyId, map: THREE.Texture): THREE.MeshStandardMaterial {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const common = { map, metalness: 0 };
   switch (id) {
     case "hair":
-      return new THREE.MeshStandardMaterial({ ...common, roughness: 0.62, alphaTest: HAIR_CORE_ALPHA, side: THREE.DoubleSide });
+      // Same polygon offset as the whole-body skin texture pass (−1/−1): its
+      // slope term grows with distance and at grazing angles (the crown seen
+      // from the front) pushed the skin through the hair in blotches; equal
+      // offsets keep the hair's 1.5 mm lead at any distance.
+      return new THREE.MeshStandardMaterial({ ...common, roughness: 0.62, alphaTest: HAIR_CORE_ALPHA, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: HAIR_POLYGON_OFFSET, polygonOffsetUnits: HAIR_POLYGON_OFFSET });
     case "eyebrows":
     case "eyelashes":
       return new THREE.MeshStandardMaterial({
@@ -112,7 +121,10 @@ function materialFor(id: HeadProxyId, map: THREE.Texture): THREE.MeshStandardMat
         polygonOffsetUnits: -2,
       });
     case "eyes":
-      return new THREE.MeshStandardMaterial({ ...common, color: EYE_TINT, roughness: 0.34, envMapIntensity: 0.45 });
+      // The cornea is the eyeball's own outer surface here (MH's low-poly
+      // eye proxy has no separate cornea mesh): a clear coat on it gives the
+      // wet glint from the key light that the matte eyes lacked.
+      return new THREE.MeshPhysicalMaterial({ ...common, color: EYE_TINT, roughness: 0.34, envMapIntensity: 0.45, clearcoat: EYE_CLEARCOAT, clearcoatRoughness: EYE_CLEARCOAT_ROUGHNESS });
   }
 }
 

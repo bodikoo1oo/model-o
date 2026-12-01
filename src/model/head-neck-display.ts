@@ -17,6 +17,7 @@
  */
 import * as THREE from "three";
 import { createSkinTextureOverlay, type SkinTextureData } from "./mh-skin-texture.ts";
+import { STERNUM_OCCLUDER_FMA } from "./depth-occluders.ts";
 
 export type HeadLayers = {
   skin: boolean;
@@ -91,15 +92,35 @@ export function headCraniumHiddenByCoat(l: HeadLayers, joint: string | undefined
   return headProxiesVisible(l) && joint === "head" && !l.bones;
 }
 
-export const HEAD_BACKDROP_COLOR = 0x6f655c;
+/** Deep muscle tone of the backdrop (int-head: the grey skull read through
+ *  the gaps of the face muscles as a bare skull). Same tone and emissive
+ *  floor as the legs' femur interior (leg-occluder.ts: the muscle rest colour
+ *  0x8c4a42 darkened), so the gaps read as depth inside the head, not bone. */
+export const HEAD_BACKDROP_COLOR = 0x6b2b23;
+export const HEAD_BACKDROP_EMISSIVE = 0x3a1712;
 
 export function createHeadBackdropMaterial(): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
     color: HEAD_BACKDROP_COLOR,
-    roughness: 0.85,
+    emissive: HEAD_BACKDROP_EMISSIVE,
+    roughness: 0.95,
     metalness: 0,
     side: THREE.DoubleSide,
+    // Behind the face / neck muscle sheets that lie on the bone.
+    polygonOffset: true,
+    polygonOffsetFactor: 3,
+    polygonOffsetUnits: 6,
   });
+}
+
+const STERNUM = new Set<string>(STERNUM_OCCLUDER_FMA);
+/** The sternum occluder (depth-only, depth-occluders.ts) left a black hole
+ *  at the throat / upper sternum in muscle views wherever no muscle covers
+ *  it (int muscle-front, shoulder-front-muscle). Drawn in the same deep
+ *  muscle tone as the femur interior instead: still the official bone
+ *  surface, no new tissue. */
+export function isSternumInteriorFma(fma: string | undefined | null): boolean {
+  return Boolean(fma && STERNUM.has(fma));
 }
 
 /* ---------------------------------------------------------------- coat */

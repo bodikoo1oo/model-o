@@ -57,20 +57,22 @@ function midlineFront(sk: typeof bones, name: string): { y: number; z: number } 
 }
 
 describe("spine seat stations", () => {
-  it("C5–T6 move 25–45 mm posterior; atlas/axis stay with the skull; T11 and below stay", () => {
+  it("C5–T6 move 25–45 mm posterior; atlas/axis stay with the skull; T7–L5 on the chain (spine-chain.test.ts)", () => {
     for (const n of ["fifth cervical vertebra", "sixth cervical vertebra", "seventh cervical vertebra", "first thoracic vertebra",
       "second thoracic vertebra", "third thoracic vertebra", "fourth thoracic vertebra", "fifth thoracic vertebra", "sixth thoracic vertebra"]) {
       const dz = st(n).dz;
       assert.ok(dz <= -0.025 && dz >= -0.045, `${n} dz ${(dz * 1000).toFixed(1)} mm`);
     }
-    for (const n of ["atlas", "axis", "eleventh thoracic vertebra", "twelfth thoracic vertebra", "first lumbar vertebra"]) assert.equal(st(n).dz, 0, n);
+    for (const n of ["atlas", "axis"]) assert.equal(st(n).dz, 0, n);
+    assert.equal(st("sacral base").dz, 0, "field fades to zero on the sacrum");
     // Tapers are monotone toward both ends.
     const up = ["axis", "third cervical vertebra", "fourth cervical vertebra", "fifth cervical vertebra"].map((n) => st(n).dz);
     for (let i = 1; i < up.length; i++) assert.ok(up[i] <= up[i - 1] + 1e-9, "skull taper monotone");
-    const down = ["sixth thoracic vertebra", "seventh thoracic vertebra", "eighth thoracic vertebra", "ninth thoracic vertebra", "tenth thoracic vertebra", "eleventh thoracic vertebra"].map((n) => st(n).dz);
-    for (let i = 1; i < down.length; i++) assert.ok(down[i] >= down[i - 1] - 1e-9, "lumbar taper monotone");
+    // Below T6 the chain carries the column further back toward the sacrum.
+    const down = ["sixth thoracic vertebra", "eighth thoracic vertebra", "tenth thoracic vertebra", "twelfth thoracic vertebra", "third lumbar vertebra", "fifth lumbar vertebra"].map((n) => st(n).dz);
+    for (let i = 1; i < down.length; i++) assert.ok(down[i] <= down[i - 1] + 0.002, "chain dz deepens toward L5");
   });
-  it("posterior soft tissue over the C6–T5 spinous tips ≈ cited 9.5 mm (Hackett 2019), never less than 7 mm", () => {
+  it("posterior soft tissue over the C6–T5 spinous tips ≈ cited 9.5 mm (Little et al. 2019), never less than 7 mm", () => {
     for (const n of ["sixth cervical vertebra", "seventh cervical vertebra", "first thoracic vertebra", "second thoracic vertebra", "fourth thoracic vertebra", "fifth thoracic vertebra"]) {
       const s = st(n);
       const before = s.spin - s.skinBack;
@@ -137,7 +139,7 @@ describe("spine seat field", () => {
     assert.equal(lateralWeight(0.2), 0);
     assert.equal(lateralWeight(0.02), 1);
     assert.equal(spineSeatZ(seat, 0, 1.6, 0.05), 0.05); // skull
-    assert.equal(spineSeatZ(seat, 0, 0.9, 0.05), 0.05); // pelvis
+    assert.equal(spineSeatZ(seat, 0, 0.85, 0.05), 0.05); // pelvis below the sacral base
   });
   it("ribs stay on their vertebrae and the sternum barely moves", () => {
     const near = (sk: typeof bones, rib: string, vert: string) => {
@@ -153,7 +155,8 @@ describe("spine seat field", () => {
       }
       return best;
     };
-    for (const [rib, vert] of [["left first rib", "first thoracic vertebra"], ["right third rib", "third thoracic vertebra"], ["left fifth rib", "fifth thoracic vertebra"]]) {
+    for (const [rib, vert] of [["left first rib", "first thoracic vertebra"], ["right third rib", "third thoracic vertebra"], ["left fifth rib", "fifth thoracic vertebra"],
+      ["right eighth rib", "eighth thoracic vertebra"], ["left eleventh rib", "eleventh thoracic vertebra"]]) {
       const before = near(bones, rib, vert), after = near(seated, rib, vert);
       assert.ok(after <= before + 0.004, `${rib}–${vert} ${(before * 1000).toFixed(1)} → ${(after * 1000).toFixed(1)} mm`);
     }

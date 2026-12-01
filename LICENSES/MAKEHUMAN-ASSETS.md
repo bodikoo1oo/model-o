@@ -222,14 +222,24 @@ Display-only adjustments (documented, not tissue):
   a zigzag of card ends; the visible hairline is now one smooth contour on
   the scalp (lower envelope of the front hair, symmetric, smoothed, 2 mm
   lower; forehead → temples → in front of, over and behind the ear to ±120°,
-  max kink 17.5°, tested ≤ 25°), with
+  one rounded arc past the temple, max kink 10.9°, tested ≤ 25°), with
   the card ends packed onto it by a monotone per-azimuth remap. The official
   strand alpha is multiplied per fragment by a 22 mm fade above that contour,
   broken up by the official diffuse texture's own luminance (strand pattern),
   so strands end at different heights, easing out over the last 0.25 rad of
   the loop; the hair's shadow uses the same alpha; dense hair from ≈ 5–6 cm of forehead
   arc above the brow ridge. No new strands, texels or alpha values. Display
-  target, not a measurement.
+  target, not a measurement. Beauty pass (int-head): the line moves by
+  ± 3.5 mm along the scalp with a coarse mip (64 px) of the same official
+  diffuse read along one row of the cap wing, and dips up to 5° toward the
+  sideburn cards in front of the ear (only as far as those cards reach).
+- Face skin (beauty pass): the whole-body CC0 texture keeps 95 % of its
+  painted variation on the face (70 % on the body), blended over the neck
+  (rest y 1.39–1.46 m), and the face zone is normalized by the texture's own
+  neck mean (tone_ref_linear) instead of the body mean, so the painted lips,
+  cheeks and nose read warmer without a tone step. Eyes: the eyeball's
+  outer surface gets a soft clear coat (0.5, roughness 0.2) for a small cornea glint; the eyelid zone (a smooth ellipse mask around each eye) keeps 0.72 texture detail so the painted lid rims are not pink;
+  MH's low-poly eye proxy has no separate cornea mesh. No new textures.
 
 ## Display-time changes to the fitted skin (polish-trunk)
 
