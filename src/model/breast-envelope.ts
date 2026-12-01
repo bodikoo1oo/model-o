@@ -34,6 +34,11 @@ export type BreastEnvelopeStats = {
   tissueVerts: number;
   /** Largest need (protrusion + Huang skin) measured in each pass, mm. */
   passNeedMm: number[];
+  /** Folded faces (vs MakeHuman) before / after the fold untangle, and its patch size. */
+  foldedFaces: [number, number];
+  foldPatch: number;
+  /** Enclosed-volume change of the untangle (m³). */
+  foldVolumeM3: number;
 };
 
 export function breastTissuePoints(fat: OrgansData): Float32Array {
@@ -307,6 +312,103 @@ function liftBy(skin: MakeHumanSkinData, need: Float32Array, pinned: Uint8Array,
   return { skin: { ...skin, positions, normals }, lift };
 }
 
+/** Faces whose normal turned more than this from the MakeHuman face count as folded. */
+export const FOLD_DOT = 0.2;
+export const CREASE_DEG = 45;
+/** Vertex normals averaged over the one-ring (folded faces would flip a plain vertex normal). */
+function smoothedNormals(P: Float32Array, I: ArrayLike<number>, nb: number[][], patch: Uint8Array): Float32Array {
+  const v = vertexNormals(P, I), out = v.slice();
+  for (let i = 0; i < nb.length; i++) {
+    if (!patch[i]) continue;
+    let x = v[i * 3]!, y = v[i * 3 + 1]!, z = v[i * 3 + 2]!;
+    for (let r = 0; r < 2; r++) for (const j of nb[i]!) { x += v[j * 3]!; y += v[j * 3 + 1]!; z += v[j * 3 + 2]!; }
+    const l = Math.hypot(x, y, z) || 1;
+    out[i * 3] = x / l; out[i * 3 + 1] = y / l; out[i * 3 + 2] = z / l;
+  }
+  return out;
+}
+const faceNormal = (P: ArrayLike<number>, I: ArrayLike<number>, t: number): [number, number, number] => {
+  const a = I[t]! * 3, b = I[t + 1]! * 3, c = I[t + 2]! * 3;
+  const ux = P[b]! - P[a]!, uy = P[b + 1]! - P[a + 1]!, uz = P[b + 2]! - P[a + 2]!;
+  const vx = P[c]! - P[a]!, vy = P[c + 1]! - P[a + 1]!, vz = P[c + 2]! - P[a + 2]!;
+  const n: [number, number, number] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+  const l = Math.hypot(n[0], n[1], n[2]) || 1;
+  return [n[0] / l, n[1] / l, n[2] / l];
+};
+function enclosedVolume(P: ArrayLike<number>, I: ArrayLike<number>): number {
+  let v = 0;
+  for (let f = 0; f < I.length; f += 3) { const a = I[f]! * 3, b = I[f + 1]! * 3, c = I[f + 2]! * 3; v += (P[a]! * (P[b + 1]! * P[c + 2]! - P[b + 2]! * P[c + 1]!) - P[a + 1]! * (P[b]! * P[c + 2]! - P[b + 2]! * P[c]!) + P[a + 2]! * (P[b]! * P[c + 1]! - P[b + 1]! * P[c]!)) / 6; }
+  return v;
+}
+/** Faces of `cur` folded against the same faces of `ref`. */
+export function foldedFaces(ref: ArrayLike<number>, cur: ArrayLike<number>, indices: ArrayLike<number>): number[] {
+  const out: number[] = [];
+  for (let t = 0; t < indices.length; t += 3) { const a = faceNormal(ref, indices, t), b = faceNormal(cur, indices, t); if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < FOLD_DOT) out.push(t / 3); }
+  return out;
+}
+
+/**
+ * Untangle the inframammary fold. Lifting along the MakeHuman normals, the
+ * breast's underside (normals pointing down) and the chest just below it
+ * (normals pointing forward) move along crossing directions: a few faces
+ * under each breast turned over, and rendered as a dark jagged cut instead
+ * of a fold. Those faces' vertices (and two rings round them, lifted
+ * vertices only) are relaxed tangentially toward their neighbours' mean
+ * until no face of the patch is folded or creased (CREASE_DEG); the patch is then pushed back out along its new
+ * normals by whatever tissue cover it lost, so the official volume stays
+ * covered. Normals are re-derived over the patch.
+ */
+export function untangleFold(ref: MakeHumanSkinData, skin: MakeHumanSkinData, lift: Float32Array, tissue: Float32Array, pinned: Uint8Array): { skin: MakeHumanSkinData; folded: [number, number]; patch: number; volumeM3: number } {
+  const I = skin.indices, n = lift.length;
+  const positions = skin.positions.slice();
+  const before = foldedFaces(ref.positions, positions, I);
+  if (!before.length) return { skin, folded: [0, 0], patch: 0, volumeM3: 0 };
+  const nb = neighbours(n, I);
+  const patch = new Uint8Array(n);
+  for (const f of before) for (let k = 0; k < 3; k++) patch[I[f * 3 + k]!] = 1;
+  for (let ring = 0; ring < 2; ring++) { const add: number[] = []; for (let i = 0; i < n; i++) if (patch[i]) for (const j of nb[i]!) if (!patch[j]) add.push(j); for (const j of add) patch[j] = 1; }
+  for (let i = 0; i < n; i++) if (pinned[i] || lift[i]! < 1e-5) patch[i] = 0;
+  const faces: number[] = [];
+  for (let t = 0; t < I.length; t += 3) if (patch[I[t]!] || patch[I[t + 1]!] || patch[I[t + 2]!]) faces.push(t);
+  const folded = () => faces.filter((t) => { const a = faceNormal(ref.positions, I, t), b = faceNormal(positions, I, t); return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < FOLD_DOT; }).length;
+  // Also no crease: every patch face within CREASE_DEG of its vertices' normals.
+  const creased = () => { const vn = vertexNormals(positions, I); return faces.filter((t) => { const f = faceNormal(positions, I, t); return [0, 1, 2].some((k) => { const v = I[t + k]! * 3; return f[0] * vn[v]! + f[1] * vn[v + 1]! + f[2] * vn[v + 2]! < Math.cos((CREASE_DEG * Math.PI) / 180); }); }).length; };
+  for (let it = 0; it < 200 && (folded() > 0 || creased() > 0); it++) {
+    // Tangential only (the Laplacian step minus its part along the smoothed
+    // normal): vertices re-space and the overlap opens, the surface height -
+    // the bust's shape and volume - is kept.
+    const vn = smoothedNormals(positions, I, nb, patch);
+    for (let i = 0; i < n; i++) {
+      if (!patch[i]) continue;
+      let x = 0, y = 0, z = 0;
+      for (const j of nb[i]!) { x += positions[j * 3]!; y += positions[j * 3 + 1]!; z += positions[j * 3 + 2]!; }
+      const k = nb[i]!.length;
+      let dx = x / k - positions[i * 3]!, dy = y / k - positions[i * 3 + 1]!, dz = z / k - positions[i * 3 + 2]!;
+      { const d = dx * vn[i * 3]! + dy * vn[i * 3 + 1]! + dz * vn[i * 3 + 2]!; dx -= d * vn[i * 3]!; dy -= d * vn[i * 3 + 1]!; dz -= d * vn[i * 3 + 2]!; }
+      positions[i * 3] += 0.5 * dx;
+      positions[i * 3 + 1] += 0.5 * dy;
+      positions[i * 3 + 2] += 0.5 * dz;
+    }
+  }
+  const normals = skin.normals.slice();
+  const renorm = () => {
+    const fresh = vertexNormals(positions, I);
+    for (const t of faces) for (let k = 0; k < 3; k++) { const v = I[t + k]!; for (let c = 0; c < 3; c++) normals[v * 3 + c] = fresh[v * 3 + c]!; }
+  };
+  renorm();
+  // Cover back what the relaxation took from the tissue.
+  for (let pass = 0; pass < 3; pass++) {
+    const need = breastLiftNeed({ ...skin, positions, normals }, tissue, HUANG_BREAST_SKIN_M, pinned);
+    let any = false;
+    for (let i = 0; i < n; i++) if (patch[i] && need[i]! > 0) { any = true; for (let c = 0; c < 3; c++) positions[i * 3 + c] += normals[i * 3 + c]! * need[i]!; }
+    if (!any) break;
+    renorm();
+  }
+  let np = 0;
+  for (let i = 0; i < n; i++) if (patch[i]) np++;
+  return { skin: { ...skin, positions, normals }, folded: [before.length, foldedFaces(ref.positions, positions, I).length], patch: np, volumeM3: enclosedVolume(positions, I) - enclosedVolume(skin.positions, I) };
+}
+
 /** Lift passes. The first need is measured on the MakeHuman surface; once
  *  it lifts, the apex tissue (x ±100 mm, y 1.15 m) falls to other, 8–12 mm
  *  distant vertices whose lifted tangent planes it still crosses by up to
@@ -336,7 +438,8 @@ export function wrapSkinOverOfficialBreast(
     r = liftBy(r.skin, measure(r.skin), pinned, CORRECTION_SLOPE);
     for (let i = 0; i < lift.length; i++) lift[i] += r.lift[i]!;
   }
-  const cur = r.skin;
+  const fold = untangleFold(skin, r.skin, lift, tissue, pinned);
+  const cur = fold.skin;
   let moved = 0, maxLift = 0;
   for (let i = 0; i < lift.length; i++) {
     if (lift[i]! < 1e-5) continue;
@@ -346,6 +449,6 @@ export function wrapSkinOverOfficialBreast(
   return {
     skin: cur,
     lift,
-    stats: { movedVerts: moved, maxLiftMm: maxLift * 1000, tissueVerts: tissue.length / 3, passNeedMm },
+    stats: { movedVerts: moved, maxLiftMm: maxLift * 1000, tissueVerts: tissue.length / 3, passNeedMm, foldedFaces: fold.folded, foldPatch: fold.patch, foldVolumeM3: fold.volumeM3 },
   };
 }

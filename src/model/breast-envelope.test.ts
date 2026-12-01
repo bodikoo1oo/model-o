@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseMakeHumanSkin, type MakeHumanSkinData } from "./mh-skin.ts";
 import { parseHraOrgans, type OrgansData, type OrgansMeta } from "./hra-organs.ts";
-import { BREAST_TISSUE_ID_RE, HUANG_BREAST_SKIN_M, armPinMask, breastTissuePoints, wrapSkinOverOfficialBreast } from "./breast-envelope.ts";
+import { BREAST_TISSUE_ID_RE, CREASE_DEG, HUANG_BREAST_SKIN_M, armPinMask, breastTissuePoints, foldedFaces, wrapSkinOverOfficialBreast } from "./breast-envelope.ts";
 import { GIRTH } from "./body.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -154,6 +154,35 @@ describe("breast skin envelope over official HRA breast tissue", () => {
     console.log(`max chest slice girth ${(best0 * 1000).toFixed(0)} → ${(best1 * 1000).toFixed(0)} mm (ANSUR chest ${GIRTH.chestMm})`);
     assert.ok(best1 >= best0 - 1e-6);
     assert.ok((best1 - best0) / best0 < 0.015);
+  });
+
+  it("inframammary fold: no folded face (was 8, the dark jagged cut), none creased past CREASE_DEG", () => {
+    const st = wrapped.stats.foldedFaces;
+    console.log(`  folded faces ${st[0]} -> ${st[1]}, patch ${wrapped.stats.foldPatch} verts`);
+    assert.ok(st[0] > 0);
+    assert.equal(st[1], 0);
+    assert.equal(foldedFaces(skin.positions, wrapped.skin.positions, wrapped.skin.indices).length, 0);
+    const P = wrapped.skin.positions, I = wrapped.skin.indices, N = wrapped.skin.normals;
+    let creased = 0;
+    for (let f = 0; f < I.length; f += 3) {
+      const a = I[f]! * 3, b = I[f + 1]! * 3, c = I[f + 2]! * 3;
+      const ux = P[b]! - P[a]!, uy = P[b + 1]! - P[a + 1]!, uz = P[b + 2]! - P[a + 2]!, vx = P[c]! - P[a]!, vy = P[c + 1]! - P[a + 1]!, vz = P[c + 2]! - P[a + 2]!;
+      let fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+      const l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l;
+      // The fold band under the breasts (the axillary MakeHuman creases at y 1.25 are not this).
+      if (wrapped.lift[I[f]!]! < 1e-5 || P[a + 1]! > 1.16) continue;
+      if ([a, b, c].some((k) => fx * N[k]! + fy * N[k + 1]! + fz * N[k + 2]! < Math.cos((CREASE_DEG * Math.PI) / 180))) creased++;
+    }
+    console.log(`  creased faces in the fold band: ${creased}`);
+    assert.equal(creased, 0);
+  });
+
+  it("the fold untangle keeps the bust volume (< 2 % of what the lift added; the folded faces had counted twice)", () => {
+    const vol = (Q: Float32Array, J: ArrayLike<number>) => { let v = 0; for (let f = 0; f < J.length; f += 3) { const a = J[f]! * 3, b = J[f + 1]! * 3, c = J[f + 2]! * 3; v += (Q[a]! * (Q[b + 1]! * Q[c + 2]! - Q[b + 2]! * Q[c + 1]!) - Q[a + 1]! * (Q[b]! * Q[c + 2]! - Q[b + 2]! * Q[c]!) + Q[a + 2]! * (Q[b]! * Q[c + 1]! - Q[b + 1]! * Q[c]!)) / 6; } return v; };
+    const added = vol(wrapped.skin.positions, wrapped.skin.indices) - vol(skin.positions, skin.indices) - wrapped.stats.foldVolumeM3;
+    console.log(`  lift added ${(added * 1e6).toFixed(0)} mL, fold untangle ${(wrapped.stats.foldVolumeM3 * 1e6).toFixed(1)} mL`);
+    assert.ok(added > 0);
+    assert.ok(Math.abs(wrapped.stats.foldVolumeM3) < 0.02 * added);
   });
 
   it("does not modify the input and keeps unit normals", () => {
