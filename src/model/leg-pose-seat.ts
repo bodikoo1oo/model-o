@@ -43,6 +43,7 @@ import type { MakeHumanSkinData } from "./mh-skin.ts";
 import type { MusclesData, MuscleCatalogEntry } from "./bp3d-muscles.ts";
 import type { PointGrid } from "./point-grid.ts";
 import { reachSartoriusOrigin } from "./sartorius-origin.ts";
+import { restoreLateralReach } from "./gluteal-reattach.ts";
 import { fillGlutealPole, GLUTEAL_FILL_BAND_M } from "./gluteal-fill.ts";
 import type { SkeletonData } from "./bp3d-bones.ts";
 import { SKIN_BONES } from "./body-skin.ts";
@@ -477,6 +478,7 @@ export function seatLegMusclesUnderSkin(
   seat: LegPoseSeat,
   anchors: PointGrid | null = null,
   asis: { L: readonly [number, number, number] | null; R: readonly [number, number, number] | null } | null = null,
+  heads: { L: readonly number[]; R: readonly number[] } | null = null,
 ): LegSeatLog {
   const log: LegSeatLog = { seat, outside_after: { L: 0, R: 0 }, max_push_mm: { L: 0, R: 0 }, snapped: { L: 0, R: 0 } };
   for (const side of ["L", "R"] as const) {
@@ -591,6 +593,36 @@ export function seatLegMusclesUnderSkin(
         px[k] = px[k]! - nx[k]! * p;
         py[k] = py[k]! - ny[k]! * p;
         pz[k] = pz[k]! - nz[k]! * p;
+      }
+    }
+    // gluteus maximus / medius back to their official lateral reach over
+    // the trochanter (gluteal-reattach.ts restoreLateralReach)
+    if (heads) {
+      const sgn = side === "L" ? 1 : -1;
+      let k1 = 0;
+      for (const m of packed.catalog) {
+        if (!isLegSeatMuscle(m, side)) continue;
+        if (m.stem === "gluteus_maximus" || m.stem === "gluteus_medius") {
+          const verts: number[] = [];
+          for (let i = 0; i < m.verts; i++) verts.push(k1 + i);
+          const x0 = verts.map((k) => px[k]!);
+          restoreLateralReach(px, py, verts, m.stem, sgn, heads[side]);
+          // where the skin is closer than its clearance, take back only as
+          // much of the shift as needed (bisection on the shift fraction)
+          verts.forEach((k, j) => {
+            const dx = px[k]! - x0[j]!;
+            if (Math.abs(dx) < 1e-5) return;
+            const ok = (f: number) => {
+              const h = legSkinDistance(index, x0[j]! + dx * f, py[k]!, pz[k]!, 3, EXACT_WITHIN_M);
+              return !h || h.d + legClearance(py[k]!, pz[k]!, h.ny, s, h.nz) <= 0;
+            };
+            if (ok(1)) return;
+            let lo = 0, hi = 1;
+            for (let it = 0; it < 6; it++) { const mid = (lo + hi) / 2; if (ok(mid)) lo = mid; else hi = mid; }
+            px[k] = x0[j]! + dx * lo;
+          });
+        }
+        k1 += m.verts;
       }
     }
     // Last resort for the few thin toe / tendon tips the smooth passes

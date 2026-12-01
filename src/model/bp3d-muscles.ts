@@ -8,6 +8,7 @@ import { MeshoptDecoder } from "meshoptimizer/decoder";
 import { SKIN_BONES, type SkinBoneName, type SkinJoints } from "./body-skin.ts";
 import { perryActivation } from "./muscle-activation.ts";
 import { isSuperficialDissection } from "./muscle-layers.ts";
+import { refineMuscleSurface } from "./muscle-refine.ts";
 
 export const BP3D_MUSCLES_URL = "/muscles/muscles.bin";
 export const BP3D_MUSCLES_META_URL = "/muscles/muscles.meta.json";
@@ -62,6 +63,9 @@ export type MusclesData = {
   catalog: MuscleCatalogEntry[];
   meta: MusclesMeta;
   loadStats?: MuscleLoadStats;
+  /** Per-vertex attachment hold (0 on bone .. 1 free) for muscles drawn
+   *  with a display-only refined surface (muscle-refine.ts). */
+  displayHold?: Record<string, Float32Array>;
 };
 
 const HEADER_BYTES = 4 + 12 + 20;
@@ -380,18 +384,28 @@ export function attachBodyPartsMuscles(
     const joint = joints[muscle.joint];
     if (!joint) continue;
     inv.copy(joint.matrixWorld).invert();
-    const pos = new Float32Array(muscle.verts * 3);
-    for (let i = 0; i < muscle.verts; i++) {
-      const s = (muscle.v0 + i) * 3;
-      v.set(data.positions[s], data.positions[s + 1], data.positions[s + 2]).applyMatrix4(inv);
+    const idx = new Uint16Array(data.indices.buffer, data.indices.byteOffset + muscle.i0 * 2, muscle.indices);
+    const hold = data.displayHold?.[muscle.id];
+    // display-only refinement (same surface, finer): world space, then joint space
+    const src = hold
+      ? refineMuscleSurface(data.positions.subarray(muscle.v0 * 3, (muscle.v0 + muscle.verts) * 3), idx, hold)
+      : null;
+    const nv = src ? src.positions.length / 3 : muscle.verts;
+    const pos = new Float32Array(nv * 3);
+    for (let i = 0; i < nv; i++) {
+      if (src) v.set(src.positions[i * 3]!, src.positions[i * 3 + 1]!, src.positions[i * 3 + 2]!);
+      else {
+        const s = (muscle.v0 + i) * 3;
+        v.set(data.positions[s], data.positions[s + 1], data.positions[s + 2]);
+      }
+      v.applyMatrix4(inv);
       pos[i * 3] = v.x;
       pos[i * 3 + 1] = v.y;
       pos[i * 3 + 2] = v.z;
     }
-    const idx = new Uint16Array(data.indices.buffer, data.indices.byteOffset + muscle.i0 * 2, muscle.indices);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    geo.setIndex(new THREE.BufferAttribute(idx.slice(), 1));
+    geo.setIndex(new THREE.BufferAttribute(src ? src.indices : idx.slice(), 1));
     geo.computeVertexNormals();
     setFiberAttributes(geo);
     geo.computeBoundingBox();

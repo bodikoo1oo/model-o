@@ -37,6 +37,7 @@ export const OFFICIAL_LATERAL_REACH_M: Readonly<Record<string, number>> = {
   quadratus_femoris: 0.039,
 };
 export const REACH_BAND_M = 0.06;
+export const REACH_FADE_M = 0.015;
 
 function smooth01(t: number) {
   const u = Math.min(1, Math.max(0, t));
@@ -75,4 +76,39 @@ export function reattachGlutealLateral(
     log[m.id] = s * 1000;
   }
   return { muscles: { ...muscles, positions: pos }, log };
+}
+
+/**
+ * Same lateral ramp on loose coordinate arrays (leg seat, after its skin
+ * clearance): the clearance cone pushes each vertex along its own skin
+ * normal, so lateral gluteal verts were pulled 9-10 mm medial of the
+ * official reach (gluteus maximus 47 vs 57 mm, medius 53 vs 62 mm) and
+ * the greater trochanter (femur reach 62.7 mm) showed through.
+ */
+export function restoreLateralReach(
+  px: Float32Array, py: Float32Array,
+  verts: readonly number[], stem: string, sgn: number, head: readonly number[],
+): number {
+  const reach = OFFICIAL_LATERAL_REACH_M[stem];
+  if (reach == null || !verts.length) return 0;
+  let lo = Infinity, near = -Infinity;
+  for (const k of verts) {
+    const lx = px[k]! * sgn;
+    lo = Math.min(lo, lx);
+    if (Math.abs(py[k]! - head[1]!) < REACH_BAND_M) near = Math.max(near, lx);
+  }
+  // ramp from the femoral head's x outward only: the posterior pole
+  // (just lateral of the head) keeps its Burbridge depth
+  lo = Math.max(lo, head[0]! * sgn);
+  if (!Number.isFinite(near) || near - lo < 1e-3) return 0;
+  const s = head[0]! * sgn + reach - near;
+  if (s <= 0) return 0;
+  // and only around the trochanter: full within the reach band, fading
+  // over REACH_FADE_M above / below it (the upper lateral sheet under the
+  // iliac crest keeps its seated Burbridge depth)
+  for (const k of verts) {
+    const wy = 1 - smooth01((Math.abs(py[k]! - head[1]!) - REACH_BAND_M) / REACH_FADE_M);
+    px[k] = px[k]! + sgn * s * wy * smooth01((px[k]! * sgn - lo) / (near - lo));
+  }
+  return s * 1000;
 }

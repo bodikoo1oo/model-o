@@ -137,6 +137,27 @@ export function reseatLegMuscles(muscles: MusclesData, legs: LegPipeline | null)
   return reattachGlutealLateral(hipped, { L: legs.hip.seat.L.target, R: legs.hip.seat.R.target }).muscles;
 }
 
+/** Muscles drawn with a display-only refined surface (muscle-refine.ts). */
+export const DISPLAY_REFINE_RE = /^gluteus_maximus_[lr]$/;
+/** Refinement is held within ATTACH_HOLD_M of bone and free beyond ATTACH_FREE_M. */
+const REFINE_HOLD_M = 0.002, REFINE_FREE_M = 0.010;
+
+function refineHolds(m: MusclesData, bones: PointGrid): Record<string, Float32Array> {
+  const out: Record<string, Float32Array> = {};
+  for (const e of m.catalog) {
+    if (!DISPLAY_REFINE_RE.test(e.id)) continue;
+    const h = new Float32Array(e.verts);
+    for (let i = 0; i < e.verts; i++) {
+      const o = (e.v0 + i) * 3;
+      const d = bones.nearest(m.positions[o]!, m.positions[o + 1]!, m.positions[o + 2]!, REFINE_FREE_M + 0.005);
+      const t = Math.min(1, Math.max(0, (d - REFINE_HOLD_M) / (REFINE_FREE_M - REFINE_HOLD_M)));
+      h[i] = t * t * (3 - 2 * t);
+    }
+    out[e.id] = h;
+  }
+  return out;
+}
+
 /** Overwrites leg-joint muscle verts of `seated` in place. */
 export function finishLegMuscles(
   packed: MusclesData,
@@ -145,7 +166,10 @@ export function finishLegMuscles(
   legs: LegPipeline | null,
 ): LegSeatLog | null {
   if (!legs) return null;
-  return seatLegMusclesUnderSkin(packed, seated.positions, skin, legs.seat, legs.anchors ?? null, legs.asis ?? null);
+  const log = seatLegMusclesUnderSkin(packed, seated.positions, skin, legs.seat, legs.anchors ?? null, legs.asis ?? null,
+    legs.hip ? { L: legs.hip.seat.L.target, R: legs.hip.seat.R.target } : null);
+  if (legs.anchors) seated.displayHold = { ...(seated.displayHold ?? {}), ...refineHolds(seated, legs.anchors) };
+  return log;
 }
 
 /** Pelvic organs follow the hip joint seat's bone field (pelvis shift). */

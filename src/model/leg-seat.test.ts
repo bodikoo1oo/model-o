@@ -36,6 +36,8 @@ import { buildLegSkinBacking, biasLegTendons, LEG_TENDON_RE } from "./leg-skin-b
 import { createMuscleMaterial } from "./bp3d-muscles.ts";
 import * as THREE from "three";
 import { makeMeshSdf } from "./mesh-sdf.ts";
+import { refineMuscleSurface } from "./muscle-refine.ts";
+import { makePointGrid } from "./point-grid.ts";
 import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
 import {
   applyHipJointSeatToMuscles,
@@ -641,3 +643,31 @@ describe("muscle-view pelvis floor (no see-through cleft / groin)", () => {
   });
 });
 
+
+describe("gluteus maximus display refinement (Loop + Taubin, same surface)", () => {
+  for (const side of ["l", "r"] as const) {
+    it(`gluteus_maximus_${side}: volume within 3 %, attachments within 2 mm, finer than official`, () => {
+      const id = `gluteus_maximus_${side}`;
+      const e = out.catalog.find((c) => c.id === id)!;
+      const hold = out.displayHold?.[id];
+      assert.ok(hold && hold.length === e.verts, "display hold set by finishLegMuscles");
+      const pos = out.positions.subarray(e.v0 * 3, (e.v0 + e.verts) * 3);
+      const idx = out.indices.subarray(e.i0, e.i0 + e.indices);
+      const r = refineMuscleSurface(pos, idx, hold);
+      const dv = Math.abs(r.volume.refined / r.volume.official - 1);
+      assert.ok(dv <= 0.03, `volume change ${(dv * 100).toFixed(2)} %`);
+      assert.ok(r.indices.length / 3 >= 8 * (e.indices / 3), "at least 2 Loop levels");
+      // attachment vertices (on bone): nearest refined vertex stays within 2 mm
+      const grid = makePointGrid(r.positions, 0.01);
+      let worst = 0, n = 0;
+      for (let i = 0; i < e.verts; i++) {
+        const p = [pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!];
+        if (legs.anchors!.nearest(p[0]!, p[1]!, p[2]!, 0.01) > 0.003) continue;
+        n++;
+        worst = Math.max(worst, grid.nearest(p[0]!, p[1]!, p[2]!, 0.01));
+      }
+      assert.ok(n > 20, `attachment verts ${n}`);
+      assert.ok(worst <= 0.002, `attachment moved ${(worst * 1000).toFixed(2)} mm`);
+    });
+  }
+});
