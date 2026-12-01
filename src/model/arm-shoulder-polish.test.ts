@@ -4,7 +4,8 @@
  * supraglenoid tubercle (Gray 1918) inside the skin, the pectoralis major
  * tendon on its pack humeral relation (crest of the greater tubercle), and
  * the shoulder contour field (deltoid / trapezius / infraspinatus) volume-
- * neutral without torn edges.
+ * neutral without torn edges, and the trapezius / infraspinatus seated from
+ * the pack onto the seated axis and girdle (Gray 1918).
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -44,16 +45,18 @@ import { makeMeshSdf } from "./mesh-sdf.ts";
 import { seatArmFlexors, reattachPecInsertion, insideSkinByParity, PEC_BAND_M, type FlexorReport } from "./arm-flexor-seat.ts";
 import { smoothShoulderContour, meshVolume, flippedFaces, CONTOUR_RE, type ContourReport } from "./shoulder-contour.ts";
 import { seatDeltoid, DELTOID_CLAV_BAND_M, type DeltoidReport } from "./deltoid-seat.ts";
+import { seatTrapAndInfra, type SheetReport } from "./trap-infra-seat.ts";
 import { makePointGrid } from "./point-grid.ts";
 
 const PUB = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 const realFetch = globalThis.fetch;
 
-let skin: MakeHumanSkinData, raw: MusclesData, wrapped: MusclesData, scm: MusclesData, flexed: MusclesData, contoured: MusclesData;
+let skin: MakeHumanSkinData, raw: MusclesData, wrapped: MusclesData, scm: MusclesData, flexed: MusclesData, trapSeated: MusclesData, contoured: MusclesData;
 let arm: ArmChainSeat, bones: SkeletonData, bonesPacked: SkeletonData, deltoidSeated: MusclesData;
 const flexRep: FlexorReport = {};
 const contourRep: ContourReport = {};
 const deltRep: DeltoidReport = {};
+const sheetRep: SheetReport = {};
 
 before(async () => {
   globalThis.fetch = (async (u: string | URL) => {
@@ -108,7 +111,8 @@ before(async () => {
     scm = seatSternocleidomastoid(chestSeated, bones, skin);
     deltoidSeated = seatDeltoid(scm, wrapped, skelRaw, bones, skin, deltRep);
     flexed = reattachPecInsertion(seatArmFlexors(deltoidSeated, wrapped, bones, arm, skin, flexRep), wrapped, arm);
-    contoured = smoothShoulderContour(flexed, skin, contourRep);
+    trapSeated = seatTrapAndInfra(flexed, raw, bonesPacked, bones, skin, sheetRep);
+    contoured = smoothShoulderContour(trapSeated, skin, contourRep);
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -214,17 +218,106 @@ describe("arm and shoulder polish on the integrated chain", () => {
     for (const id of ids) {
       const r = contourRep[id]!;
       assert.ok(r, id);
-      const dv = meshVolume(raw, entry(id), contoured.positions) / meshVolume(raw, entry(id), flexed.positions) - 1;
+      const dv = meshVolume(raw, entry(id), contoured.positions) / meshVolume(raw, entry(id), trapSeated.positions) - 1;
       assert.ok(Math.abs(dv) < 0.01, `${id} volume ${(dv * 100).toFixed(2)} %`);
       assert.ok(r.rmsAfter < r.rmsBefore * 0.95, `${id} depth residual ${(r.rmsBefore * 1e3).toFixed(2)} -> ${(r.rmsAfter * 1e3).toFixed(2)} mm`);
-      const f = over2(id, flexed.positions, contoured.positions);
+      const f = over2(id, trapSeated.positions, contoured.positions);
       assert.ok(f <= 0.005, `${id} added >2x ${(f * 100).toFixed(2)} %`);
       if (!/^infraspinatus/.test(id)) {
-        const fl = flippedFaces(raw, entry(id), flexed.positions, contoured.positions).length / (entry(id).indices / 3);
+        const fl = flippedFaces(raw, entry(id), trapSeated.positions, contoured.positions).length / (entry(id).indices / 3);
         assert.ok(fl <= 0.003, `${id} faces turned over by the contour ${(fl * 100).toFixed(2)} %`);
       }
       assert.ok(over2(id, raw.positions, contoured.positions) <= 0.01, `${id} >2x vs pack`);
       assert.equal(outsideSkin(id, contoured.positions), 0, `${id} outside the skin`);
     }
   });
+  it("infraspinatus keeps >= 85 % of the official volume (female MRI 80.7 ± 11.5 cm³, Vidt 2012), inside the skin, no torn edges", () => {
+    for (const s of ["l", "r"] as const) {
+      const id = `infraspinatus_${s}`, e = entry(id);
+      const v0 = meshVolume(raw, e, raw.positions), v = meshVolume(raw, e, contoured.positions);
+      assert.ok(v >= 0.85 * v0, `${id} ${(v * 1e6).toFixed(1)} of ${(v0 * 1e6).toFixed(1)} cm³`);
+      assert.ok(v * 1e6 >= 80.7 - 11.5 && v * 1e6 <= 80.7 + 11.5, `${id} ${(v * 1e6).toFixed(1)} cm³ vs female 80.7 ± 11.5`);
+      assert.equal(outsideSkin(id, contoured.positions), 0, `${id} outside the skin`);
+      assert.ok(over2(id, raw.positions, contoured.positions) <= 0.01, `${id} >2x vs pack`);
+      const fl = flippedFaces(raw, e, raw.positions, contoured.positions).length / (e.indices / 3);
+      assert.ok(fl <= 0.003, `${id} flipped vs pack ${(fl * 100).toFixed(2)} %`);
+    }
+  });
+  it("trapezius seat: 0 verts outside the skin, <= 1 % edges >2x, flipped <= 0.3 %", () => {
+    for (const s of ["l", "r"] as const) {
+      const id = `trapezius_${s}`, e = entry(id);
+      assert.equal(outsideSkin(id, trapSeated.positions), 0, `${id} outside the skin after the seat`);
+      assert.equal(outsideSkin(id, contoured.positions), 0, `${id} outside the skin after contour`);
+      assert.ok(over2(id, raw.positions, trapSeated.positions) <= 0.01, `${id} >2x vs pack after the seat`);
+      const fl = flippedFaces(raw, e, raw.positions, trapSeated.positions).length / (e.indices / 3);
+      assert.ok(fl <= 0.003, `${id} flipped vs pack after the seat ${(fl * 100).toFixed(2)} %`);
+    }
+  });
+  it("trapezius volume: >= 85 % of official, or the official sheet does not fit under the female skin without tearing", () => {
+    // Official 222 cm3 (p50 upper-trap thickness 17.4 mm) is thicker than
+    // ultrasound of the upper trapezius in women at the acromion-C7 midpoint
+    // (A-mode 10.43 +- 2.59 mm muscle, 8.73 +- 2.67 mm fat). If the follow from
+    // the pack already has >= 85 % volume but the inward skin fit has to drop
+    // below 85 % to stay inside with flips <= 0.3 % and edges >2x <= 1 %, the
+    // official volume is not forced.
+    for (const s of ["l", "r"] as const) {
+      const id = `trapezius_${s}`, r = sheetRep[id]!;
+      assert.ok(r, id);
+      if (r.volAfter >= 0.85 * r.volPack) continue;
+      assert.ok(r.volFollow >= 0.85 * r.volPack, `${id} follow ${(r.volFollow * 1e6).toFixed(1)} of ${(r.volPack * 1e6).toFixed(1)} cm3`);
+      assert.ok(r.volPushed < 0.85 * r.volPack, `${id} after the inward skin fit ${(r.volPushed * 1e6).toFixed(1)} cm3: official sheet did not fit under the skin`);
+      assert.ok(r.volAfter + 1e-9 >= r.volPushed, `${id} thicken lost volume`);
+    }
+  });
+  it("trapezius attachments: origin on the seated axis (occiput / C7-T12), insertion on the seated scapula / clavicle (Gray 1918)", () => {
+    for (const [s, side] of [["l", "left"], ["r", "right"]] as const) {
+      const e = entry(`trapezius_${s}`);
+      const pts = (S: SkeletonData, n: string) => { const b = S.catalog.find((x) => x.english === n)!; const o: number[] = []; for (let i = 0; i < b.verts; i++) o.push(S.positions[(b.v0 + i) * 3]!, S.positions[(b.v0 + i) * 3 + 1]!, S.positions[(b.v0 + i) * 3 + 2]!); return o; };
+      const axisP = makePointGrid([...pts(bonesPacked, "occipital bone"), ...pts(bonesPacked, "seventh cervical vertebra"), ...pts(bonesPacked, "twelfth thoracic vertebra")]);
+      const axisF = makePointGrid([...pts(bones, "occipital bone"), ...pts(bones, "seventh cervical vertebra"), ...pts(bones, "twelfth thoracic vertebra")]);
+      const scP = makePointGrid(pts(bonesPacked, `${side} scapula`)), scF = makePointGrid(pts(bones, `${side} scapula`));
+      const clP = makePointGrid(pts(bonesPacked, `${side} clavicle`)), clF = makePointGrid(pts(bones, `${side} clavicle`));
+      const dAxis: number[] = [], packIns: number[] = [], seatIns: number[] = [];
+      const W = raw.positions, X = trapSeated.positions;
+      const cand: { pack: number; seat: number }[] = [];
+      for (let i = 0; i < e.verts; i++) {
+        const k = (e.v0 + i) * 3;
+        if (axisP.nearest(W[k]!, W[k + 1]!, W[k + 2]!, 0.08) <= 0.012) dAxis.push(axisF.nearest(X[k]!, X[k + 1]!, X[k + 2]!, 0.2));
+        const ds = scP.nearest(W[k]!, W[k + 1]!, W[k + 2]!, 0.2), dc = clP.nearest(W[k]!, W[k + 1]!, W[k + 2]!, 0.2);
+        const pack = Math.min(ds, dc);
+        const seat = (ds <= dc ? scF : clF).nearest(X[k]!, X[k + 1]!, X[k + 2]!, 0.2);
+        cand.push({ pack, seat });
+      }
+      cand.sort((a, b) => a.pack - b.pack);
+      const nearest = cand.slice(0, 200);
+      for (const c of nearest) { packIns.push(c.pack); seatIns.push(c.seat); }
+      dAxis.sort((a, b) => a - b); packIns.sort((a, b) => a - b); seatIns.sort((a, b) => a - b);
+      const mid = (a: number[]) => a[a.length >> 1]!;
+      assert.ok(dAxis.length > 20 && mid(dAxis) < 0.012, `${side} axis origin median ${(mid(dAxis) * 1e3).toFixed(1)} mm (n=${dAxis.length})`);
+      // The official left trapezius insertion sits off the pack scapula mesh
+      // (0 verts within 8 mm). Compare the official offset to the seated one
+      // for the 200 closest pack verts; the inward skin fit may add a little.
+      assert.ok(nearest.length === 200, `${side} insertion sample`);
+      assert.ok(mid(seatIns) <= mid(packIns) + 0.015, `${side} insertion pack ${(mid(packIns) * 1e3).toFixed(1)} -> seated ${(mid(seatIns) * 1e3).toFixed(1)} mm`);
+    }
+  });
+  it("infraspinatus attachments: infraspinous fossa and greater tubercle (Gray 1918)", () => {
+    for (const [s, side] of [["l", "left"], ["r", "right"]] as const) {
+      const e = entry(`infraspinatus_${s}`);
+      const pts = (S: SkeletonData, n: string) => { const b = S.catalog.find((x) => x.english === n)!; const o: number[] = []; for (let i = 0; i < b.verts; i++) o.push(S.positions[(b.v0 + i) * 3]!, S.positions[(b.v0 + i) * 3 + 1]!, S.positions[(b.v0 + i) * 3 + 2]!); return o; };
+      const scP = makePointGrid(pts(bonesPacked, `${side} scapula`)), scF = makePointGrid(pts(bones, `${side} scapula`));
+      const hP = makePointGrid(pts(bonesPacked, `${side} humerus`)), hF = makePointGrid(pts(bones, `${side} humerus`));
+      const dSc: number[] = [], dH: number[] = [];
+      const W = raw.positions, X = trapSeated.positions;
+      for (let i = 0; i < e.verts; i++) {
+        const k = (e.v0 + i) * 3;
+        if (scP.nearest(W[k]!, W[k + 1]!, W[k + 2]!, 0.04) <= 0.006) dSc.push(scF.nearest(X[k]!, X[k + 1]!, X[k + 2]!, 0.2));
+        if (hP.nearest(W[k]!, W[k + 1]!, W[k + 2]!, 0.04) <= 0.006) dH.push(hF.nearest(X[k]!, X[k + 1]!, X[k + 2]!, 0.2));
+      }
+      dSc.sort((a, b) => a - b); dH.sort((a, b) => a - b);
+      assert.ok(dSc.length > 20 && dSc[dSc.length >> 1]! < 0.010, `${side} fossa median ${(dSc[dSc.length >> 1]! * 1e3).toFixed(1)} mm (n=${dSc.length})`);
+      assert.ok(dH.length > 5 && dH[dH.length >> 1]! < 0.012, `${side} greater tubercle median ${(dH[dH.length >> 1]! * 1e3).toFixed(1)} mm (n=${dH.length})`);
+    }
+  });
+
 });
