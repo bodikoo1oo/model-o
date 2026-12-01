@@ -3,6 +3,7 @@
  * and parented to the 19-bone MANN-K graph. See LICENSES/BODYPARTS3D.md.
  */
 import * as THREE from "three";
+import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { SKIN_BONES, type SkinBoneName, type SkinJoints } from "./body-skin.ts";
 
 export const BP3D_SKELETON_URL = "/bones/skeleton.bin";
@@ -101,6 +102,8 @@ export type RealBoneHandle = {
 };
 
 const BONE_COLOR = 0xefe6d4;
+/** Crease angle for bone shading normals (three.js default for toCreasedNormals). */
+export const BONE_CREASE_RAD = Math.PI / 3;
 const BONE_EMISSIVE = 0x3a2a10;
 
 export function createBoneMaterial(): THREE.MeshPhysicalMaterial {
@@ -148,10 +151,16 @@ export function attachBodyPartsSkeleton(
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setIndex(new THREE.BufferAttribute(idx.slice(), 1));
-    geo.computeVertexNormals();
-    geo.computeBoundingBox();
-    geo.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geo, material);
+    // Creased normals: grid decimation of the official meshes collapsed both
+    // cortices of thin parts (rib shafts, scapular blade, clavicle) onto shared
+    // vertices; smooth vertex normals there average opposite faces to ~0 and
+    // the ribs showed black flakes along their edges. Each face corner now
+    // averages only faces within 60°; no vertex is moved.
+    const shaded = toCreasedNormals(geo, BONE_CREASE_RAD);
+    geo.dispose();
+    shaded.computeBoundingBox();
+    shaded.computeBoundingSphere();
+    const mesh = new THREE.Mesh(shaded, material);
     mesh.name = bone.fj;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
