@@ -28,9 +28,11 @@
  * Muscles that span joints blend between neighbouring segment transforms
  * over short bands at the shoulder, elbow and wrist (the same kind of
  * display-time blend already used at the knee and the cervical spine).
- * Muscles are not moved at the shoulder girdle: trunk/neck muscles stay
- * put and arm muscles take the chain only below a wide taper under the
- * acromion (girdleTaper), so the shoulder cap keeps its packed shape.
+ * At the shoulder, arm muscles take the full chain up to the packed
+ * humeral-head top and fade to zero at the MH shoulder-skin top
+ * (capWeight), so the deltoid cap rides on the lifted head; clavicle
+ * vertices stay (clavicleAnchor). Trunk/neck muscles stay put except the
+ * humeral insertion ends of pectoralis major and latissimus dorsi.
  * The hand transform H is rigid (no forearm scale leaks into the hand).
  * No volume is added.
  */
@@ -74,6 +76,14 @@ export type ArmSideSeat = {
    * tendons crossing the wrist are not wrung in a 15 mm band.
    */
   pronation: { axis: V3; origin: V3; angle: number };
+  /** Max signed distance (m) of the humeral head to the MH arm skin, before/after the head fit. */
+  headFit: { before: number; after: number; angleDeg: number };
+  /** Packed top of the humeral head and MH shoulder-skin top (cap map). */
+  headTopRaw: number;
+  shoulderSkinTop: number;
+  /** Packed clavicle and humerus points (xyz triples, subsampled). */
+  claviclePts: number[];
+  humerusPts: number[];
 };
 
 export type ArmChainSeat = {
@@ -248,6 +258,18 @@ export function isHumerus(english: string, side: "L" | "R") {
 export function isScapula(english: string, side: "L" | "R") {
   return english === `${sideName(side)} scapula`;
 }
+export function applyAffineSeat(a: Affine, p: V3 | readonly number[]): V3 {
+  return applyAffine(a, p[0]!, p[1]!, p[2]!);
+}
+
+/** Geometry tolerance (not tissue): humeral head kept this far under the MH skin. */
+export const HEAD_SKIN_CLEARANCE_M = 0.002;
+const HEAD_FIT_MAX_DEG = 8;
+const HEAD_BAND_M = 0.03;
+
+export function isClavicle(english: string, side: "L" | "R") {
+  return english === `${sideName(side)} clavicle`;
+}
 
 function sideSeat(
   skin: MakeHumanSkinData,
@@ -262,6 +284,13 @@ function sideSeat(
   const ru = bonePts(bones, (_e, j) => j === el);
   const hand = bonePts(bones, (e, j) => j === wr && /carpal|capitate|hamate|lunate|pisiform|scaphoid|trapezi|triquetral|metacarpal/.test(e));
   const [hy0, hy1] = yRange(hum);
+  const clav = bonePts(bones, (e) => isClavicle(e, side), 2);
+  const humSub = bonePts(bones, (e) => isHumerus(e, side), 3);
+  let skinTop = -Infinity;
+  for (let i = 0; i < skin.positions.length / 3; i++) {
+    if (primaryJoint(skin, i) !== sh) continue;
+    skinTop = Math.max(skinTop, skin.positions[i * 3 + 1]!);
+  }
   const [ry0, ry1] = yRange(ru);
   const S = centroidWhere(hum, (_x, y) => y > hy1 - 0.03);
   const E = centroidWhere(hum, (_x, y) => y < hy0 + 0.025);
@@ -274,18 +303,76 @@ function sideSeat(
     shoulderRaw: S, elbowRaw: E, wristRaw: W, elbowTarget: E, wristTarget: W,
     foreScale: 1, handCost: { before: 0, after: 0, twistDeg: 0 },
     pronation: { axis: [0, -1, 0], origin: W, angle: 0 },
+    headFit: { before: 0, after: 0, angleDeg: 0 },
+    headTopRaw: hy1, shoulderSkinTop: skinTop, claviclePts: clav.pts, humerusPts: humSub.pts,
   };
   if (!Em || !Wm || !hum.n || !ru.n) return fallback;
 
+  const armTris = (t: number) => {
+    for (let k = 0; k < 3; k++) {
+      const j = primaryJoint(skin, skin.indices[t * 3 + k]!);
+      if (j === sh || j === el || j === wr) return true;
+    }
+    return false;
+  };
+  const sdf = makeMeshSdf(skin.positions, skin.indices, skin.normals, 0.01, armTris);
   // L: lift so the TARO elbow height matches the MH elbow ring.
   const lift: V3 = [0, Em[1] - E[1], 0];
-  const L = translate(lift);
+  const L0 = translate(lift);
   const S1: V3 = [S[0] + lift[0], S[1] + lift[1], S[2] + lift[2]];
   const E1: V3 = [E[0] + lift[0], E[1] + lift[1], E[2] + lift[2]];
   // U: rotate the humerus about the lifted head onto the MH elbow ring.
   const R1 = alignRotation(sub(E1, S1), sub(Em, S1));
-  const U = compose(about(R1, S1), L);
-  const E2 = applyAffine(U, E[0], E[1], E[2]);
+  const U0 = compose(about(R1, S1), L0);
+  const E2 = applyAffine(U0, E[0], E[1], E[2]);
+  // Head fit: the smallest rotation of the humerus about the seated elbow
+  // that keeps the humeral head HEAD_SKIN_CLEARANCE_M under the MH
+  // shoulder skin (the lifted head poked 6–7 mm through it laterally).
+  // The elbow does not move; L becomes the translation that carries the
+  // head centre (and with it scapula and shoulder muscles) the same way.
+  const head: number[] = [];
+  for (let i = 0; i < hum.pts.length; i += 3) {
+    if (hum.pts[i + 1]! > hy1 - HEAD_BAND_M) head.push(hum.pts[i]!, hum.pts[i + 1]!, hum.pts[i + 2]!);
+  }
+  const shaft: number[] = [];
+  for (let i = 0; i < hum.pts.length; i += 3) {
+    const y = hum.pts[i + 1]!;
+    if (y <= hy1 - HEAD_BAND_M && y > hy0 + 0.05) shaft.push(hum.pts[i]!, y, hum.pts[i + 2]!);
+  }
+  const maxSdf = (A: Affine, pts: number[]) => {
+    let m = -Infinity;
+    for (let i = 0; i < pts.length; i += 3) {
+      const q = applyAffine(A, pts[i]!, pts[i + 1]!, pts[i + 2]!);
+      const d = sdf(q[0], q[1], q[2]).d;
+      if (Number.isFinite(d)) m = Math.max(m, d);
+    }
+    return m;
+  };
+  const headMax = (A: Affine) => maxSdf(A, head);
+  // The shaft may not poke out more than it did before the head fit.
+  const shaftLimit = Math.max(maxSdf(U0, shaft), -HEAD_SKIN_CLEARANCE_M);
+  const deg = Math.PI / 180;
+  let U = U0, headFit = { before: headMax(U0), after: headMax(U0), angleDeg: 0 };
+  if (headFit.before > -HEAD_SKIN_CLEARANCE_M) {
+    let best = { score: Infinity, A: U0, d: headFit.before, ang: 0 };
+    for (let a = -HEAD_FIT_MAX_DEG; a <= HEAD_FIT_MAX_DEG + 1e-9; a += 0.5) {
+      for (let b = -HEAD_FIT_MAX_DEG; b <= HEAD_FIT_MAX_DEG + 1e-9; b += 0.5) {
+        const ang = Math.hypot(a, b);
+        if (ang > HEAD_FIT_MAX_DEG + 1e-9) continue;
+        const R = mul3(axisAngle([1, 0, 0], b * deg), axisAngle([0, 0, 1], a * deg));
+        const A = compose(about(R, E2), U0);
+        const d = headMax(A);
+        const ds = maxSdf(A, shaft);
+        // Feasible fits are ranked by angle; otherwise by the residual poke.
+        const score = ds > shaftLimit + 1e-4 ? Infinity : d <= -HEAD_SKIN_CLEARANCE_M ? ang : 1000 + d * 1000;
+        if (score < best.score) best = { score, A, d, ang };
+      }
+    }
+    U = best.A;
+    headFit = { before: headFit.before, after: best.d, angleDeg: best.ang };
+  }
+  const Sh = applyAffine(U, S[0], S[1], S[2]);
+  const L = translate(sub(Sh, S));
   const W2 = applyAffine(U, W[0], W[1], W[2]);
   // F: scale the forearm to ANSUR radiale–stylion, rotate onto the MH wrist ring.
   const radLen = ry1 - ry0;
@@ -298,14 +385,6 @@ function sideSeat(
   const W4 = applyAffine(F, W[0], W[1], W[2]);
 
   // H: rotate the hand about the wrist to best seat carpals + metacarpals.
-  const armTris = (t: number) => {
-    for (let k = 0; k < 3; k++) {
-      const j = primaryJoint(skin, skin.indices[t * 3 + k]!);
-      if (j === sh || j === el || j === wr) return true;
-    }
-    return false;
-  };
-  const sdf = makeMeshSdf(skin.positions, skin.indices, skin.normals, 0.01, armTris);
   // MH palm: wrist-primary skin within ANSUR palm length of the wrist ring.
   let px = 0, py = 0, pz = 0, pn = 0;
   for (let i = 0; i < skin.positions.length / 3; i++) {
@@ -350,7 +429,6 @@ function sideSeat(
     const c = cost(m);
     if (c < best.c) best = { c, m, tw };
   };
-  const deg = Math.PI / 180;
   for (let tw = twistRangeDeg[0]; tw <= twistRangeDeg[1] + 1e-9; tw += 10) tryM(tw * deg, 0, 0);
   const tw0 = best.tw;
   for (let tw = tw0 - 8 * deg; tw <= tw0 + 8 * deg + 1e-9; tw += 4 * deg) {
@@ -366,6 +444,8 @@ function sideSeat(
     foreScale,
     handCost: { before, after: best.c, twistDeg: best.tw / deg },
     pronation: { axis: norm(sub(W4, E2)), origin: W4, angle: twistAbout(best.m, norm(sub(W4, E2))) },
+    headFit,
+    headTopRaw: hy1, shoulderSkinTop: skinTop, claviclePts: clav.pts, humerusPts: humSub.pts,
   };
 }
 
@@ -471,21 +551,59 @@ export function applyArmChainSeatToSkeleton(data: SkeletonData, seat: ArmChainSe
 }
 
 /**
- * Girdle taper (metres of packed Y below the humeral-head centre). The
- * arm lift must not reach the shoulder cap: the packed girdle muscles
- * (trapezius, levator, pectorals, deltoid origin on clavicle/acromion)
- * already sit under the MH shoulder skin, and dragging them up 87 mm
- * threw spikes above both shoulders (shot c06-arm-front-mus). The band
- * is wide enough (> 1.5 × lift) that the vertical map stays monotone,
- * so no muscle folds over itself.
+ * Shoulder cap map. The packed shoulder girdle sits low: the chain lifts
+ * scapula + humerus 87 mm (lifted acromion 1.327 m vs ANSUR II women
+ * acromial height 1.335 m), but the packed shoulder muscles stay where
+ * they were, so the humeral head stood above the deltoid cap (c07 x-ray)
+ * and, when the whole cap was lifted (c06), it threw spikes above the
+ * MH shoulder skin. Arm-side muscles get the full chain up to the top of
+ * the packed humeral head, then a linear fade to zero at the MH shoulder
+ * skin top: the cap rides on the head and is compressed into the space
+ * under the skin, the map stays monotone in y (slope > 0, checked).
+ * Vertices on the clavicle (which the chain does not move) keep their
+ * place: the deltoid's clavicular origin stays put.
  */
-export const GIRDLE_TAPER_TOP_ABOVE_HEAD_M = 0.015;
-export const GIRDLE_TAPER_BAND_M = 0.2;
+export const CLAVICLE_ANCHOR_M = 0.004;
+export const CLAVICLE_ANCHOR_BAND_M = 0.07;
 
-/** 0 at and above the acromion level, 1 a band below it. */
-export function girdleTaper(seat: ArmSideSeat, y: number): number {
-  const top = seat.shoulderRaw[1] + GIRDLE_TAPER_TOP_ABOVE_HEAD_M;
-  return smooth01((top - y) / GIRDLE_TAPER_BAND_M);
+/** Weight of the chain displacement at packed height y (1 below the head top, 0 at the skin top). */
+export function capWeight(seat: ArmSideSeat, y: number): number {
+  const lo = seat.headTopRaw, hi = seat.shoulderSkinTop;
+  if (!(hi > lo)) return y <= lo ? 1 : 0;
+  return Math.max(0, Math.min(1, (hi - y) / (hi - lo)));
+}
+
+function nearestDist(pts: number[], x: number, y: number, z: number) {
+  let m = Infinity;
+  for (let i = 0; i < pts.length; i += 3) {
+    const d = (pts[i]! - x) ** 2 + (pts[i + 1]! - y) ** 2 + (pts[i + 2]! - z) ** 2;
+    if (d < m) m = d;
+  }
+  return Math.sqrt(m);
+}
+
+/** 0 on the clavicle, 1 beyond the anchor band. */
+export function clavicleAnchor(seat: ArmSideSeat, x: number, y: number, z: number): number {
+  if (!seat.claviclePts.length) return 1;
+  return smooth01((nearestDist(seat.claviclePts, x, y, z) - CLAVICLE_ANCHOR_M) / CLAVICLE_ANCHOR_BAND_M);
+}
+
+/**
+ * Pectoralis major and latissimus dorsi insert on the humerus (crest of
+ * the greater / floor of the intertubercular groove), which the chain
+ * lifts. Their insertion ends follow the humerus transform U, fading to
+ * zero over INSERTION_FADE_M from the packed humerus; the trunk origins
+ * do not move. Runs AFTER the trunk envelope seat (which slides these
+ * muscles 40–90 mm), blending each vertex from its enveloped position to
+ * U·(packed position) by that weight.
+ */
+export const INSERTION_NEAR_M = 0.01;
+export const INSERTION_FADE_M = 0.1;
+const HUMERAL_INSERTION = /^(pectoralis_major|latissimus_dorsi)_([lr])$/;
+
+export function insertionWeight(seat: ArmSideSeat, x: number, y: number, z: number): number {
+  if (!seat.humerusPts.length) return 0;
+  return 1 - smooth01((nearestDist(seat.humerusPts, x, y, z) - INSERTION_NEAR_M) / INSERTION_FADE_M);
 }
 
 function applyToCatalog(
@@ -495,21 +613,43 @@ function applyToCatalog(
 ): Float32Array {
   const dest = new Float32Array(src);
   for (const e of catalog) {
-    // Trunk and neck muscles (trapezius, levator, pectorals, latissimus,
-    // serratus) are not moved at all.
+    // Trunk and neck muscles are not moved here (pectoralis major and
+    // latissimus insertions are re-attached after the envelope seat).
     const side = sideOf(e.joint);
     if (!side) continue;
     const s = side === "L" ? seat.left : seat.right;
     for (let i = 0; i < e.verts; i++) {
       const o = (e.v0 + i) * 3;
       const x = src[o]!, y = src[o + 1]!, z = src[o + 2]!;
-      const t = girdleTaper(s, y);
+      let t = capWeight(s, y);
+      if (t <= 0) continue;
+      if (y > s.headTopRaw - 0.06) t *= clavicleAnchor(s, x, y, z);
       if (t <= 0) continue;
       const q = blendedPoint(s, x, y, z);
       dest[o] = x + t * (q[0] - x); dest[o + 1] = y + t * (q[1] - y); dest[o + 2] = z + t * (q[2] - z);
     }
   }
   return dest;
+}
+
+export function reattachHumeralInsertions(seated: MusclesData, packed: MusclesData, seat: ArmChainSeat): MusclesData {
+  const dest = new Float32Array(seated.positions);
+  for (const e of packed.catalog) {
+    const ins = HUMERAL_INSERTION.exec(e.id);
+    if (!ins) continue;
+    const s = ins[2] === "l" ? seat.left : seat.right;
+    for (let i = 0; i < e.verts; i++) {
+      const o = (e.v0 + i) * 3;
+      const x = packed.positions[o]!, y = packed.positions[o + 1]!, z = packed.positions[o + 2]!;
+      const w = insertionWeight(s, x, y, z);
+      if (w <= 0) continue;
+      const q = applyAffine(s.U, x, y, z);
+      dest[o] = dest[o]! + w * (q[0] - dest[o]!);
+      dest[o + 1] = dest[o + 1]! + w * (q[1] - dest[o + 1]!);
+      dest[o + 2] = dest[o + 2]! + w * (q[2] - dest[o + 2]!);
+    }
+  }
+  return { ...seated, positions: dest };
 }
 
 export function applyArmChainSeatToMuscles(data: MusclesData, seat: ArmChainSeat): MusclesData {

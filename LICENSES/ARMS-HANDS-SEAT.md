@@ -36,12 +36,29 @@ Pipeline (src/components/MannequinView.tsx):
    elbow ring → forearm scaled to ANSUR and onto the MH wrist ring → hand
    rotated RIGIDLY about the wrist (no forearm axial scale; mirrored twist
    search, about 90° = mid-prone, as the MH hand hangs side-on); the twist
-   is spread along the forearm soft tissue as pronation. Muscles and
-   organs get the chain only through a girdle taper: full below the
-   acromion band, fading to zero 15 mm above the humeral head over
-   0.2 m (monotone in y), so trapezius, levator, neck and pectoral
-   attachments and the deltoid's clavicle/acromion origin do not move.
-   Trunk and neck muscles are never moved by the arm seat.
+   is spread along the forearm soft tissue as pronation. Head fit: the
+   87 mm lift (MH elbow ring vs BodyParts3D TARO) pushed the humeral head
+   6–7 mm through the MH shoulder skin; a small rotation of the humerus
+   about the seated elbow (grid ≤ 8°, L 4.5°, R 6.9°) brings the head to
+   ≥ 2 mm inside the skin without letting any shaft point move further
+   out. Nothing is invented: the elbow ring stays the MH elbow and the
+   bone shape is untouched (rigid). The lift itself remains a display
+   compromise between the TARO shoulder (scapula/clavicle) and the MH
+   arm (ANSUR II women, Gordon 2014: acromial height 1335.1 mm).
+   Muscles and organs get the chain through `capWeight`: full at and
+   below the raw humeral head top, fading to zero at the MH shoulder skin
+   top (monotone in y), so the deltoid cap moves with the head; within
+   4–74 mm of the clavicle the move fades out (`clavicleAnchor`), so the
+   deltoid's clavicular/acromial origin stays put. Trunk and neck muscles
+   are never moved by the arm seat. `applyShoulderCapToMuscles`
+   (shoulder-cap.ts) then compresses the shoulder-joint muscles radially
+   toward the seated head (monotone, never inside the head radius) so the
+   cap stays inside the MH shoulder skin. Pectoralis major and
+   latissimus dorsi: the trunk envelope seat slides them 40–70 mm off the
+   humerus; after it, `reattachHumeralInsertions` lets their humeral ends
+   follow the humerus (full within 10 mm of the seated bone, fading over
+   100 mm). Insertion verts to humerus p50: packed 10–14 mm, envelope
+   only 41–66 mm, now 5–6 mm.
 3. `computeFingerSeat` (finger-seat.ts): per-ray CMC/MCP/PIP/DIP rotations
    into the MH finger skin; the tip may not curl closer to the wrist.
 4. Muscles: chain → `applyArmSleeveToMuscles` (per-slice fit of the arm

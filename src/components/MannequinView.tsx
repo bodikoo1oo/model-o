@@ -63,7 +63,8 @@ import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachDerivedSat, buildDerivedSat } from "@/model/derived-sat";
 import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMuscles, setHighlightedMuscle, tintMusclesByActivation, type RealMuscleHandle } from "@/model/bp3d-muscles";
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
-import { computeArmChainSeat, applyArmChainSeatToSkeleton, applyArmChainSeatToMuscles, applyArmChainSeatToOrgans, applyArmSleeveToMuscles, type ArmChainSeat } from "@/model/arm-chain-seat";
+import { applyShoulderCapToMuscles } from "@/model/shoulder-cap";
+import { computeArmChainSeat, applyArmChainSeatToSkeleton, applyArmChainSeatToMuscles, applyArmChainSeatToOrgans, applyArmSleeveToMuscles, reattachHumeralInsertions, type ArmChainSeat } from "@/model/arm-chain-seat";
 import { loadOfficialHandBones, withOfficialHandBones, withOfficialHandIntrinsics } from "@/model/official-hand-bones";
 import { computeFingerSeat, applyFingerSeatToSkeleton, applyFingerSeatToMuscles, applyFingerSeatToOrgans, type FingerSeatAll } from "@/model/finger-seat";
 import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
@@ -1329,13 +1330,14 @@ export function MannequinView() {
           }
           const handSeated = handSeat && mhSkinData
             ? (() => {
-                const sleeved = applyArmSleeveToMuscles(applyArmChainSeatToMuscles(wrapped, handSeat), mhSkinData, handSeat);
+                const sleeved = applyArmSleeveToMuscles(applyShoulderCapToMuscles(applyArmChainSeatToMuscles(wrapped, handSeat), mhSkinData, handSeat), mhSkinData, handSeat);
                 return fingerSeat ? applyFingerSeatToMuscles(sleeved, fingerSeat, handSeat) : sleeved;
               })()
             : wrapped;
-          const seated = mhSkinData
+          const enveloped = mhSkinData
             ? seatMusclesInsideEnvelope(handSeated, mhSkinData, fatDataForSeat).muscles
             : handSeated;
+          const seated = handSeat ? reattachHumeralInsertions(enveloped, wrapped, handSeat) : enveloped;
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);

@@ -15,6 +15,10 @@ import { parseBodyPartsSkeleton, type SkeletonData, type SkeletonMeta } from "./
 import { parseBp3dHandIntrinsics } from "./bp3d-hand-intrinsics.ts";
 import type { OrgansMeta } from "./hra-organs.ts";
 import { makeMeshSdf } from "./mesh-sdf.ts";
+import { applyShoulderCapToMuscles, seatedHead, capFactor } from "./shoulder-cap.ts";
+import { seatMusclesInsideEnvelope } from "./muscle-envelope.ts";
+import { parseHraOrgans } from "./hra-organs.ts";
+import { SKIN_BONES } from "./body-skin.ts";
 import { parseOfficialHandBones, withOfficialHandBones, withOfficialHandIntrinsics, type OfficialHandBoneEntry } from "./official-hand-bones.ts";
 import {
   computeArmChainSeat,
@@ -26,7 +30,10 @@ import {
   twistAbout,
   axisAngle,
   armSkinSdf,
-  girdleTaper,
+  capWeight,
+  isHumerus,
+  reattachHumeralInsertions,
+  HEAD_SKIN_CLEARANCE_M,
 } from "./arm-chain-seat.ts";
 import {
   computeFingerSeat,
@@ -54,7 +61,7 @@ const b1 = applyArmChainSeatToSkeleton(relaxed, chain);
 const fingers = computeFingerSeat(skin, b1, chain);
 const bones = applyFingerSeatToSkeleton(b1, fingers);
 const mChain = applyArmChainSeatToMuscles(muscles0, chain);
-const mSleeve = applyArmSleeveToMuscles(mChain, skin, chain);
+const mSleeve = applyArmSleeveToMuscles(applyShoulderCapToMuscles(mChain, skin, chain), skin, chain);
 const muscles = applyFingerSeatToMuscles(mSleeve, fingers, chain);
 const hands = applyFingerSeatToOrgans(applyArmChainSeatToOrgans(hands0, chain), fingers, chain);
 const sdf = makeMeshSdf(skin.positions, skin.indices, skin.normals, 0.01);
@@ -168,34 +175,87 @@ describe("rigid hand placement", () => {
   });
 });
 
-describe("shoulder girdle", () => {
-  it("raises no muscle vertex above the acromion by more than 3 mm (chain + sleeve + finger seat)", () => {
-    const acr = Math.min(
-      ...["left scapula", "right scapula"].map((n) => {
-        const e = boneBy(bones0, n);
-        let m = -Infinity;
-        for (let i = 0; i < e.verts; i++) m = Math.max(m, bones0.positions[(e.v0 + i) * 3 + 1]!);
-        return m;
-      }),
-    );
-    let worst = 0, who = "";
-    for (const e of muscles0.catalog) {
-      for (let i = 0; i < e.verts; i++) {
-        const o = (e.v0 + i) * 3;
-        if (muscles0.positions[o + 1]! <= acr) continue;
-        const rise = muscles.positions[o + 1]! - muscles0.positions[o + 1]!;
-        if (rise > worst) { worst = rise; who = e.id; }
-      }
-    }
-    assert.ok(worst <= 0.003, `${who} rises ${(worst * 1000).toFixed(1)} mm above the acromion (y > ${acr.toFixed(3)})`);
-  });
-  it("leaves trunk and neck muscles untouched", () => {
+describe("shoulder girdle and cap", () => {
+  const humOf = (side: "L" | "R") => bones.catalog.find((b) => isHumerus(b.english, side))!;
+  it("leaves trunk and neck muscles untouched before the envelope seat", () => {
     for (const e of muscles0.catalog) {
       if (e.joint !== "thoracic" && e.joint !== "neck") continue;
       for (let i = 0; i < e.verts * 3; i++) assert.equal(muscles.positions[e.v0 * 3 + i], muscles0.positions[e.v0 * 3 + i], e.id);
     }
   });
-  it("does not shred the deltoid (edge stretch p99.9 < 2.5×) and the taper is monotone", () => {
+  it("keeps the deltoid's clavicular origin in place (vertices on the clavicle move ≤ 3 mm)", () => {
+    for (const side of ["L", "R"] as const) {
+      const clav = boneBy(bones0, side === "L" ? "left clavicle" : "right clavicle");
+      const C: number[] = [];
+      for (let i = 0; i < clav.verts; i++) for (let k = 0; k < 3; k++) C.push(bones0.positions[(clav.v0 + i) * 3 + k]!);
+      const e = muscles0.catalog.find((m) => m.id === (side === "L" ? "deltoid_l" : "deltoid_r"))!;
+      let n = 0, worst = 0;
+      for (let i = 0; i < e.verts; i++) {
+        const o = (e.v0 + i) * 3, P = muscles0.positions;
+        let d = Infinity;
+        for (let j = 0; j < C.length; j += 3) d = Math.min(d, Math.hypot(P[o]! - C[j]!, P[o + 1]! - C[j + 1]!, P[o + 2]! - C[j + 2]!));
+        if (d > 0.004) continue;
+        n++;
+        worst = Math.max(worst, Math.hypot(muscles.positions[o]! - P[o]!, muscles.positions[o + 1]! - P[o + 1]!, muscles.positions[o + 2]! - P[o + 2]!));
+      }
+      assert.ok(n > 0, `${side}: no deltoid vertex on the clavicle`);
+      assert.ok(worst <= 0.003, `${side}: clavicular deltoid moves ${(worst * 1000).toFixed(1)} mm`);
+    }
+  });
+  it("keeps the humeral head under the MH shoulder skin (≤ 2 mm)", () => {
+    for (const side of ["L", "R"] as const) {
+      const d = signedMm(bones, humOf(side), 1);
+      assert.ok(q(d, 1) <= 2, `${side} humerus max ${q(d, 1).toFixed(1)} mm`);
+      const s = side === "L" ? chain.left : chain.right;
+      assert.ok(s.headFit.after <= -HEAD_SKIN_CLEARANCE_M + 1e-4, `${side} head fit ${s.headFit.after}`);
+      assert.ok(s.headFit.angleDeg <= 8, `${side} head-fit angle ${s.headFit.angleDeg}`);
+    }
+  });
+  it("covers the humeral head with the deltoid cap (no head point above the cap; front/lateral head under muscle)", () => {
+    for (const side of ["L", "R"] as const) {
+      const s = side === "L" ? chain.left : chain.right;
+      const { c, rh } = seatedHead(s);
+      const hum = humOf(side), sfx = side === "L" ? "_l" : "_r";
+      const del = muscles.catalog.find((m) => m.id === "deltoid" + sfx)!;
+      let headTop = -Infinity, capTop = -Infinity;
+      for (let i = 0; i < hum.verts; i++) headTop = Math.max(headTop, bones.positions[(hum.v0 + i) * 3 + 1]!);
+      for (let i = 0; i < del.verts; i++) capTop = Math.max(capTop, muscles.positions[(del.v0 + i) * 3 + 1]!);
+      assert.ok(headTop <= capTop + 0.002, `${side} head top ${headTop.toFixed(3)} above deltoid cap ${capTop.toFixed(3)}`);
+      // Anterior and lateral head surface: some cap muscle lies outside it (10° cone).
+      const dirs: number[] = [];
+      for (const id of ["deltoid", "supraspinatus", "infraspinatus", "subscapularis", "teres_minor"]) {
+        const e = muscles.catalog.find((m) => m.id === id + sfx);
+        if (!e) continue;
+        for (let i = 0; i < e.verts; i++) {
+          const o = (e.v0 + i) * 3;
+          const v = [muscles.positions[o]! - c[0], muscles.positions[o + 1]! - c[1], muscles.positions[o + 2]! - c[2]];
+          const r = Math.hypot(v[0]!, v[1]!, v[2]!);
+          dirs.push(v[0]! / r, v[1]! / r, v[2]! / r, r);
+        }
+      }
+      let tot = 0, unc = 0;
+      const cos10 = Math.cos((10 * Math.PI) / 180);
+      for (let i = 0; i < hum.verts; i++) {
+        const o = (hum.v0 + i) * 3;
+        const v = [bones.positions[o]! - c[0], bones.positions[o + 1]! - c[1], bones.positions[o + 2]! - c[2]];
+        const r = Math.hypot(v[0]!, v[1]!, v[2]!);
+        if (r < rh * 0.7 || r > 0.045) continue;
+        const u = [v[0]! / r, v[1]! / r, v[2]! / r];
+        const lat = side === "L" ? u[0]! : -u[0]!;
+        if (u[1]! < -0.2 || (lat < 0.3 && u[2]! < 0.3)) continue; // front or lateral, not under the arm
+        if (u[2]! < -0.3) continue; // posterior: infraspinatus/teres sheet is thin there (leftover)
+        tot++;
+        let cov = false;
+        for (let j = 0; j < dirs.length; j += 4) {
+          if (dirs[j + 3]! > r && dirs[j]! * u[0]! + dirs[j + 1]! * u[1]! + dirs[j + 2]! * u[2]! > cos10) { cov = true; break; }
+        }
+        if (!cov) unc++;
+      }
+      assert.ok(tot > 20, `${side} head sample ${tot}`);
+      assert.ok(unc / tot <= 0.1, `${side} uncovered front/lateral head ${unc}/${tot}`);
+    }
+  });
+  it("does not shred the deltoid (edge stretch p99.9 < 2.5×); cap and radial maps are monotone", () => {
     for (const id of ["deltoid_l", "deltoid_r"]) {
       const e = muscles0.catalog.find((m) => m.id === id)!;
       const st: number[] = [];
@@ -208,13 +268,79 @@ describe("shoulder girdle", () => {
       st.sort((x, y) => x - y);
       assert.ok(q(st, 0.999) < 2.5, `${id} stretch p99.9 ${q(st, 0.999).toFixed(2)}`);
     }
-    // y + taper(y)·lift must increase with y (no fold).
-    const s = chain.left, lift = s.elbowTarget[1] - s.elbowRaw[1];
-    let prev = -Infinity;
-    for (let y = 0.9; y < 1.35; y += 0.002) {
-      const yy = y + girdleTaper(s, y) * lift;
-      assert.ok(yy > prev, `fold at y=${y.toFixed(3)}`);
-      prev = yy;
+    for (const s of [chain.left, chain.right]) {
+      const lift = s.elbowTarget[1] - s.elbowRaw[1];
+      let prev = -Infinity;
+      for (let y = 0.9; y < 1.45; y += 0.002) {
+        const yy = y + capWeight(s, y) * lift;
+        assert.ok(yy > prev, `fold at y=${y.toFixed(3)}`);
+        prev = yy;
+      }
+      const { rh } = seatedHead(s);
+      for (const k of [0.3, 0.6, 1]) {
+        let pr = -Infinity;
+        for (let r = rh; r < 0.12; r += 0.001) {
+          const r2 = rh + (r - rh) * capFactor(k, r);
+          assert.ok(r2 > pr, `radial fold k=${k} r=${r}`);
+          pr = r2;
+        }
+      }
+    }
+  });
+  it("re-attaches pectoralis major and latissimus insertions to the seated humerus after the envelope seat", () => {
+    const fat = parseHraOrgans(buf("fat/fat.bin"), json("fat/fat.meta.json") as OrgansMeta);
+    const env = seatMusclesInsideEnvelope(muscles, skin, fat).muscles;
+    const fin = reattachHumeralInsertions(env, muscles0, chain);
+    for (const side of ["L", "R"] as const) {
+      const H0 = boneBy(bones0, side === "L" ? "left humerus" : "right humerus"), H = humOf(side);
+      const near = (P: Float32Array, e: { v0: number; verts: number }, x: number, y: number, z: number) => {
+        let m = Infinity;
+        for (let k = 0; k < e.verts; k++) { const o = (e.v0 + k) * 3; m = Math.min(m, Math.hypot(P[o]! - x, P[o + 1]! - y, P[o + 2]! - z)); }
+        return m;
+      };
+      for (const id of ["pectoralis_major", "latissimus_dorsi"]) {
+        const e = muscles0.catalog.find((m) => m.id === id + (side === "L" ? "_l" : "_r"))!;
+        let n = 0;
+        for (let i = 0; i < e.verts; i++) {
+          const o = (e.v0 + i) * 3, P = muscles0.positions;
+          const d0 = near(bones0.positions, H0, P[o]!, P[o + 1]!, P[o + 2]!);
+          if (d0 > 0.008) continue;
+          n++;
+          const d1 = near(bones.positions, H, fin.positions[o]!, fin.positions[o + 1]!, fin.positions[o + 2]!);
+          assert.ok(d1 <= d0 + 0.0015, `${e.id}: insertion ${(d1 * 1000).toFixed(1)} mm from the humerus (packed ${(d0 * 1000).toFixed(1)})`);
+        }
+        assert.ok(n > 20, `${e.id} insertion sample ${n}`);
+      }
+    }
+  });
+});
+
+describe("hand clear of the thigh", () => {
+  it("puts no hand-bone vertex inside (or within 10 mm of) the femur, nor inside the thigh skin", () => {
+    const primary = (i: number) => {
+      let b = 0, w = -1;
+      for (let k = 0; k < 4; k++) { const wk = skin.skinWeight[i * 4 + k]!; if (wk > w) { w = wk; b = k; } }
+      return SKIN_BONES[skin.skinIndex[i * 4 + b]!];
+    };
+    for (const side of ["L", "R"] as const) {
+      const fem = bones.catalog.find((b) => b.fma === (side === "L" ? "FMA24475" : "FMA24474"))!;
+      const F: number[] = [];
+      for (let i = 0; i < fem.verts; i++) for (let k = 0; k < 3; k++) F.push(bones.positions[(fem.v0 + i) * 3 + k]!);
+      const thigh = makeMeshSdf(skin.positions, skin.indices, skin.normals, 0.01, (t) => {
+        for (let k = 0; k < 3; k++) { const j = primary(skin.indices[t * 3 + k]!); if (j === `hip${side}` || j === `knee${side}`) return true; }
+        return false;
+      });
+      let minF = Infinity, minT = Infinity;
+      for (const b of bones.catalog) {
+        if (b.joint !== `wrist${side}`) continue;
+        for (let i = 0; i < b.verts; i++) {
+          const o = (b.v0 + i) * 3, x = bones.positions[o]!, y = bones.positions[o + 1]!, z = bones.positions[o + 2]!;
+          for (let j = 0; j < F.length; j += 3) minF = Math.min(minF, Math.hypot(x - F[j]!, y - F[j + 1]!, z - F[j + 2]!));
+          minT = Math.min(minT, thigh(x, y, z).d);
+        }
+      }
+      assert.ok(minF > 0.01, `${side} hand bone ${(minF * 1000).toFixed(1)} mm from the femur`);
+      assert.ok(minT > 0, `${side} hand bone ${(minT * 1000).toFixed(1)} mm inside the thigh skin`);
     }
   });
 });
@@ -237,12 +363,6 @@ describe("arm chain seat", () => {
       const d = signedMm(bones, b);
       // Known residual: the trapezium at the thumb base pokes ~6–7 mm.
       assert.ok(q(d, 0.9) < 8, `${b.english} p90 ${q(d, 0.9).toFixed(1)} mm`);
-    }
-  });
-  it("lifts the humeral head no more than 10 mm through the shoulder skin", () => {
-    for (const name of ["left humerus", "right humerus"]) {
-      const d = signedMm(bones, boneBy(bones, name), 1);
-      assert.ok(q(d, 1) < 10, `${name} max ${q(d, 1).toFixed(1)} mm`);
     }
   });
   it("chooses mirrored hand twists and keeps the forearm pronation physiological", () => {
