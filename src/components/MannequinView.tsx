@@ -62,6 +62,7 @@ import { concatOrgans, COSTAL_POLYGON_OFFSET, isCostalCartilageId, loadCostalCar
 import { seatKidneys } from "@/model/kidney-seat";
 import { seatRetroperitoneum } from "@/model/retro-organs-seat";
 import { seatLatissimusBehindCrest } from "@/model/lat-crest-seat";
+import { seatGluteusOnCrest } from "@/model/gluteal-crest-seat";
 import { alignRibEndsToSternum, applyWallFieldsToMuscles, fitChestWallInSkin, seatPectoralsOnChestWall, type WallField } from "@/model/chest-wall-seat";
 import { attachBp3dHandIntrinsics, loadBp3dHandIntrinsics } from "@/model/bp3d-hand-intrinsics";
 import { attachHraFat, loadHraFat } from "@/model/hra-fat";
@@ -1535,7 +1536,9 @@ export function MannequinView() {
           // Psoas major and quadratus lumborum: official meshes carried onto the seated T12–L5, pelvis and femur.
           const iliopsoas = spineSeat && skeletonData ? seatIliopsoasOnSpine(muscleData, sheeted, await skeletonPromise, skeletonData) : sheeted;
           // Latissimus lumbar part back behind the seated posterior iliac crest (was in front of it, over the psoas).
-          const latSeated = spineSeat && skeletonData ? seatLatissimusBehindCrest(iliopsoas, skeletonData, mhSkinData ?? undefined) : iliopsoas;
+          const latCrest = spineSeat && skeletonData ? seatLatissimusBehindCrest(iliopsoas, skeletonData, mhSkinData ?? undefined) : iliopsoas;
+          // Gluteus maximus' upper border up to the seated posterior iliac crest (Gray 1918 origin): no psoas through the gap from behind.
+          const latSeated = spineSeat && skeletonData ? seatGluteusOnCrest(latCrest, skeletonData) : latCrest;
           // Sternocleidomastoid heads on the manubrium/clavicle, its end on the mastoid, inside the skin.
           // Intercostals follow the chest wall; pectoralis minor/major in front of ribs, cartilages and sternum.
           const chestSeated = chestWall && skeletonData && mhSkinData
