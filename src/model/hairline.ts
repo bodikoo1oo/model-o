@@ -181,6 +181,12 @@ export const HAIRLINE_SMOOTH_PASSES = 10;
 /** Extra smoothing past this azimuth (rad), weighted in over 20°. */
 export const HAIRLINE_SIDE_FROM = (35 * Math.PI) / 180;
 export const HAIRLINE_SIDE_PASSES = 30;
+/** Sideburn dip in front of the ear: centre azimuth, width (rad), and its
+ *  largest depth (rad of elevation); the actual depth is the gap down to the
+ *  sideburn cards' common edge there. */
+export const HAIRLINE_SIDEBURN_THETA = (78 * Math.PI) / 180;
+export const HAIRLINE_SIDEBURN_SIGMA = (20 * Math.PI) / 180;
+export const HAIRLINE_SIDEBURN_MAX = (5 * Math.PI) / 180;
 export const HAIRLINE_CONTOUR_DROP_M = 0.002;
 export const HAIRLINE_SNAP_MAX_M = 0.025;
 export const HAIRLINE_SNAP_FALLOFF_M = 0.05;
@@ -194,6 +200,16 @@ export const HAIR_STRAND_LUM = [0.019, 0.084] as const;
  *  dark gaps (low texture luminance) start up to this far into the band, the
  *  lit strands at C; alpha then eases out to 1 at HAIRLINE_SOFT_M. */
 export const HAIR_STRAND_BREAK = 0.4;
+/** Uneven hairline: the line moves by up to ± this (m) along the scalp. */
+export const HAIRLINE_IRREG_M = 0.0035;
+/** Where the coarse sample is read in the official ponytail01 diffuse:
+ *  u = U0 + θ·dU (θ in rad, so u stays in 0.07–0.37 over ±120°), v (three's
+ *  flipped v; image row 40 % from the top), all inside the opaque cap wing. */
+export const HAIRLINE_IRREG_UV = [0.22, 0.14 / 2.1, 0.6] as const;
+/** Mip level of that sample (64 px for the 1024 px texture): a ~4 cm wave. */
+export const HAIRLINE_IRREG_LOD = 4;
+/** Linear luminance p10 / p90 along that row at that mip. */
+export const HAIRLINE_IRREG_LUM = [0.036, 0.0822] as const;
 
 export type HairlineContour = {
   centre: [number, number, number];
@@ -269,6 +285,18 @@ export function hairlineContour(hair: ArrayLike<number>, skin: MakeHumanSkinData
   // Extra smoothing over the temple → ear → nape stretch; ends extrapolate.
   const at = (a: number[], k: number) => (k < 0 ? 2 * a[0] - a[-k] : k >= N ? 2 * a[N - 1] - a[2 * (N - 1) - k] : a[k]);
   for (let p = 0; p < HAIRLINE_SIDE_PASSES; p++) e = e.map((v, k) => v + wSide(k) * ((at(e, k - 1) + 2 * v + at(e, k + 1)) / 4 - v));
+  // Sideburn: the rounded arc ran above the sideburn cards and left the
+  // temple in front of the ear bare. Where those cards reach lower, the line
+  // dips down to them (a smooth bump, HAIRLINE_SIDEBURN_SIGMA wide) — only as
+  // far as the cards go, never below them.
+  {
+    const k0 = Math.round((TH - HAIRLINE_SIDEBURN_THETA) / D), k1 = N - 1 - k0;
+    const dip = Math.max(0, Math.min(HAIRLINE_SIDEBURN_MAX, e[k0] - (side[k0] + side[k1]) / 2));
+    e = e.map((v, k) => {
+      const th = Math.abs(-TH + k * D);
+      return v - dip * Math.exp(-(((th - HAIRLINE_SIDEBURN_THETA) / HAIRLINE_SIDEBURN_SIGMA) ** 2));
+    });
+  }
   const r = rN ? rSum / rN : 0.1;
   return { centre, phi: Float32Array.from(e, (v) => v - HAIRLINE_CONTOUR_DROP_M / r), thetaMax: TH, env: envOut };
 }
@@ -416,6 +444,14 @@ export function patchHairlineFade(mat: THREE.Material, c: HairlineContour): void
   float fk = clamp((th + ${f(c.thetaMax)}) / ${f(2 * c.thetaMax)}, 0.0, 1.0) * ${(N - 1).toFixed(1)};
   int k0 = int(min(floor(fk), ${(N - 2).toFixed(1)}));
   float phc = mix(uHairPhi[k0], uHairPhi[k0 + 1], fk - float(k0));
+  #ifdef USE_MAP
+    // Uneven edge: a coarse mip of the same hair texture, read along one row
+    // of the cap's painted area as the azimuth runs, moves the line up and
+    // down by a few mm (no new hair, no noise texture).
+    float lowL = dot(textureLod(map, vec2(${f(HAIRLINE_IRREG_UV[0])} + th * ${f(HAIRLINE_IRREG_UV[1])}, ${f(HAIRLINE_IRREG_UV[2])}), ${HAIRLINE_IRREG_LOD.toFixed(1)}).rgb, vec3(0.2126, 0.7152, 0.0722));
+    float irr = clamp((lowL - ${f(HAIRLINE_IRREG_LUM[0])}) / ${f(HAIRLINE_IRREG_LUM[1] - HAIRLINE_IRREG_LUM[0])}, 0.0, 1.0) * 2.0 - 1.0;
+    phc -= irr * ${f(HAIRLINE_IRREG_M)} / max(length(d), 0.05);
+  #endif
   float fade = clamp(length(d) * (ph - phc) / ${f(HAIRLINE_SOFT_M)}, 0.0, 1.0);
   #ifdef USE_MAP
     float lum = dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));

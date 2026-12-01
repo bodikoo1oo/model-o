@@ -90,6 +90,9 @@ export const HAIR_POLYGON_OFFSET = -1;
  *  glowed (shot int-body-face). A diffuse multiplier and a rougher, dimmer
  *  specular keep the whites below the face skin's brightness. */
 export const EYE_TINT = 0xd8d2cc;
+/** Cornea glint: clear coat strength and roughness on the eyeball. */
+export const EYE_CLEARCOAT = 1;
+export const EYE_CLEARCOAT_ROUGHNESS = 0.1;
 
 /** Display materials per proxy. Hair colour is the official MakeHuman
  *  diffuse texture; only alpha handling and roughness are set here. */
@@ -118,7 +121,10 @@ export function materialFor(id: HeadProxyId, map: THREE.Texture): THREE.MeshStan
         polygonOffsetUnits: -2,
       });
     case "eyes":
-      return new THREE.MeshStandardMaterial({ ...common, color: EYE_TINT, roughness: 0.34, envMapIntensity: 0.45 });
+      // The cornea is the eyeball's own outer surface here (MH's low-poly
+      // eye proxy has no separate cornea mesh): a clear coat on it gives the
+      // wet glint from the key light that the matte eyes lacked.
+      return new THREE.MeshPhysicalMaterial({ ...common, color: EYE_TINT, roughness: 0.34, envMapIntensity: 0.45, clearcoat: EYE_CLEARCOAT, clearcoatRoughness: EYE_CLEARCOAT_ROUGHNESS });
   }
 }
 
