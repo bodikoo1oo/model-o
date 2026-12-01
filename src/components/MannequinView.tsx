@@ -65,6 +65,7 @@ import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMus
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
 import { applyShoulderCapToMuscles } from "@/model/shoulder-cap";
 import { smoothGirdleEnvelope } from "@/model/girdle-envelope-smooth";
+import { seatSerratusOnRibs } from "@/model/serratus-rib-seat";
 import { applyScapulaSeatToMuscles, applyScapulaSeatToSkeleton, computeScapulaSeat, type ScapulaSeat } from "@/model/scapula-seat";
 import { computeArmChainSeat, applyArmChainSeatToSkeleton, applyArmChainSeatToMuscles, applyArmChainSeatToOrgans, applyArmSleeveToMuscles, reattachHumeralInsertions, type ArmChainSeat } from "@/model/arm-chain-seat";
 import { loadOfficialHandBones, withOfficialHandBones, withOfficialHandIntrinsics } from "@/model/official-hand-bones";
@@ -1486,7 +1487,9 @@ export function MannequinView() {
           if (mhSkinData) finishLegMuscles(handSeated, enveloped, mhSkinData, legPipeline);
           // Shoulder girdle: the envelope column steps and the insertion re-attach
           // become one smooth displacement field (no torn sheets or spikes).
-          const seated = handSeat ? smoothGirdleEnvelope(handSeated, reattachHumeralInsertions(enveloped, wrapped, handSeat)) : enveloped;
+          const girdled = handSeat ? smoothGirdleEnvelope(handSeated, reattachHumeralInsertions(enveloped, wrapped, handSeat)) : enveloped;
+          // Serratus anterior back onto the seated ribs (it floated 19–40 mm off).
+          const seated = spineSeat && skeletonData ? seatSerratusOnRibs(girdled, skeletonData) : girdled;
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
