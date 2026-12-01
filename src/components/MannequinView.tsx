@@ -1556,7 +1556,7 @@ export function MannequinView() {
           const armFlexed = handSeat && skeletonData && mhSkinData ? reattachPecInsertion(seatArmFlexors(deltoidSeated, wrapped, skeletonData, handSeat, mhSkinData), wrapped, handSeat) : deltoidSeated;
           // Deltoid / trapezius / infraspinatus outer faces evened out under the skin (no angular steps from behind).
           // Trapezius / infraspinatus straight from the pack onto the seated axis and girdle (Gray 1918).
-          const sheetSeated = skeletonData && mhSkinData ? seatTrapAndInfra(armFlexed, wrapped, await skeletonPromise, skeletonData, mhSkinData) : armFlexed;
+          const sheetSeated = skeletonData && mhSkinData ? seatTrapAndInfra(armFlexed, muscleData, await skeletonPromise, skeletonData, mhSkinData) : armFlexed;
           const seated = mhSkinData ? smoothShoulderContour(sheetSeated, mhSkinData) : sheetSeated;
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
