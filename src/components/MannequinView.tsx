@@ -66,6 +66,7 @@ import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
 import { applyShoulderCapToMuscles } from "@/model/shoulder-cap";
 import { smoothGirdleEnvelope } from "@/model/girdle-envelope-smooth";
 import { seatSerratusOnRibs } from "@/model/serratus-rib-seat";
+import { smoothLumbarSheet } from "@/model/lumbar-sheet-smooth";
 import { applyScapulaSeatToMuscles, applyScapulaSeatToSkeleton, computeScapulaSeat, type ScapulaSeat } from "@/model/scapula-seat";
 import { computeArmChainSeat, applyArmChainSeatToSkeleton, applyArmChainSeatToMuscles, applyArmChainSeatToOrgans, applyArmSleeveToMuscles, reattachHumeralInsertions, type ArmChainSeat } from "@/model/arm-chain-seat";
 import { loadOfficialHandBones, withOfficialHandBones, withOfficialHandIntrinsics } from "@/model/official-hand-bones";
@@ -1489,7 +1490,10 @@ export function MannequinView() {
           // become one smooth displacement field (no torn sheets or spikes).
           const girdled = handSeat ? smoothGirdleEnvelope(handSeated, reattachHumeralInsertions(enveloped, wrapped, handSeat)) : enveloped;
           // Serratus anterior back onto the seated ribs (it floated 19–40 mm off).
-          const seated = spineSeat && skeletonData ? seatSerratusOnRibs(girdled, skeletonData) : girdled;
+          const ribSeated = spineSeat && skeletonData ? seatSerratusOnRibs(girdled, skeletonData) : girdled;
+          // Latissimus lumbar sheet: spread the L5 drop over the zone above the crest.
+          const sacralBase = spineSeat?.chain ? spineSeat.stations.find((s) => s.name === "sacral base")?.y ?? NaN : NaN;
+          const seated = smoothLumbarSheet(headFollowed, ribSeated, sacralBase, mhSkinData ?? undefined);
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);

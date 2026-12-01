@@ -117,8 +117,6 @@ export type SpineSeat = {
   dzTip: Float32Array;
   dzFront: Float32Array;
   dy: Float32Array;
-  /** y shift behind the spinous tips (spread; see computeSpineSeat). */
-  dyPost: Float32Array;
   anchor: Float32Array;
   /** T6–L5 rigid poses on the curve down to the sacrum (null: not solved). */
   /** Iliac crest narrowing of the lateral fade (null: no hip bones). */
@@ -312,20 +310,7 @@ export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): 
     T.back[i] = hit.back ?? lerp(a.skinBack, b.skinBack);
     T.throat[i] = hit.front ?? lerp(a.skinFront, b.skinFront);
   }
-  // Behind the spinous tips (thoracolumbar fascia, latissimus aponeurosis)
-  // the y shift ramps in over SPINE_SEAT_POST_SPREAD_M above the sacral
-  // base (smoothstep, 0 at the base): L5 drops ~35 mm onto a sacrum that
-  // stays, and the column's own ramp packed that layer ~8× over the L5–S1
-  // gap into a dark horizontal band over the iliac crest (min Jacobian
-  // 0.03). Spread over the window the layer is compressed by < 2×; bones
-  // keep the exact chain.
-  const dyPost = new Float32Array(n);
-  const sb = chain ? raw.find((s) => s.name === "sacral base")!.y : -Infinity;
-  for (let i = 0; i < n; i++) {
-    const u = Math.min(1, Math.max(0, (y0 + i * step - sb) / SPINE_SEAT_POST_SPREAD_M));
-    dyPost[i] = T.dy[i]! * u * u * (3 - 2 * u);
-  }
-  return { stations: raw, y0, step, ...T, dyPost, chain, pin: chain ? pelvisPin(bones) : null };
+  return { stations: raw, y0, step, ...T, chain, pin: chain ? pelvisPin(bones) : null };
 }
 
 
@@ -339,8 +324,6 @@ export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): 
  *  chain. A lateral fade keeps x, so it cannot fold the (y, z) map; the
  *  slow height ramp keeps its y gradient small. Ilium medial edge at the
  *  crest top: |x| ≈ 57–73 mm on the packed MakeHuman pelvis. */
-/** Half window of the posterior-layer y-shift average (m). */
-export const SPINE_SEAT_POST_SPREAD_M = 0.15;
 export const SPINE_SEAT_PIN_X0 = 0.03;
 export const SPINE_SEAT_PIN_X1 = 0.075;
 export const SPINE_SEAT_CREST_RAMP = 0.1;
@@ -404,8 +387,7 @@ export function spineSeatYZ(seat: SpineSeat, x: number, y: number, z: number): [
   const throat = Math.max(L(seat.throat), front + 0.003);
   // Behind the midline back skin (the paraspinal skin bulges further back
   // than the spinal furrow) tissue still slides down with the column.
-  const dYp = L(seat.dyPost) * w;
-  if (z <= back) return [y + dYp, z];
+  if (z <= back) return [y + dY, z];
   if (z >= throat) return [y, z];
   const A = L(seat.anchor) * smooth((Math.abs(x) - 0.005) / 0.02);
   const spin = Math.min(L(seat.spin) + A, front - 0.002);
@@ -415,11 +397,8 @@ export function spineSeatYZ(seat: SpineSeat, x: number, y: number, z: number): [
   if (z < spin) {
     z2 = back + ((z - back) * (spinNew - back)) / Math.max(spin - back, 1e-6);
     // Behind the column the whole layer slides with it (a ramp to the
-    // back skin would shear against the AP squeeze and fold below L5),
-    // with the spread y shift (dyPost) blending to the column's dy at the tip.
+    // back skin would shear against the AP squeeze and fold below L5).
     a = 1;
-    const u = (z - back) / Math.max(spin - back, 1e-6);
-    return [y + dYp + (dY - dYp) * u * u * (3 - 2 * u), z2];
   } else if (z <= front) {
     z2 = spinNew + ((z - spin) * (frontNew - spinNew)) / Math.max(front - spin, 1e-6);
     a = 1;

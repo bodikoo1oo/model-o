@@ -27,6 +27,7 @@ import { seatMusclesInsideEnvelope } from "./muscle-envelope.ts";
 import { applyShoulderCapToMuscles, seatedHead } from "./shoulder-cap.ts";
 import { smoothGirdleEnvelope } from "./girdle-envelope-smooth.ts";
 import { seatSerratusOnRibs, ribPoints } from "./serratus-rib-seat.ts";
+import { smoothLumbarSheet } from "./lumbar-sheet-smooth.ts";
 import { makeMeshSdf } from "./mesh-sdf.ts";
 import { makePointGrid } from "./point-grid.ts";
 import {
@@ -77,7 +78,8 @@ before(async () => {
     const enveloped = seatMusclesInsideEnvelope(handSeated, skin, fat).muscles;
     finishLegMuscles(handSeated, enveloped, skin, legSeated.legs);
     const girdled = smoothGirdleEnvelope(handSeated, reattachHumeralInsertions(enveloped, wrapped, arm));
-    const seated = seatSerratusOnRibs(girdled, bones);
+    const sacralBase = spineSeat.chain ? spineSeat.stations.find((s) => s.name === "sacral base")?.y ?? NaN : NaN;
+    const seated = smoothLumbarSheet(pre, seatSerratusOnRibs(girdled, bones), sacralBase, skin);
     C = { skin, arm, seat, bonesBefore, bones, raw, fingered, seated, pre, girdled };
   } finally {
     globalThis.fetch = realFetch;
@@ -184,7 +186,10 @@ describe("shoulder girdle on the integrated chain", () => {
     // Measured from the finger-seated muscles: the head/spine steps before
     // that are not part of this seat.
     for (const id of ["pectoralis_major", "deltoid", "pectoralis_minor", "serratus_anterior", "subclavius", "trapezius", "latissimus_dorsi"]) for (const s of ["l", "r"]) {
-      const v = stretch(C.raw, C.fingered.positions, C.seated.positions, `${id}_${s}`);
+      // The latissimus lumbar smoothing undoes the spine seat's packing over
+      // the crest, so it is measured from before the spine seat.
+      const from = id === "latissimus_dorsi" ? C.pre : C.fingered;
+      const v = stretch(C.raw, from.positions, C.seated.positions, `${id}_${s}`);
       assert.ok(v < 2.5, `${id}_${s} p99.9 stretch ${v.toFixed(2)}`);
     }
   });
@@ -235,7 +240,7 @@ describe("shoulder girdle on the integrated chain", () => {
     }
   });
 
-  it("latissimus lumbar sheet: no packed band over the iliac crest (vertical edge ratio p01 ≥ 0.35)", () => {
+  it("latissimus lumbar sheet: no packed band over the iliac crest (vertical edge ratio p01 ≥ 0.5)", () => {
     for (const id of ["latissimus_dorsi_l", "latissimus_dorsi_r"]) {
       const e = C.raw.catalog.find((m) => m.id === id)!;
       const rs: number[] = [];
@@ -248,7 +253,7 @@ describe("shoulder girdle on the integrated chain", () => {
         rs.push(Math.abs(C.seated.positions[a + 1]! - C.seated.positions[b + 1]!) / dy0);
       }
       rs.sort((x, y) => x - y);
-      assert.ok(rs[Math.floor(rs.length * 0.01)]! >= 0.35, `${id}: p01 ${rs[Math.floor(rs.length * 0.01)]!.toFixed(2)} (column ramp gave 0.03)`);
+      assert.ok(rs[Math.floor(rs.length * 0.01)]! >= 0.5, `${id}: p01 ${rs[Math.floor(rs.length * 0.01)]!.toFixed(2)} (column ramp gave 0.03)`);
     }
   });
 });
