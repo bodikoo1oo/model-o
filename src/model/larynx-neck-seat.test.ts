@@ -230,6 +230,39 @@ describe("larynx and neck layers after the neck shell seat", () => {
     }
   });
 
+  it("epiglottis in the oropharynx, not the oral cavity: tip at C3, behind the base of the tongue (vallecula) with the aryepiglottic folds", () => {
+    // Swiss Dent J 2020 (CBCT review, pharyngocervical region): tip of the
+    // epiglottis at C3; the oropharynx (epiglottis, aryepiglottic folds)
+    // lies posterior to the oral cavity and the tongue. AAL (U Minnesota):
+    // the epiglottis projects behind the base of the tongue, vallecula
+    // between them.
+    let tip = -Infinity, c3lo = Infinity, c3hi = -Infinity;
+    each(cart, /^epiglottis/, (_x, y) => { tip = Math.max(tip, y); });
+    for (const b of bones.catalog) {
+      if (b.english !== "third cervical vertebra") continue;
+      for (let i = 0; i < b.verts; i++) { const y = bones.positions[(b.v0 + i) * 3 + 1]; c3lo = Math.min(c3lo, y); c3hi = Math.max(c3hi, y); }
+    }
+    assert.ok(tip >= c3lo && tip <= c3hi, `epiglottis tip y ${(tip * 1000).toFixed(1)} vs C3 ${(c3lo * 1000).toFixed(1)}-${(c3hi * 1000).toFixed(1)} mm`);
+    // Back of the tongue (genioglossus + hyoglossus, |x| < 15 mm) per 6 mm band.
+    const band = (y: number) => Math.floor(y / 0.006);
+    const tongueBack = new Map<number, number>();
+    each(muscles, /^(genioglossus|hyoglossus)_[lr]$/, (x, y, z) => {
+      if (Math.abs(x) >= 0.015) return;
+      tongueBack.set(band(y), Math.min(tongueBack.get(band(y)) ?? Infinity, z));
+    });
+    let n = 0, worst = Infinity;
+    const check = (x: number, y: number, z: number) => {
+      const tb = tongueBack.get(band(y));
+      if (tb == null) return;
+      n++;
+      worst = Math.min(worst, tb - z);
+    };
+    each(cart, /^epiglottis/, check);
+    each(muscles, /^aryepiglotticus_[lr]$/, check);
+    assert.ok(n > 100, `epiglottis/aryepiglottic verts at tongue height ${n}`);
+    assert.ok(worst >= 0.005, `closest epiglottis/aryepiglottic vertex ${(worst * 1000).toFixed(1)} mm behind the back of the tongue (vallecula >= 5 mm)`);
+  });
+
   it("SCM: sternal head on the manubrium, clavicular head on the clavicle, end on the mastoid (median ≤ 3 mm), ≤ 1 % > 1 mm outside the skin, no folds", () => {
     const depth = skinDepthSampler(skin, 1.2, 1.62);
     for (const m of scm.catalog) {
