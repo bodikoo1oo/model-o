@@ -1,0 +1,12 @@
+{
+  "source": "ANSUR II women, public working data, n=1986, Gordon et al. 2014, NATICK/TR-15/007 (female.csv). iliocristaleheight 995.73 \u00b1 49.69 mm; trochanterionheight 845.35 \u00b1 44.68 mm; stature 1628.47 \u00b1 64.20 mm.",
+  "note": "Piecewise y-map that raises the pelvis and lengthens the femurs so the displayed iliocristale meets the ANSUR II mean, keeps the knees/feet and the suprasternale / crown fixed, and compresses the abdomen between the raised crest and the jugular notch. Landmarks 'knee', 'hip_joint', 'iliocristale' are measured on the unmapped displayed mannequin (abe8ffb / d2d5f7c skin, seated bones). suprasternale is the ANSUR II female mean (n=1986). Shared by src/model/vertical-remap.ts and scripts/vertical_remap.py. chestheight is recorded for reference (ANSUR II mean) but is not a knot: compressing only up to chestheight over-squashed the IMF.",
+  "units": "m",
+  "knee": 0.4608,
+  "hip_joint": 0.80224,
+  "iliocristale": 0.94912,
+  "suprasternale": 1.31651,
+  "iliocristale_target": 0.99573,
+  "delta": 0.04661,
+  "chestheight": 1.17164
+}
