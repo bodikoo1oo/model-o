@@ -35,7 +35,7 @@ export const URETER_STEP_M = 0.004;
 type V3 = [number, number, number];
 const s = LINE_STEP_M;
 
-export type RetroReport = { shifts: Record<string, V3>; soft: Record<string, string[]>; colonPress: { iterations: number; sources: number[]; maxMm: number; moved: number }; colonRounds: { kidney: string; dir: V3; mm: number; overlap: number }[]; ureters: Record<string, { hilum: V3; brim: V3; end: V3; lengthBefore: number; lengthAfter: number }> };
+export type RetroReport = { shifts: Record<string, V3>; soft: Record<string, string[]>; colonPress: { iterations: number; sources: number[]; maxMm: number; moved: number }; colonRounds: { kidney: string; dir: V3; mm: number; overlap: number }[]; colonShift: { kidney: string; dir: V3; mm: number; overlap: [number, number]; stretch: number }[]; ureters: Record<string, { hilum: V3; brim: V3; end: V3; lengthBefore: number; lengthAfter: number }> };
 
 type Solids = Map<number, [number, number][]>;
 function solidsOf(list: { pos: ArrayLike<number>; idx: ArrayLike<number>; v0: number; verts: number; name: string }[]): Solids {
@@ -291,7 +291,8 @@ export function seatUreters(organs: OrgansData, muscles: MusclesData, bones: Ske
 
 export function seatRetroperitoneum(organs: OrgansData, muscles: MusclesData, bones: SkeletonData, report?: Partial<RetroReport>): OrgansData {
   const pelvis = seatPelvicOrgans(organs, muscles, bones, report);
-  const cleared = pressColonOffKidneys(clearOrgansOffKidneys(pelvis, muscles, bones, CLEAR_IDS, report), muscles, bones, report);
+  const off = clearOrgansOffKidneys(pelvis, muscles, bones, CLEAR_IDS, report);
+  const cleared = shiftAscendingColon(pressColonOffKidneys(off, muscles, bones, report), off, muscles, bones, report);
   // The ureters' bladder ends go with the bladder.
   return seatUreters(cleared, muscles, bones, report, report?.shifts?.bladder);
 }
@@ -406,3 +407,79 @@ function faceNormalRaw(P: ArrayLike<number>, I: ArrayLike<number>, t: number): V
   const u: V3 = [P[b]! - P[a]!, P[b + 1]! - P[a + 1]!, P[b + 2]! - P[a + 2]!], v: V3 = [P[c]! - P[a]!, P[c + 1]! - P[a + 1]!, P[c + 2]! - P[a + 2]!];
   return cross(u, v);
 }
+
+/**
+ * Where the press leaves the colon in a kidney (the right one: the press stops at the stretch
+ * limit), the ascending colon and hepatic flexure are moved as one piece. They lie in front of and
+ * lateral to the right kidney (OpenStax A&P 2e §23.5, CC BY 4.0; Gray 1918: the ascending colon
+ * "in front of the lower and lateral part of the right kidney"), so the move is anterolateral.
+ * Weight 1 over the contact box (x / y extent of the press patch) and everything lateral of it,
+ * smoothstep fades of ASC_FADE_MEDIAL_M into the transverse colon, ASC_FADE_UP_M up the flexure and
+ * ASC_FADE_DOWN_M down to the caecum. Direction: ASC_ANGLES (degrees from lateral toward forward) ×
+ * ASC_UP (upward component), distance ASC_STEP_M .. ASC_MAX_M; least overlap, then least distance,
+ * with edges ≤ ASC_MAX_STRETCH (1.6, the user-allowed local translation of the
+ * ascending segment + hepatic flexure; the transition into the transverse colon takes the stretch) × the HRA colon and no colon vertex newly inside psoas, QL,
+ * iliacus, the hip bones, small intestine, liver or the other kidney (z-line point tests).
+ */
+export const ASC_FADE_MEDIAL_M = 0.14;
+export const ASC_FADE_UP_M = 0.14;
+export const ASC_FADE_DOWN_M = 0.06;
+export const ASC_ANGLES = [30, 35, 40, 45, 50, 55, 60, 65, 70] as const;
+export const ASC_UP = [0, 0.1, 0.2, 0.3, 0.4] as const;
+export const ASC_STEP_M = 0.002;
+export const ASC_MAX_M = 0.06;
+export const ASC_MAX_STRETCH = 1.6;
+export function shiftAscendingColon(organs: OrgansData, reference: OrgansData, muscles: MusclesData, bones: SkeletonData, report?: Partial<RetroReport>, id = "large_intestine"): OrgansData {
+  const e = organs.catalog.find((o) => o.id === id);
+  if (!e) return organs;
+  let positions = organs.positions;
+  const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+  const cv = (P: Float32Array, j: number): V3 => [P[(e.v0 + j) * 3]!, P[(e.v0 + j) * 3 + 1]!, P[(e.v0 + j) * 3 + 2]!];
+  const colonMesh = (P: Float32Array): Mesh => ({ name: id, pos: P, idx: organs.indices.subarray(e.i0, e.i0 + e.indices), v0: e.v0, verts: e.verts });
+  const I = organs.indices.subarray(e.i0, e.i0 + e.indices), edges: [number, number, number][] = [];
+  for (let f = 0; f < I.length; f += 3) for (let k = 0; k < 3; k++) { const a = I[f + k]!, b = I[f + (k + 1) % 3]!; if (a < b) { const l = len(sub(cv(reference.positions, a), cv(reference.positions, b))); if (l > 1e-6) edges.push([a, b, l]); } }
+  const stretch = (P: Float32Array) => { let w = 0; for (const [a, b, l] of edges) w = Math.max(w, len(sub(cv(P, a), cv(P, b))) / l); return w; };
+  for (const kidId of KIDNEY_IDS) {
+    const km = organMesh(organs, kidId);
+    if (!km) continue;
+    const kSol = lineSolids(km), kv: V3[] = [];
+    for (let i = km.v0; i < km.v0 + km.verts; i++) kv.push([organs.positions[i * 3]!, organs.positions[i * 3 + 1]!, organs.positions[i * 3 + 2]!]);
+    const overlap = (P: Float32Array): [number, number] => { const cs = lineSolids(colonMesh(P)); let a = 0, b = 0; for (let j = 0; j < e.verts; j++) if (inSolid(kSol, cv(P, j))) a++; for (const q of kv) if (inSolid(cs, q)) b++; return [a, b]; };
+    const o0 = overlap(positions);
+    if (o0[0] + o0[1] === 0) continue;
+    const cs0 = lineSolids(colonMesh(positions)), kIn = kv.filter((q) => inSolid(cs0, q));
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let j = 0; j < e.verts; j++) {
+      const p = cv(positions, j);
+      if (!inSolid(kSol, p) && !kIn.some((q) => len(sub(p, q)) < PRESS_NEAR_M)) continue;
+      x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]);
+    }
+    const side = Math.sign((x0 + x1) / 2) || 1, medial = side > 0 ? x0 : x1;
+    const w = new Float32Array(e.verts);
+    for (let j = 0; j < e.verts; j++) {
+      const [x, y] = cv(positions, j);
+      w[j] = smooth(1 + (side * (x - medial)) / ASC_FADE_MEDIAL_M) * smooth(1 + (y - y0) / ASC_FADE_DOWN_M) * smooth(1 + (y1 - y) / ASC_FADE_UP_M);
+    }
+    const others = [...present(bilateral(["psoas_major", "quadratus_lumborum", "iliacus"]).map((x) => musMesh(muscles, x))), ...present(["left hip bone", "right hip bone"].map((n) => boneMesh(bones, n))), ...present(["small_intestine", "liver", ...KIDNEY_IDS.filter((k) => k !== kidId)].map((x) => organMesh(organs, x)))].map((m) => lineSolids(m));
+    const was = others.map((ws) => Uint8Array.from({ length: e.verts }, (_, j) => (inSolid(ws, cv(positions, j)) ? 1 : 0)));
+    const moved = (u: V3, tt: number) => { const P = positions.slice(); for (let j = 0; j < e.verts; j++) if (w[j]! > 0) for (let c = 0; c < 3; c++) P[(e.v0 + j) * 3 + c] += u[c]! * tt * w[j]!; return P; };
+    const newHits = (P: Float32Array, tt: number) => others.some((ws, k) => { for (let j = 0; j < e.verts; j++) if (w[j]! * tt > 5e-4 && !was[k]![j] && inSolid(ws, cv(P, j))) return true; return false; });
+    let best: { u: V3; tt: number; o: [number, number]; st: number } | null = null;
+    for (const ang of ASC_ANGLES) for (const up of ASC_UP) {
+      const a = (ang * Math.PI) / 180, u = norm([side * Math.cos(a), up, Math.sin(a)]);
+      for (let tt = ASC_STEP_M; tt <= ASC_MAX_M + 1e-9; tt += ASC_STEP_M) {
+        const P = moved(u, tt), st = stretch(P);
+        if (st > ASC_MAX_STRETCH) break;
+        if (newHits(P, tt)) continue;
+        const o = overlap(P);
+        if (!best || o[0] + o[1] < best.o[0] + best.o[1] || (o[0] + o[1] === best.o[0] + best.o[1] && tt < best.tt)) best = { u, tt, o, st };
+        if (o[0] + o[1] === 0) break;
+      }
+    }
+    if (!best || best.o[0] + best.o[1] >= o0[0] + o0[1]) continue;
+    positions = moved(best.u, best.tt);
+    if (report) (report.colonShift ??= []).push({ kidney: kidId, dir: best.u, mm: best.tt * 1000, overlap: best.o, stretch: best.st });
+  }
+  return positions === organs.positions ? organs : { ...organs, positions };
+}
+

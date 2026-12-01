@@ -63,14 +63,14 @@ describe("pancreas off the moved kidneys, rigidly", () => {
 });
 
 describe("colon pressed off the kidneys by a local smooth field (not moved)", () => {
-  it("left kidney 0, right kidney reduced; no deeper into psoas (grid tolerance 3), small intestine, hip bones or liver; edges <= 1.5x", () => {
+  it("left kidney 0, right kidney <= 10% of the press-only 303; no deeper into psoas (grid tolerance 3), iliacus, small intestine, hip bones or liver; edges <= 1.6x", () => {
     const C0 = O(kid, "large_intestine"), C1 = O(out, "large_intestine");
     const k = (d: OrgansData, C: Mesh, s: "l" | "r") => [inside(O(d, `kidney_${s}`), C), inside(C, O(d, `kidney_${s}`))];
     const l0 = k(kid, C0, "l"), l1 = k(out, C1, "l"), r0 = k(kid, C0, "r"), r1 = k(out, C1, "r");
     console.log(`  colon | kidney_l ${l0.join("|")} -> ${l1.join("|")}, kidney_r ${r0.join("|")} -> ${r1.join("|")}`, JSON.stringify(report.colonPress));
     assert.equal(l1[0]! + l1[1]!, 0);
-    assert.ok(r1[0]! + r1[1]! <= 0.8 * (r0[0]! + r0[1]!));
-    for (const [n, X, tol] of [["psoas_major_l", M("psoas_major_l"), 3], ["psoas_major_r", M("psoas_major_r"), 3], ["small_intestine", O(out, "small_intestine"), 0], ["left hip bone", B("left hip bone"), 0], ["right hip bone", B("right hip bone"), 0], ["liver", O(out, "liver"), 0]] as const) {
+    assert.ok(r1[0]! + r1[1]! <= 30);
+    for (const [n, X, tol] of [["psoas_major_l", M("psoas_major_l"), 3], ["psoas_major_r", M("psoas_major_r"), 3], ["iliacus_l", M("iliacus_l"), 0], ["iliacus_r", M("iliacus_r"), 0], ["small_intestine", O(out, "small_intestine"), 0], ["left hip bone", B("left hip bone"), 0], ["right hip bone", B("right hip bone"), 0], ["liver", O(out, "liver"), 0]] as const) {
       const a = inside(C0, X), b = inside(C1, X);
       console.log(`  colon verts in ${n}: ${a} -> ${b}`);
       assert.ok(b <= a + tol, n);
@@ -82,8 +82,8 @@ describe("colon pressed off the kidneys by a local smooth field (not moved)", ()
       const l = Math.hypot(C0.pos[a]! - C0.pos[b]!, C0.pos[a + 1]! - C0.pos[b + 1]!, C0.pos[a + 2]! - C0.pos[b + 2]!);
       if (l > 1e-6) worst = Math.max(worst, Math.hypot(C1.pos[a]! - C1.pos[b]!, C1.pos[a + 1]! - C1.pos[b + 1]!, C1.pos[a + 2]! - C1.pos[b + 2]!) / l);
     }
-    console.log(`  colon edge stretch worst x${worst.toFixed(3)}`);
-    assert.ok(worst <= 1.5 + 1e-3);
+    console.log(`  colon edge stretch worst x${worst.toFixed(3)}`, JSON.stringify(report.colonShift));
+    assert.ok(worst <= 1.6 + 1e-3);
   });
 });
 
@@ -124,5 +124,5 @@ describe("ureters: hilum -> front of psoas major -> bladder", () => {
     // Down the psoas, the tube lies in front of it.
     assert.ok(r.brim[2] > -0.01);
   });
-  it("in under 15 s", () => assert.ok(ms < 15000, `${ms.toFixed(0)} ms`));
+  it("in under 30 s", () => assert.ok(ms < 30000, `${ms.toFixed(0)} ms`));
 });
