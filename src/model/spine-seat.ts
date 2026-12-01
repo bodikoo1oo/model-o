@@ -12,7 +12,8 @@
  *  - Posterior: spinous-process-to-skin profile offset 13.5 mm in 10
  *    healthy young women (MRI + surface scan, oil-capsule centre 4 mm
  *    above the skin), i.e. 9.5 mm of skin/fat/ligament over the tips:
- *    Hackett et al., PLOS ONE 14(9):e0222453, 2019 (thoracolumbar).
+ *    Little et al., PLOS ONE 14(9):e0222453, 2019 (thoracolumbar; earlier
+ *    mis-cited here as "Hackett").
  *    Used for C6–T6 (vertebra prominens and thoracic tips are the
  *    superficial ones).
  *  - Anterior (reported only, see SPINE_SEAT_ANTERIOR_*): pretracheal
@@ -40,8 +41,9 @@ import type { MusclesData } from "./bp3d-muscles.ts";
 import type { OrgansData } from "./hra-organs.ts";
 import type { MakeHumanSkinData } from "./mh-skin.ts";
 import { pitchNeckAirway, seatNeckAirway, type NeckAirwayData } from "./neck-airway.ts";
+import { midSlice, rigid, s1Endplate, solveSpineChain, SPINE_CHAIN_NAMES, type ChainPose, type SpineChain } from "./spine-chain.ts";
 
-/** Skin/fat/ligament over the spinous tips (Hackett 2019: 13.5 − 4 mm). */
+/** Skin/fat/ligament over the spinous tips (Little 2019: 13.5 − 4 mm). */
 export const SPINE_SEAT_POSTERIOR_M = 0.0095;
 /** Pretracheal soft tissue at the thyroid isthmus (JCMA 2022 median). */
 export const SPINE_SEAT_PRETRACHEAL_M = 0.0091;
@@ -57,7 +59,7 @@ export const SPINE_STATIONS = [
   "fourth thoracic vertebra", "fifth thoracic vertebra", "sixth thoracic vertebra",
   "seventh thoracic vertebra", "eighth thoracic vertebra", "ninth thoracic vertebra",
   "tenth thoracic vertebra", "eleventh thoracic vertebra", "twelfth thoracic vertebra",
-  "first lumbar vertebra",
+  "first lumbar vertebra", "second lumbar vertebra", "third lumbar vertebra", "fourth lumbar vertebra", "fifth lumbar vertebra",
 ] as const;
 
 /** Stations whose dz is set by the cited posterior depth. */
@@ -93,6 +95,13 @@ export type SpineStation = {
   skinBack: number;
   skinFront: number;
   dz: number;
+  /** Chain stations (T6–L5, spine-chain.ts): z shift of the midline
+   *  spinous tip and body front, y shift of the body centre. */
+  dzTip: number;
+  dzFront: number;
+  dy: number;
+  /** Depth of the muscle anchor in front of the tip off the midline (m). */
+  anchor: number;
 };
 
 export type SpineSeat = {
@@ -105,6 +114,14 @@ export type SpineSeat = {
   front: Float32Array;
   back: Float32Array;
   throat: Float32Array;
+  dzTip: Float32Array;
+  dzFront: Float32Array;
+  dy: Float32Array;
+  anchor: Float32Array;
+  /** T6–L5 rigid poses on the curve down to the sacrum (null: not solved). */
+  /** Iliac crest narrowing of the lateral fade (null: no hip bones). */
+  pin: PelvisPin | null;
+  chain: SpineChain | null;
 };
 
 /* ---------------------------------------------------------- skin rays */
@@ -156,6 +173,20 @@ export function skinFrontBehind(ix: SkinRayIndex, x: number, y: number): { front
 
 /* ------------------------------------------------------------ stations */
 
+function canalBackAt(bones: SkeletonData, name: string): number | null {
+  try {
+    const S = midSlice(bones, name).sort((a, b) => a[1] - b[1]);
+    let g = 0, split = 0;
+    for (let i = 1; i < S.length; i++) if (S[i][1] - S[i - 1][1] > g) { g = S[i][1] - S[i - 1][1]; split = S[i - 1][1]; }
+    return split;
+  } catch { return null; }
+}
+
+/** Fraction of the tip → canal depth that off-midline muscle keeps in
+ *  front of the posterior squeeze (the erector gutter beside the
+ *  spinous processes), used below T6 where the chain moves the column. */
+export const SPINE_SEAT_GUTTER_FRACTION = 0.8;
+
 function vertebraStats(bones: SkeletonData, name: string) {
   const b = bones.catalog.find((c) => c.english === name);
   if (!b) return null;
@@ -177,7 +208,7 @@ function vertebraStats(bones: SkeletonData, name: string) {
 const RAY_X = 0.0013;
 
 export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): SpineSeat {
-  const ix = skinRayIndex(skin, 0.004);
+  const ix = skinRayIndex(skin, 0.004, 0.8, 1.56);
   const raw: SpineStation[] = [];
   for (const name of SPINE_STATIONS) {
     const st = vertebraStats(bones, name);
@@ -186,6 +217,7 @@ export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): 
     raw.push({
       name, y: st.y, zc: st.zc, spin: st.spin, front: st.front,
       skinBack: hit.back ?? st.spin - 0.03, skinFront: hit.front ?? st.front + 0.03, dz: 0,
+      dzTip: 0, dzFront: 0, dy: 0, anchor: 0,
     });
   }
   for (const s of raw) if (RULE.has(s.name)) s.dz = Math.min(0, s.skinBack + SPINE_SEAT_POSTERIOR_M - s.spin);
@@ -204,11 +236,62 @@ export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): 
     sm[k] = 0.25 * raw[k - 1].dz + 0.5 * raw[k].dz + 0.25 * raw[k + 1].dz;
   }
   raw.forEach((s, k) => (s.dz = sm[k] + 0));
+  for (const s of raw) { s.dzTip = s.dz; s.dzFront = s.dz; }
+  // T6–L5: rigid chain from the seated T6 down to the sacrum.
+  let chain: SpineChain | null = null;
+  const t6St = raw.find((s) => s.name === "sixth thoracic vertebra");
+  if (t6St && bones.catalog.some((c) => c.english === "sacrum")) {
+    const cache = new Map<number, number | null>();
+    const skinBack = (y: number) => {
+      const q = Math.round(y * 1000);
+      if (!cache.has(q)) cache.set(q, skinFrontBehind(ix, RAY_X, q / 1000).back);
+      return cache.get(q)!;
+    };
+    try {
+      chain = solveSpineChain(bones, t6St.dz, skinBack);
+    } catch (err) {
+      console.warn("spine chain failed, T7–L5 stay packed", err);
+    }
+  }
+  if (chain) {
+    const pose = new Map<string, ChainPose>(chain.poses.map((q) => [q.name, q]));
+    for (const s of raw) {
+      const q = pose.get(s.name);
+      if (!q) continue;
+      const b = bones.catalog.find((c) => c.english === s.name)!;
+      let tip: [number, number] = [0, Infinity], fr: [number, number] = [0, -Infinity];
+      for (let i = 0; i < b.verts; i++) {
+        const o = (b.v0 + i) * 3;
+        if (Math.abs(bones.positions[o]) >= 0.012) continue;
+        const z = bones.positions[o + 2];
+        if (z < tip[1]) tip = [bones.positions[o + 1], z];
+        if (z > fr[1]) fr = [bones.positions[o + 1], z];
+      }
+      s.dzTip = rigid(q, tip)[1] - tip[1];
+      s.dzFront = rigid(q, fr)[1] - fr[1];
+      s.dy = q.to[0] - q.from[0];
+      s.dz = q.to[1] - q.from[1];
+      const k = SPINE_CHAIN_NAMES.indexOf(s.name as (typeof SPINE_CHAIN_NAMES)[number]);
+      const canal = canalBackAt(bones, s.name);
+      if (k >= 1 && canal !== null) s.anchor = SPINE_SEAT_GUTTER_FRACTION * (canal - s.spin) * Math.min(1, k / 2);
+    }
+    // Pseudo-station on the (packed) sacral base: the field fades to zero there.
+    const s1 = s1Endplate(midSlice(bones, "sacrum"));
+    const l5 = raw.find((s) => s.name === "fifth lumbar vertebra")!;
+    const hit = skinFrontBehind(ix, RAY_X, s1.centre[0]);
+    raw.push({
+      name: "sacral base", y: s1.centre[0], zc: l5.zc, spin: l5.spin, front: l5.front,
+      skinBack: hit.back ?? l5.skinBack, skinFront: hit.front ?? l5.skinFront, dz: 0, dzTip: 0, dzFront: 0, dy: 0, anchor: l5.anchor,
+    });
+  }
   // Tables, 1 mm, bottom → top.
   const stations = raw.slice().sort((a, b) => a.y - b.y);
   const y0 = stations[0].y, y1 = stations[stations.length - 1].y, step = 0.001;
   const n = Math.ceil((y1 - y0) / step) + 1;
-  const T = { dz: new Float32Array(n), spin: new Float32Array(n), front: new Float32Array(n), back: new Float32Array(n), throat: new Float32Array(n) };
+  const T = {
+    dz: new Float32Array(n), spin: new Float32Array(n), front: new Float32Array(n), back: new Float32Array(n), throat: new Float32Array(n),
+    dzTip: new Float32Array(n), dzFront: new Float32Array(n), dy: new Float32Array(n), anchor: new Float32Array(n),
+  };
   for (let i = 0; i < n; i++) {
     const y = y0 + i * step;
     let k = 1;
@@ -217,13 +300,52 @@ export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): 
     const t = Math.min(1, Math.max(0, (y - a.y) / Math.max(b.y - a.y, 1e-6)));
     const lerp = (u: number, v: number) => u + t * (v - u);
     T.dz[i] = lerp(a.dz, b.dz);
+    T.dzTip[i] = lerp(a.dzTip, b.dzTip);
+    T.dzFront[i] = lerp(a.dzFront, b.dzFront);
+    T.dy[i] = lerp(a.dy, b.dy);
+    T.anchor[i] = lerp(a.anchor, b.anchor);
     T.spin[i] = lerp(a.spin, b.spin);
     T.front[i] = lerp(a.front, b.front);
     const hit = skinFrontBehind(ix, RAY_X, y);
     T.back[i] = hit.back ?? lerp(a.skinBack, b.skinBack);
     T.throat[i] = hit.front ?? lerp(a.skinFront, b.skinFront);
   }
-  return { stations: raw, y0, step, ...T };
+  return { stations: raw, y0, step, ...T, chain, pin: chain ? pelvisPin(bones) : null };
+}
+
+
+/* ---------------------------------------------------------- pelvis pin */
+
+/** Below the iliac crest the field narrows to the column between the
+ *  iliac wings: the lateral fade blends from FADE_X0/X1 (≥ CREST_RAMP
+ *  above the crest top) to PIN_X0/X1 at the crest top, so the gluteal,
+ *  oblique, latissimus and quadratus attachments on the (unmoved) crest
+ *  stay while the lumbar column and the muscles beside it follow the
+ *  chain. A lateral fade keeps x, so it cannot fold the (y, z) map; the
+ *  slow height ramp keeps its y gradient small. Ilium medial edge at the
+ *  crest top: |x| ≈ 57–73 mm on the packed MakeHuman pelvis. */
+export const SPINE_SEAT_PIN_X0 = 0.03;
+export const SPINE_SEAT_PIN_X1 = 0.075;
+export const SPINE_SEAT_CREST_RAMP = 0.1;
+
+export interface PelvisPin { crestY: number }
+
+/** Iliac crest top (max y of the hip bones), null without hip bones. */
+export function pelvisPin(bones: SkeletonData): PelvisPin | null {
+  const hips = bones.catalog.filter((c) => /^(left|right) hip bone$/.test(c.english));
+  if (!hips.length) return null;
+  let crestY = -Infinity;
+  for (const b of hips) for (let i = 0; i < b.verts; i++) crestY = Math.max(crestY, bones.positions[(b.v0 + i) * 3 + 1]);
+  return { crestY };
+}
+
+/** Lateral field weight at (x, y) with the crest narrowing. */
+export function pinnedLateralWeight(pin: PelvisPin | null, x: number, y: number): number {
+  if (!pin) return lateralWeight(x);
+  const b = smooth((y - pin.crestY) / SPINE_SEAT_CREST_RAMP);
+  const x0 = SPINE_SEAT_PIN_X0 + b * (SPINE_SEAT_FADE_X0 - SPINE_SEAT_PIN_X0);
+  const x1 = SPINE_SEAT_PIN_X1 + b * (SPINE_SEAT_FADE_X1 - SPINE_SEAT_PIN_X1);
+  return 1 - smooth((Math.abs(x) - x0) / (x1 - x0));
 }
 
 /* ---------------------------------------------------------------- field */
@@ -245,22 +367,51 @@ export function spineDzAt(seat: SpineSeat, y: number): number {
   return seat.dz[i] + t * (seat.dz[i + 1] - seat.dz[i]);
 }
 
-/** New z of a rest-frame point under the monotone AP remap. */
-export function spineSeatZ(seat: SpineSeat, x: number, y: number, z: number): number {
+/** New (y, z) of a rest-frame point under the monotone AP remap:
+ *    skin back … anchor  → squeezed toward the new anchor
+ *    anchor … body front → linear between the new anchor and front
+ *    body front … skin front → stretched to the old skin
+ *  The anchor is the spinous tip on the midline and, below T6, the
+ *  erector gutter in front of it off the midline. The y shift (chain
+ *  stations) is full from the back skin to the body front and fades to
+ *  zero toward the front skin (the abdominal wall stays). */
+export function spineSeatYZ(seat: SpineSeat, x: number, y: number, z: number): [number, number] {
   const f = (y - seat.y0) / seat.step;
-  if (f <= 0 || f >= seat.dz.length - 1) return z;
+  if (f <= 0 || f >= seat.dz.length - 1) return [y, z];
   const i = Math.floor(f), t = f - i;
   const L = (a: Float32Array) => a[i] + t * (a[i + 1] - a[i]);
-  const d = L(seat.dz) * lateralWeight(x);
-  if (d > -1e-5) return z;
-  const back = L(seat.back), spin = L(seat.spin), front = L(seat.front);
+  const w = pinnedLateralWeight(seat.pin, x, y);
+  const dT = L(seat.dzTip) * w, dF = L(seat.dzFront) * w, dY = L(seat.dy) * w;
+  if (Math.abs(dT) < 1e-5 && Math.abs(dF) < 1e-5 && Math.abs(dY) < 1e-5) return [y, z];
+  const back = L(seat.back), front = L(seat.front);
   const throat = Math.max(L(seat.throat), front + 0.003);
-  const spinNew = Math.max(spin + d, back + 0.004);
-  if (z <= back || z >= throat) return z;
-  if (z < spin) return back + ((z - back) * (spinNew - back)) / Math.max(spin - back, 1e-6);
-  if (z <= front) return z + (spinNew - spin);
-  const frontNew = front + (spinNew - spin);
-  return frontNew + ((z - front) * (throat - frontNew)) / Math.max(throat - front, 1e-6);
+  // Behind the midline back skin (the paraspinal skin bulges further back
+  // than the spinal furrow) tissue still slides down with the column.
+  if (z <= back) return [y + dY, z];
+  if (z >= throat) return [y, z];
+  const A = L(seat.anchor) * smooth((Math.abs(x) - 0.005) / 0.02);
+  const spin = Math.min(L(seat.spin) + A, front - 0.002);
+  const spinNew = Math.max(spin + dT, back + 0.004);
+  const frontNew = Math.min(front + dF + (spinNew - (spin + dT)), throat - 0.001);
+  let z2: number, a: number;
+  if (z < spin) {
+    z2 = back + ((z - back) * (spinNew - back)) / Math.max(spin - back, 1e-6);
+    // Behind the column the whole layer slides with it (a ramp to the
+    // back skin would shear against the AP squeeze and fold below L5).
+    a = 1;
+  } else if (z <= front) {
+    z2 = spinNew + ((z - spin) * (frontNew - spinNew)) / Math.max(front - spin, 1e-6);
+    a = 1;
+  } else {
+    z2 = frontNew + ((z - front) * (throat - frontNew)) / Math.max(throat - front, 1e-6);
+    a = (throat - z) / Math.max(throat - front, 1e-6);
+  }
+  return [y + dY * a, z2];
+}
+
+/** New z of a rest-frame point (see spineSeatYZ). */
+export function spineSeatZ(seat: SpineSeat, x: number, y: number, z: number): number {
+  return spineSeatYZ(seat, x, y, z)[1];
 }
 
 /* -------------------------------------------------------------- appliers */
@@ -274,9 +425,18 @@ const FIELD_BONE_RE = /\brib$/;
  *  ribs per vertex; skull, hyoid, girdles, limbs untouched. */
 export function applySpineSeatToSkeleton(bones: SkeletonData, seat: SpineSeat): SkeletonData {
   const positions = bones.positions.slice();
+  const pose = new Map<string, ChainPose>((seat.chain?.poses ?? []).map((q) => [q.name, q]));
   for (const b of bones.catalog) {
     const n = b.english;
-    if (VERTEBRA_RE.test(n) || RIGID_FIELD_RE.test(n)) {
+    const q = pose.get(n);
+    if (q) {
+      for (let i = 0; i < b.verts; i++) {
+        const s = (b.v0 + i) * 3;
+        const r = rigid(q, [positions[s + 1], positions[s + 2]]);
+        positions[s + 1] = r[0];
+        positions[s + 2] = r[1];
+      }
+    } else if (VERTEBRA_RE.test(n) || RIGID_FIELD_RE.test(n)) {
       let sy = 0, fx = 0, fy = 0, fz = -Infinity;
       for (let i = 0; i < b.verts; i++) {
         const s = (b.v0 + i) * 3;
@@ -290,7 +450,9 @@ export function applySpineSeatToSkeleton(bones: SkeletonData, seat: SpineSeat): 
     } else if (FIELD_BONE_RE.test(n)) {
       for (let i = 0; i < b.verts; i++) {
         const s = (b.v0 + i) * 3;
-        positions[s + 2] = spineSeatZ(seat, positions[s], positions[s + 1], positions[s + 2]);
+        const r = spineSeatYZ(seat, positions[s], positions[s + 1], positions[s + 2]);
+        positions[s + 1] = r[0];
+        positions[s + 2] = r[1];
       }
     }
   }
@@ -305,7 +467,9 @@ export function applySpineSeatToMuscles(muscles: MusclesData, seat: SpineSeat): 
     if (mu.joint === "head") continue;
     for (let i = 0; i < mu.verts; i++) {
       const s = (mu.v0 + i) * 3;
-      positions[s + 2] = spineSeatZ(seat, positions[s], positions[s + 1], positions[s + 2]);
+      const r = spineSeatYZ(seat, positions[s], positions[s + 1], positions[s + 2]);
+      positions[s + 1] = r[0];
+      positions[s + 2] = r[1];
     }
   }
   return { ...muscles, positions };
@@ -317,7 +481,9 @@ export function applySpineSeatToOrgans(data: OrgansData, seat: SpineSeat, pred: 
     if (!pred(o.id)) continue;
     for (let i = 0; i < o.verts; i++) {
       const s = (o.v0 + i) * 3;
-      positions[s + 2] = spineSeatZ(seat, positions[s], positions[s + 1], positions[s + 2]);
+      const r = spineSeatYZ(seat, positions[s], positions[s + 1], positions[s + 2]);
+      positions[s + 1] = r[0];
+      positions[s + 2] = r[1];
     }
   }
   return { ...data, positions };

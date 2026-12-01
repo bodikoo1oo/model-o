@@ -345,3 +345,21 @@ Shape and calibre are unchanged. It is drawn only in muscle-only views
 (organs and skin layers off), behind the infrahyoid straps, where the
 missing thyroid gland otherwise left a black hole. The HRA trachea in the
 organs layer is unchanged.
+
+## Display-time spine seat T6–L5 (int-head)
+
+`src/model/spine-chain.ts` / `spine-seat.ts` reposition the official
+BodyParts3D T6–L5 vertebra meshes at display time; each vertebra stays a
+rigid copy of its CC BY-SA 2.1 JP mesh (rotation about x plus a sagittal
+move, no reshaping). They are stacked from the S1 endplate to the seated
+T6 with cited mid-disc heights (Kunkel et al. 2011, Eur Spine J,
+PMC3171774; Al-Hadidi et al. 2001, Saudi Med J 22(11):1013) and a lumbar
+lordosis target inside the cited female standing range (Youdas et al.
+2006; Babol women 57°; Bailey et al. 2016, J Anat), spinous tips at cited
+soft-tissue depths (Little et al. 2019, PLOS ONE 14(9):e0222453 — formerly
+mis-cited in the code as "Hackett"; Kaydu et al. 2021, Anesth Essays Res
+15(1):38). The sacrum position is the int-legs eadde45 pelvis map
+(hip-joint-seat.ts: +10 mm, AP ×0.94), recomputed read-only. Ribs and
+muscles follow through a fold-free (y, z) field that narrows to the column
+below the iliac crest. No intervertebral disc meshes exist in the assets;
+discs are gaps.
