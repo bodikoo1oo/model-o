@@ -24,6 +24,7 @@ import type { SkeletonData, SkeletonMeta } from "./bp3d-bones.ts";
 import type { OrgansData } from "./hra-organs.ts";
 import type { MakeHumanSkinData } from "./mh-skin.ts";
 import { INTRINSIC_LARYNX_SEAT } from "./larynx-intrinsic-seat.ts";
+import { skinFrontBehind, skinRayIndex } from "./spine-seat.ts";
 
 export const HEAD_FOLLOW_URL = "/bones/head-follow.json";
 
@@ -711,6 +712,35 @@ export function carryIntrinsicLarynx(
   return { ...muscles, positions };
 }
 
+/**
+ * Infrahyoid straps keep their official mediolateral place on the larynx:
+ * x = packed x + the thyroid's packed → seated x shift. The head-follow
+ * lateral uncrush (lateralUncrushDx) widened them by 1.6-4 mm at the
+ * thyroid cartilage while the cartilages, carried as pure translations,
+ * stayed put, so more thyroid lamina showed between the straps. The
+ * sternohyoids' medial borders meet at the cervical linea alba and the
+ * thyrohyoid covers the lamina beside them (Sapin, Anatomy text); the
+ * pack gives 0.1 / 5.1 / 10.2 mm (sternohyoid / thyrohyoid / sternothyroid
+ * medial edge from the thyroid midline at mid-cartilage).
+ */
+export function holdStrapsOnLarynxX(
+  muscles: MusclesData,
+  seatedCartilage: OrgansData,
+  packedMuscles: MusclesData,
+  packedCartilage: OrgansData,
+): MusclesData {
+  const T = cartilageTranslation(seatedCartilage, packedCartilage, "thyroid_cartilage");
+  if (!T) return muscles;
+  const positions = muscles.positions.slice();
+  for (const mu of muscles.catalog) {
+    if (!STRAP_ID_RE.test(mu.id)) continue;
+    const pk = packedMuscles.catalog.find((m) => m.id === mu.id);
+    if (!pk || pk.verts !== mu.verts) continue;
+    for (let i = 0; i < mu.verts; i++) positions[(mu.v0 + i) * 3] = packedMuscles.positions[(pk.v0 + i) * 3] + T[0];
+  }
+  return { ...muscles, positions };
+}
+
 export function wrapLarynxWithInfrahyoids(
   musclesIn: MusclesData,
   seatedCartilage: OrgansData,
@@ -718,7 +748,10 @@ export function wrapLarynxWithInfrahyoids(
   packedCartilage: OrgansData,
   skin?: MakeHumanSkinData,
 ): MusclesData {
-  const muscles = carryIntrinsicLarynx(musclesIn, seatedCartilage, packedMuscles, packedCartilage);
+  const muscles = holdStrapsOnLarynxX(
+    carryIntrinsicLarynx(musclesIn, seatedCartilage, packedMuscles, packedCartilage),
+    seatedCartilage, packedMuscles, packedCartilage,
+  );
   const ids = new Set(["thyroid_cartilage", "cricoid_cartilage", "arytenoid_cartilage", "epiglottis"]);
   const packedMid = larynxMidY(packedCartilage, ids);
   const seatedMid = larynxMidY(seatedCartilage, ids);
@@ -738,7 +771,7 @@ export function wrapLarynxWithInfrahyoids(
       if (seatedStrap + dz > cap) dz = cap - seatedStrap;
     }
   }
-  if (Math.abs(dz) < 0.001) return muscles;
+  if (Math.abs(dz) < 0.001) return skin ? holdStrapsUnderThroatSkin(muscles, skin) : muscles;
   const positions = muscles.positions.slice();
   for (const mu of muscles.catalog) {
     if (!STRAP_ID_RE.test(mu.id)) continue;
@@ -747,7 +780,53 @@ export function wrapLarynxWithInfrahyoids(
     }
   }
   const out = { ...muscles, positions };
-  return out;
+  return skin ? holdStrapsUnderThroatSkin(out, skin) : out;
+}
+
+/**
+ * Straps behind the throat skin: a z-only shift per 2 mm height bin (the
+ * worst protrusion in the bin + LARYNX_CLEARANCE_M, max-filtered over the
+ * neighbours and [1 2 1] smoothed), so x (the medial edge beside the
+ * laryngeal prominence) and the strap shape are kept.
+ */
+export function holdStrapsUnderThroatSkin(muscles: MusclesData, skin: MakeHumanSkinData): MusclesData {
+  const ix = skinRayIndex(skin, 0.05, 1.28, 1.47);
+  const cache = new Map<number, number | null>();
+  const front = (x: number, y: number) => {
+    const k = Math.round(x * 1000) * 4096 + Math.round(y * 1000);
+    if (!cache.has(k)) cache.set(k, skinFrontBehind(ix, Math.round(x * 1000) / 1000 + 0.0003, Math.round(y * 1000) / 1000).front);
+    return cache.get(k)!;
+  };
+  const Y0 = 1.28, DY = 0.002, NB = 95;
+  const need = new Float32Array(NB);
+  for (const mu of muscles.catalog) {
+    if (!STRAP_ID_RE.test(mu.id)) continue;
+    for (let i = 0; i < mu.verts; i++) {
+      const s = (mu.v0 + i) * 3, x = muscles.positions[s], y = muscles.positions[s + 1], z = muscles.positions[s + 2];
+      const b = Math.round((y - Y0) / DY);
+      if (b < 0 || b >= NB) continue;
+      const f = front(x, y);
+      if (f == null || f - z > 0.03) continue;
+      const over = z - (f - LARYNX_CLEARANCE_M);
+      if (over > need[b]) need[b] = over;
+    }
+  }
+  if (!need.some((v) => v > 0)) return muscles;
+  const mx = need.map((_, b) => Math.max(need[Math.max(0, b - 1)], need[b], need[Math.min(NB - 1, b + 1)]));
+  let d = mx;
+  for (let it = 0; it < 2; it++) d = d.map((_, b) => 0.25 * d[Math.max(0, b - 1)] + 0.5 * d[b] + 0.25 * d[Math.min(NB - 1, b + 1)]);
+  const positions = muscles.positions.slice();
+  for (const mu of muscles.catalog) {
+    if (!STRAP_ID_RE.test(mu.id)) continue;
+    for (let i = 0; i < mu.verts; i++) {
+      const s = (mu.v0 + i) * 3;
+      const fb = (positions[s + 1] - Y0) / DY;
+      if (fb <= 0 || fb >= NB - 1) continue;
+      const b = Math.floor(fb), t = fb - b;
+      positions[s + 2] -= d[b] + t * (d[b + 1] - d[b]);
+    }
+  }
+  return { ...muscles, positions };
 }
 
 export function followCervicalEsophagus(data: OrgansData, follow: HeadFollow): OrgansData {

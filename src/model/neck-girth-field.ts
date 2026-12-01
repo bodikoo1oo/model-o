@@ -100,10 +100,11 @@ export function neckTapeGirth(skin: MakeHumanSkinData): number {
 /* ------------------------------------------------ neck muscle shell seat */
 
 /** Superficial neck layer whose outer face is held under the skin. */
-export const NECK_SHELL_RE = /^(sternocleidomastoid|trapezius|levator_scapulae|platysma|splenius_capitis|splenius_cervicis|sternohyoid|sternothyroid|omohyoid)_/;
-/** Not moved by the shell field: the intrinsic laryngeal muscles ride with
+export const NECK_SHELL_RE = /^(sternocleidomastoid|trapezius|levator_scapulae|platysma|splenius_capitis|splenius_cervicis|omohyoid)_/;
+/** Not moved by the shell field: the infrahyoid straps ride with the larynx
+ *  (wrapLarynxWithInfrahyoids) and the intrinsic laryngeal muscles with
  *  their cartilages (carryIntrinsicLarynx, head-follow.ts). */
-export const NECK_SHELL_SKIP_RE = /^(thyro_arytenoid|vocalis|lateral_crico_arytenoid|posterior_crico_arytenoid|oblique_arytenoid|transverse_arytenoid|aryepiglotticus|oblique_part_of_cricothyroid|straight_part_of_cricothyroid)(_|$)/;
+export const NECK_SHELL_SKIP_RE = /^(sternohyoid|sternothyroid|thyrohyoid|thyro_arytenoid|vocalis|lateral_crico_arytenoid|posterior_crico_arytenoid|oblique_arytenoid|transverse_arytenoid|aryepiglotticus|oblique_part_of_cricothyroid|straight_part_of_cricothyroid)(_|$)/;
 /** Skin surface → superficial fascia, lateral neck, women: 3.71 ± 0.55 mm,
  *  range 2.0–5.0 mm (Frank, Cotofana et al., J Drugs Dermatol 19(1), 2020,
  *  US 15 MHz, 5 cm below the mandible). Front and sides keep the outer
