@@ -8,6 +8,7 @@ import { describe, it } from "node:test";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseBodyPartsSkeleton, type SkeletonMeta } from "./bp3d-bones.ts";
+import { isLegInteriorOccluderFma } from "./leg-occluder.ts";
 import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
 import { applyEyeTranslation, computeEyeSeats } from "./hra-eye-seat.ts";
 import {
@@ -32,7 +33,11 @@ describe("back-view head occlusion", () => {
   it("uses depth-only occluders only in muscle-only views, and bone colour for the skull when skin or fat is on", () => {
     const base = { musclesOn: true, bonesOn: false, skinOn: false, fatOn: false, fma: "FMA52735" };
     assert.equal(occluderMode(base), "depth");
-    assert.equal(occluderMode({ ...base, fma: "FMA24475" }), "off"); // femur: no black slivers through the hand
+    // Femur keeps its occluder in muscle views; it is drawn in muscle tone
+    // (leg-occluder.ts), so the hand's tendon gaps show no black slivers.
+    assert.equal(occluderMode({ ...base, fma: "FMA24475" }), "depth");
+    assert.equal(isLegInteriorOccluderFma("FMA24475"), true);
+    assert.equal(isLegInteriorOccluderFma("FMA52735"), false);
     assert.equal(occluderMode({ ...base, skinOn: true }), "boneColor");
     assert.equal(occluderMode({ ...base, fatOn: true }), "boneColor");
     assert.equal(occluderMode({ ...base, skinOn: true, fma: "FMA24475" }), "off");

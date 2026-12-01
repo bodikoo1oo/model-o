@@ -68,15 +68,13 @@ export function occluderMode(opts: {
   if (opts.skinOn || opts.fatOn) {
     return isCraniumOccluderFma(opts.fma) ? "boneColor" : "off";
   }
-  // Femur: no depth-only occluder in muscle views. Through the gaps
-  // between the hanging hand's tendons it punched black slivers and a
-  // black oval at the hip (arms review, shots c06-*-mus).
-  if (FEMUR.has(opts.fma ?? "")) return "off";
+  // Femur: stays an occluder in muscle views, but MannequinView draws it
+  // with the muscle-tone leg-interior material (leg-occluder.ts), not
+  // depth-only, so the black slivers / hip oval the arms review saw
+  // through the hand's tendon gaps (shots c06-*-mus) are no longer voids.
   if (opts.musclesOn) return "depth";
   return "off";
 }
-
-const FEMUR = new Set<string>(FEMUR_OCCLUDER_FMA);
 
 export function createDepthOccluderMaterial(): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({

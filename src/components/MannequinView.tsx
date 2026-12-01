@@ -70,6 +70,9 @@ import { computeFingerSeat, applyFingerSeatToSkeleton, applyFingerSeatToMuscles,
 import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
   wrapLarynxWithInfrahyoids, loadHeadFollow, type HeadFollow } from "@/model/head-follow";
 import type { MakeHumanSkinData } from "@/model/mh-skin";
+import { finishLegMuscles, loadLegSidecars, reseatLegMuscles, seatLegSkeleton, type LegPipeline } from "@/model/leg-seat-pipeline";
+import { attachLegSkinBacking, biasLegTendons, buildLegSkinBacking } from "@/model/leg-skin-backing";
+import { createLegInteriorOccluderMaterial, isLegInteriorOccluderFma } from "@/model/leg-occluder";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
 import { bodySkinTextureVisible, createHeadBackdropMaterial, createHeadCoat, headBackdropActive, headCoatActive, headCoatClipUniform, headCoatOverlayVisible, headCraniumHiddenByCoat, prepareHeadCoatClip, headProxiesVisible, shadeCoatHairline, type HeadCoatHandle } from "@/model/head-neck-display";
@@ -348,6 +351,7 @@ export function MannequinView() {
     });
     const boneMat = new THREE.MeshStandardMaterial({ color: BONE, roughness: 0.45, metalness: 0.12 });
     const depthOccluderMat = createDepthOccluderMaterial();
+    const legInteriorMat = createLegInteriorOccluderMaterial();
     const boneBox = (wMm: number, hMm: number, dMm: number) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(wMm / 1000, hMm / 1000, dMm / 1000), boneMat);
       mesh.userData.layer = "bones";
@@ -1209,7 +1213,7 @@ export function MannequinView() {
             mesh.visible = false;
           } else if (mode === "depth") {
             mesh.visible = true;
-            mesh.material = depthOccluderMat;
+            mesh.material = isLegInteriorOccluderFma(fma) ? legInteriorMat : depthOccluderMat;
             mesh.castShadow = false;
           } else if (mode === "boneColor") {
             mesh.visible = true;
@@ -1376,8 +1380,19 @@ export function MannequinView() {
         mhSkinData && spineSeat ? (capLarynxInsideSkin(c, mhSkinData, spineSeat).data as T) : c;
       let handSeat: ArmChainSeat | null = null;
       let fingerSeat: FingerSeatAll | null = null;
+      let legPipeline: LegPipeline | null = null;
       try {
-        const skel = await skeletonPromise;
+        let skel = await skeletonPromise;
+        if (mhSkinData) {
+          try {
+            const side = await loadLegSidecars();
+            const legSeated = seatLegSkeleton(mhSkinData, skel, side.fibula, side.reseat, side.chain);
+            skel = legSeated.skeleton;
+            legPipeline = legSeated.legs;
+          } catch (err) {
+            console.warn("leg seat failed, legs stay packed", err);
+          }
+        }
         if (mhSkinData) {
           const handBones = await handBonesPromise;
           const withHands = handBones ? withOfficialHandBones(skel, handBones) : skel;
@@ -1425,7 +1440,8 @@ export function MannequinView() {
       try {
         const muscleData = await loadBodyPartsMuscles();
         if (!skinCancelled) {
-          const headFollowed = headFollow ? followHeadMuscles(muscleData, headFollow) : muscleData;
+          const legPacked = reseatLegMuscles(muscleData, legPipeline);
+          const headFollowed = headFollow ? followHeadMuscles(legPacked, headFollow) : legPacked;
           const followed = spineSeat ? applySpineSeatToMuscles(headFollowed, spineSeat) : headFollowed;
           let wrapped = followed;
           let earlyCartilage: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;
@@ -1454,10 +1470,14 @@ export function MannequinView() {
           const enveloped = mhSkinData
             ? seatMusclesInsideEnvelope(handSeated, mhSkinData, fatDataForSeat).muscles
             : handSeated;
+          // Legs overwrite their own verts of the envelope-seated set in
+          // place; the arms' humeral insertions re-attach after both.
+          if (mhSkinData) finishLegMuscles(handSeated, enveloped, mhSkinData, legPipeline);
           const seated = handSeat ? reattachHumeralInsertions(enveloped, wrapped, handSeat) : enveloped;
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
+          biasLegTendons(realMuscles.meshes);
           hasRealMuscles = true;
           if (mhSkinData) try {
             const derived = buildDerivedSat({
@@ -1470,6 +1490,12 @@ export function MannequinView() {
             // Ghost skin fades to a faint rim where no subcutis is drawn under it.
             if (bodySkin) setBareSkin(bodySkin.mesh.geometry, bareSkinWeights(derived.regions, mhSkinData.indices));
             assignFatMaterial(derivedHandle.meshes, fatMat);
+            const legBacking = attachLegSkinBacking(scene, skinJoints, buildLegSkinBacking(mhSkinData, derived.thickness));
+            const derivedDispose = derivedHandle.dispose;
+            derivedHandle.dispose = () => {
+              derivedDispose();
+              legBacking.dispose();
+            };
             if (realFat) {
               const prev = realFat.dispose;
               realFat.meshes.push(...derivedHandle.meshes);
