@@ -290,7 +290,7 @@ export function MannequinView() {
     controls.maxDistance = 16;
     controls.update();
 
-    scene.add(new THREE.HemisphereLight(0xf4f1ec, 0x2a2620, 0.45));
+    scene.add(new THREE.HemisphereLight(0xf4f1ec, 0x6a5648, 0.45)); // warm floor bounce: no near-black under the buttocks, breasts, chin
     const key = new THREE.DirectionalLight(0xfff6ee, 1.9);
     key.position.set(1.6, 3.8, 2.8);
     key.castShadow = true;
@@ -322,6 +322,10 @@ export function MannequinView() {
     const backKey = new THREE.DirectionalLight(0xfff2ea, 0.7);
     backKey.position.set(1.8, 2.6, -2.4);
     scene.add(backKey);
+    // Low back bounce, mirror of `bounce`: the under-buttock and gluteal fold faced no light and read as a brown-black band.
+    const backBounce = new THREE.DirectionalLight(0xffe6d2, 0.4);
+    backBounce.position.set(-0.2, 0.3, -2.0);
+    scene.add(backBounce);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(40, 40),
       new THREE.MeshStandardMaterial({ color: 0x1a2218, roughness: 0.95, metalness: 0 }),
@@ -1499,7 +1503,7 @@ export function MannequinView() {
             // Ghost skin fades to a faint rim where no subcutis is drawn under it.
             if (bodySkin) setBareSkin(bodySkin.mesh.geometry, bareSkinWeights(derived.regions, mhSkinData.indices));
             assignFatMaterial(derivedHandle.meshes, fatMat);
-            const legBacking = attachLegSkinBacking(scene, skinJoints, buildLegSkinBacking(mhSkinData, derived.thickness));
+            const legBacking = attachLegSkinBacking(scene, skinJoints, buildLegSkinBacking(mhSkinData, derived.cover.map((c) => (c >= 0.5 ? 1 : 0))));
             const derivedDispose = derivedHandle.dispose;
             derivedHandle.dispose = () => {
               derivedDispose();

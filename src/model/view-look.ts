@@ -46,8 +46,13 @@ export function viewLook(layers: Layers): ViewLook {
 
 /** Fresnel ghost: alpha = mix(min, max, (1 − |N·V|)^power). Not tissue, only a see-through look. */
 export const GHOST = {
-  skin: { min: 0.035, max: 0.55, power: 2.6, color: 0xe2b49c },
-  fat: { min: 0.1, max: 0.7, power: 2.2, color: 0xe9cc8e },
+  // lightMix: share of the colour pass replaced by the unlit, light rim
+  // tone (rimColor). Lit translucent skin over the near-black background
+  // or over the dark side of the muscles read as a brown halo beyond the
+  // arm and buttock muscles in Наскрізь; half unlit keeps the envelope
+  // visible as a pale glassy rim instead. Shading only, geometry unchanged.
+  skin: { min: 0.035, max: 0.5, power: 2.6, color: 0xe2b49c, lightMix: 0.5, rimColor: 0xf0dccd },
+  fat: { min: 0.1, max: 0.7, power: 2.2, color: 0xe9cc8e, lightMix: 0, rimColor: 0xe9cc8e },
 } as const;
 
 /** Ghost skin where no layer is drawn under it (the derived SAT has no

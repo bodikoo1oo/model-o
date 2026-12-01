@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseMakeHumanSkin, type MakeHumanSkinData } from "./mh-skin.ts";
 import { fairHipStep, hipFairWeight, HIP_FAIR_BAND } from "./hip-fairing.ts";
-import { GIRTH } from "./body.ts";
+import { GIRTH, BUTTOCK_HEIGHT_MM } from "./body.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ab = (p: string) => {
@@ -21,6 +21,8 @@ const HIP_Y = 0.06275 + seg(432.3) + seg(368.5);
 const STATION = {
   waist: HIP_Y + seg(181.5),
   hips: HIP_Y + seg(181.5) * 0.18,
+  /** ANSUR II women buttock height (posterior buttock prominence), BUTTOCK_HEIGHT in the script. */
+  buttock: BUTTOCK_HEIGHT_MM / 1000,
   thigh: HIP_Y - seg(368.5) * 0.15,
 };
 
@@ -89,12 +91,10 @@ function radius(segs: number[][], th: number): number {
 }
 
 /** Worst radial kink (second difference of r(y) over 1 cm sections), flanks 30–150°, in mm.
- *  A step reads as a kink; a smooth slope (the lumbar curve) does not. Starts above the
- *  band's lower taper: the buttock top at 135° below 0.875 m is the asset problem left for
- *  the rebuild (buttock-plan.md). */
-function worstKink(skin: MakeHumanSkinData, arm: Uint8Array) {
+ *  A step reads as a kink; a smooth slope (the lumbar curve) does not. */
+function worstKink(skin: MakeHumanSkinData, arm: Uint8Array, y0 = 0.875, y1 = 0.955) {
   const ys: number[] = [];
-  for (let y = 0.875; y <= 0.955; y += 0.01) ys.push(y);
+  for (let y = y0; y <= y1 + 1e-9; y += 0.01) ys.push(y);
   const secs = ys.map((y) => section(skin, arm, y));
   let worst = 0;
   for (let deg = 30; deg <= 150; deg += 15) {
@@ -115,11 +115,27 @@ describe("hip flank fairing", () => {
     faired = fairHipStep(skin);
   });
 
-  it("removes the radial step at the iliac level (r(y) kink 20.6 → 6.2 mm)", () => {
+  // The rebuilt asset (full-section buttock tape, continuous field weights, no
+  // posterior fin clamp; scripts/build-mh-skin.py) has no iliac step any more
+  // (was 20.6 mm). The display-time fairing stays as a guard and must keep it so.
+  it("has no radial step at the iliac level in the asset or after fairing (r(y) kink < 7 mm)", () => {
     const pre = worstKink(skin, arm);
     const post = worstKink(faired.skin, arm);
-    assert.ok(pre > 15, `asset kink ${pre.toFixed(1)} mm`);
+    console.log(`iliac kink: asset ${pre.toFixed(1)} mm, faired ${post.toFixed(1)} mm, max fairing move ${(faired.maxMoveM * 1000).toFixed(1)} mm`);
+    assert.ok(pre < 7, `asset kink ${pre.toFixed(1)} mm`);
     assert.ok(post < 7, `faired kink ${post.toFixed(1)} mm`);
+  });
+
+  it("has no buttock shelf: the r(y) kink from the buttock up through the band stays < 7 mm", () => {
+    const k = worstKink(skin, arm, 0.795, 0.965);
+    console.log(`buttock-to-waist kink (0.795–0.965 m): ${k.toFixed(1)} mm`);
+    assert.ok(k < 7, `buttock / lumbar kink ${k.toFixed(1)} mm`);
+  });
+
+  it("tapes the asset buttock at the ANSUR buttock height within 1 % of the ANSUR girth", () => {
+    const g = girth(section(skin, arm, STATION.buttock));
+    console.log(`buttock tape at ${STATION.buttock.toFixed(3)} m: ${(g * 1000).toFixed(1)} mm vs ANSUR ${GIRTH.buttockMm}`);
+    assert.ok(Math.abs(g / (GIRTH.buttockMm / 1000) - 1) < 0.01, `buttock ${(g * 1000).toFixed(1)} mm`);
   });
 
   it("keeps the fitted ANSUR station girths within 1 %", () => {
@@ -136,15 +152,17 @@ describe("hip flank fairing", () => {
     }
   });
 
-  it("brings the band's largest girth to the ANSUR buttock girth instead of 10 % over it", () => {
+  it("keeps the band's largest girth at or under the ANSUR buttock girth (was 10 % over it)", () => {
     let pre = 0, post = 0;
     for (let y = HIP_FAIR_BAND.y0; y <= HIP_FAIR_BAND.y1; y += 0.005) {
       pre = Math.max(pre, girth(section(skin, arm, y)));
       post = Math.max(post, girth(section(faired.skin, arm, y)));
     }
     const target = GIRTH.buttockMm / 1000;
-    assert.ok(pre / target > 1.08, `asset max ${(pre * 1000).toFixed(0)} mm`);
-    assert.ok(Math.abs(post / target - 1) < 0.02, `faired max ${(post * 1000).toFixed(0)} mm vs ANSUR ${GIRTH.buttockMm}`);
+    // The band (0.855–0.965 m) lies above the buttock height (0.834 m), so its
+    // largest girth is the upper buttock and must not exceed the buttock tape.
+    assert.ok(pre / target < 1.01, `asset max ${(pre * 1000).toFixed(0)} mm`);
+    assert.ok(post / target < 1.01, `faired max ${(post * 1000).toFixed(0)} mm vs ANSUR ${GIRTH.buttockMm}`);
   });
 
   it("moves nothing outside the band or on the arms, flips no triangle, leaves the input alone", () => {

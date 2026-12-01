@@ -101,6 +101,7 @@ export function createGhostPair(kind: keyof typeof GHOST): GhostPair {
   color.userData.bareOn = { value: 0 };
   color.onBeforeCompile = (shader) => {
     shader.uniforms.uGhost = { value: new THREE.Vector3(g.min, g.max, g.power) };
+    shader.uniforms.uGhostRim = { value: new THREE.Vector4(...new THREE.Color(g.rimColor).toArray(), g.lightMix) };
     shader.uniforms.uGhostBare = { value: new THREE.Vector4(GHOST_BARE.min, GHOST_BARE.max, GHOST_BARE.power, GHOST_BARE.lightMix) };
     shader.uniforms.uGhostBareColor = { value: new THREE.Color(GHOST_BARE.color) };
     shader.uniforms.uGhostBareOn = color.userData.bareOn;
@@ -110,11 +111,12 @@ export function createGhostPair(kind: keyof typeof GHOST): GhostPair {
         .replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvBare = aBare;");
     }
     shader.fragmentShader = shader.fragmentShader
-      .replace("void main() {", `uniform vec3 uGhost;\nuniform vec4 uGhostBare;\nuniform vec3 uGhostBareColor;\nuniform float uGhostBareOn;\n${bare ? "varying float vBare;\n" : ""}void main() {`)
+      .replace("void main() {", `uniform vec3 uGhost;\nuniform vec4 uGhostRim;\nuniform vec4 uGhostBare;\nuniform vec3 uGhostBareColor;\nuniform float uGhostBareOn;\n${bare ? "varying float vBare;\n" : ""}void main() {`)
       .replace(
         "#include <opaque_fragment>",
         `float ghostF = pow( 1.0 - min( 1.0, abs( dot( normalize( normal ), normalize( vViewPosition ) ) ) ), uGhost.z );
 	diffuseColor.a = mix( uGhost.x, uGhost.y, ghostF );
+	outgoingLight = mix( outgoingLight, uGhostRim.rgb, uGhostRim.w );
 	${bare ? `float bareF = pow( 1.0 - min( 1.0, abs( dot( normalize( normal ), normalize( vViewPosition ) ) ) ), uGhostBare.z );
 	float bareW = vBare * uGhostBareOn;
 	diffuseColor.a = mix( diffuseColor.a, mix( uGhostBare.x, uGhostBare.y, bareF ), bareW );

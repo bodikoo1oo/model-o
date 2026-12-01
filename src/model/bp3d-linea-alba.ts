@@ -15,11 +15,17 @@ export const BP3D_LINEA_ALBA_META_URL = "/muscles/linea-alba.meta.json";
  * Fascia, not a bright tendon tape. Darker, less saturated off-white
  * closer to the muscle sheen than the calcaneal-tendon pale (0xe8e0d4).
  * Official mesh is unchanged; this is paint only.
+ * Width is the official mesh's own, 13–16 mm at y 0.95–1.18 — inside
+ * Beer et al. 2009 (Clin Anat 22:706) "normal up to" widths of 15 mm at
+ * the xiphoid, 22 mm above and 16 mm below the umbilicus, so it is not
+ * narrowed. It rendered near white (0xb4a394 + clearcoat under the key
+ * light) and read as a seam; now a muted pink-grey a little lighter
+ * than the rectus, matte, more translucent.
  */
-export const LINEA_ALBA_COLOR = 0xb4a394;
+export const LINEA_ALBA_COLOR = 0x9c766c;
 export const LINEA_ALBA_PREVIOUS_TENDON_COLOR = 0xe8e0d4;
-export const LINEA_ALBA_ROUGHNESS = 0.55;
-export const LINEA_ALBA_OPACITY = 0.88;
+export const LINEA_ALBA_ROUGHNESS = 0.7;
+export const LINEA_ALBA_OPACITY = 0.8;
 
 export type LineaAlbaMeta = OrgansMeta & {
   missing_in_source?: string[];
@@ -150,12 +156,10 @@ export function attachBp3dLineaAlba(
     color: LINEA_ALBA_COLOR,
     roughness: LINEA_ALBA_ROUGHNESS,
     metalness: 0,
-    sheen: 0.28,
-    sheenColor: new THREE.Color(0xc4b0a4),
-    sheenRoughness: 0.6,
-    clearcoat: 0.06,
-    clearcoatRoughness: 0.65,
-    specularIntensity: 0.18,
+    sheen: 0.12,
+    sheenColor: new THREE.Color(0xb49a90),
+    sheenRoughness: 0.7,
+    specularIntensity: 0.1,
     // Slightly translucent so the strip does not read as a hard tape
     // and the official rectus inscriptions remain faintly visible at
     // the edges. depthWrite keeps the inter-rectus gap filled.

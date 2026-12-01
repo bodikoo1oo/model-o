@@ -149,6 +149,12 @@ export const SKIN_TEXTURE_DETAIL = 0.7;
  *  colour on the lips, cheeks and nose was washed out to a pale, flat
  *  mannequin face at 0.7. Body stays at SKIN_TEXTURE_DETAIL. */
 export const SKIN_FACE_DETAIL = 0.95;
+/** Body below the neck on the whole-body overlay (int-trunk): at 0.7 the
+ *  official diffuse's painted blotches and dark, stubble-like speckles on
+ *  the back, lower back and posterior thighs read as patchy skin. The map
+ *  is the official one; only its local variation is kept at 45 %. The
+ *  face still eases to SKIN_FACE_DETAIL over SKIN_FACE_DETAIL_Y. */
+export const SKIN_BODY_TEXTURE_DETAIL = 0.45;
 /** Rest-height band (m) over which the detail goes from body to face: the
  *  neck, from above the jugular notch to below the mandible, so the change
  *  is spread over ~7 cm with no tone seam. */
@@ -249,7 +255,7 @@ export function createSkinTextureOverlay(
   material.map = texture;
   const tone = opts.tone ?? (mask ? "neck" : "body");
   material.color = toneMatchedColor(base.color, tone === "body" ? data.toneRefBody : data.toneRef);
-  const detail = { value: opts.detail ?? SKIN_TEXTURE_DETAIL };
+  const detail = { value: opts.detail ?? (mask ? SKIN_TEXTURE_DETAIL : SKIN_BODY_TEXTURE_DETAIL) };
   const faceDetail = { value: opts.faceDetail ?? SKIN_FACE_DETAIL };
   const lidDetail = { value: SKIN_LID_DETAIL };
   // Face zone tone: the body overlay is normalized by the mean below the
