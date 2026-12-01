@@ -462,6 +462,13 @@ function legMuscleVerts(catalog: MuscleCatalogEntry[], side: Side): number[] {
   return out;
 }
 
+/** Clearance is held off within this distance of a pelvis/femur vertex (attachment). */
+export const ATTACH_HOLD_M = 0.002;
+/** ...and acts fully beyond this distance. */
+export const ATTACH_FREE_M = 0.008;
+/** The hold covers the femoral condyles only (≤ this far above mid-patella). */
+export const ATTACH_KNEE_BAND_M = 0.08;
+
 export function seatLegMusclesUnderSkin(
   packed: MusclesData,
   out: Float32Array,
@@ -505,6 +512,21 @@ export function seatLegMusclesUnderSkin(
       }
     }
     const index = sideSkinIndex(skin, side);
+    // Attachment hold at the knee: verts already on the femoral condyles
+    // (gastrocnemius / plantaris origins, Gray's 42e) keep their bone
+    // contact against the push their neighbours spread (a vert's own
+    // skin need is always met); the cone fades in over
+    // ATTACH_HOLD_M..ATTACH_FREE_M from the bone. The pelvis is left to
+    // the cone (iliac crest under thin skin would otherwise snap).
+    const hold = new Float32Array(n).fill(1);
+    if (anchors) {
+      for (let k = 0; k < n; k++) {
+        if (py[k]! > KNEE_Y_M + ATTACH_KNEE_BAND_M) continue;
+        const d = anchors.nearest(px[k]!, py[k]!, pz[k]!, ATTACH_FREE_M + 0.005);
+        const t = Math.min(1, Math.max(0, (d - ATTACH_HOLD_M) / (ATTACH_FREE_M - ATTACH_HOLD_M)));
+        hold[k] = t * t * (3 - 2 * t);
+      }
+    }
     const need = new Float32Array(n);
     const nx = new Float32Array(n), ny = new Float32Array(n), nz = new Float32Array(n);
     // A few passes: a push along one skin normal can land a thin toe /
@@ -527,7 +549,7 @@ export function seatLegMusclesUnderSkin(
       if (!any) break;
       const push = coneDilate(px, py, pz, need, LEG_CLEARANCE_SLOPE);
       for (let k = 0; k < n; k++) {
-        const p = push[k]!;
+        const p = Math.max(need[k]!, push[k]! * hold[k]!);
         moved[k] = p > 0 ? 1 : 0;
         if (p * 1000 > log.max_push_mm[side]) log.max_push_mm[side] = p * 1000;
         px[k] = px[k]! - nx[k]! * p;
