@@ -16,6 +16,9 @@ import {
   KNEE_ATTACHMENT_MAX_M,
 } from "./muscle-envelope.ts";
 import { meshQuality, edgeLengthDelta } from "./shape-quality.ts";
+import { seatLegSkeleton, reseatLegMuscles, finishLegMuscles } from "./leg-seat-pipeline.ts";
+import { poseLegPoint, isLegSeatMuscle } from "./leg-pose-seat.ts";
+import type { FibulaSeat, LegReseat } from "./fibula-seat.ts";
 import { CHEST_HEIGHT_MM, INTERNIPPLE_MM, KNEE_HEIGHT_MIDPATELLA_MM } from "./body.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -250,8 +253,36 @@ describe("knee-crossing muscle attachments", () => {
 describe("popliteal side silhouette", () => {
   it("does not pull the default-visible posterior envelope at the lower thigh more than 15 mm anterior of packed", async () => {
     const { skin, mRaw, mMeta, fat } = loadAll();
-    const raw = await decodeBodyPartsMuscles(mRaw.buffer.slice(mRaw.byteOffset, mRaw.byteOffset + mRaw.byteLength), mMeta);
-    const { muscles } = seatMusclesInsideEnvelope(raw, skin, fat);
+    const packed = await decodeBodyPartsMuscles(mRaw.buffer.slice(mRaw.byteOffset, mRaw.byteOffset + mRaw.byteLength), mMeta);
+    // Displayed leg muscles come from the leg pipeline (MannequinView:
+    // reseatLegMuscles -> envelope -> finishLegMuscles overwrites the
+    // leg-joint verts), so measure that output. The leg seat poses the
+    // packed thigh/shank onto the MH legs (poseLegPoint), so "packed" is
+    // compared in that same pose: the check is still how far the seat
+    // pulls the posterior envelope in, not the pose change itself.
+    const bRaw = readFileSync(join(publicDir, "bones/skeleton.bin"));
+    const bones = parseBodyPartsSkeleton(
+      bRaw.buffer.slice(bRaw.byteOffset, bRaw.byteOffset + bRaw.byteLength),
+      JSON.parse(readFileSync(join(publicDir, "bones/skeleton.meta.json"), "utf8")) as SkeletonMeta,
+    );
+    const J = (p: string) => JSON.parse(readFileSync(join(publicDir, p), "utf8"));
+    const legSeated = seatLegSkeleton(
+      skin, bones, J("bones/fibula-seat.json") as FibulaSeat, J("muscles/leg-reseat.json") as LegReseat,
+      J("muscles/calf-chain-seat.json"), J("bones/hip-joint-seat.json"),
+    );
+    const reseated = reseatLegMuscles(packed, legSeated.legs);
+    const { muscles } = seatMusclesInsideEnvelope(reseated, skin, fat);
+    finishLegMuscles(reseated, muscles, skin, legSeated.legs);
+    const posedPacked = new Float32Array(reseated.positions);
+    for (const m of reseated.catalog) {
+      if (!isLegSeatMuscle(m, "L")) continue;
+      for (let i = 0; i < m.verts; i++) {
+        const o = (m.v0 + i) * 3;
+        const r = poseLegPoint(legSeated.legs.seat.L, posedPacked[o]!, posedPacked[o + 1]!, posedPacked[o + 2]!);
+        posedPacked[o] = r[0]; posedPacked[o + 1] = r[1]; posedPacked[o + 2] = r[2];
+      }
+    }
+    const raw = { ...reseated, positions: posedPacked };
 
     const zminOf = (
       pos: Float32Array,
