@@ -59,6 +59,7 @@ import { loadBp3dViscera } from "@/model/bp3d-viscera";
 import { attachBp3dLineaAlba, loadBp3dLineaAlba, seatLineaAlbaOnRectus } from "@/model/bp3d-linea-alba";
 import { attachBp3dCartilage, loadBp3dCartilage } from "@/model/bp3d-cartilage";
 import { concatOrgans, loadCostalCartilage, seatCostalCartilage } from "@/model/costal-cartilage-seat";
+import { seatKidneys } from "@/model/kidney-seat";
 import { attachBp3dHandIntrinsics, loadBp3dHandIntrinsics } from "@/model/bp3d-hand-intrinsics";
 import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachDerivedSat, buildDerivedSat } from "@/model/derived-sat";
@@ -1546,7 +1547,10 @@ export function MannequinView() {
       try {
         const organsData = await loadHraOrgans();
         if (!skinCancelled) {
-          realOrgans = attachHraOrgans(skinJoints, followLegPipelineOrgans(organsData, legPipeline), realOrganHi, skeletonData
+          const legOrgans = followLegPipelineOrgans(organsData, legPipeline);
+          // Kidneys onto the seated psoas / quadratus lumborum bed, poles at T12–L3.
+          const seatedOrgans = spineSeat && skeletonData && followedMuscles ? seatKidneys(legOrgans, followedMuscles, skeletonData) : legOrgans;
+          realOrgans = attachHraOrgans(skinJoints, seatedOrgans, realOrganHi, skeletonData
             ? { eyeSeat: { bones: skeletonData, skin: mhSkinData ?? undefined, muscles: followedMuscles ?? undefined } }
             : {});
           hasRealOrgans = true;
