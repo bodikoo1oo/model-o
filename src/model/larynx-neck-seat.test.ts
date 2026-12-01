@@ -32,6 +32,8 @@ import { loadBp3dCartilage } from "./bp3d-cartilage.ts";
 import { loadBodyPartsMuscles, type MusclesData } from "./bp3d-muscles.ts";
 import type { OrgansData } from "./hra-organs.ts";
 import { PLATYSMA_DEPTH_M, skinDepthSampler } from "./neck-girth-field.ts";
+import { computeScapulaSeat, applyScapulaSeatToSkeleton } from "./scapula-seat.ts";
+import { seatSternocleidomastoid, scmAttachmentBones, scmEnds, closestBone, SCM_RE } from "./scm-seat.ts";
 
 const PUB = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 
@@ -45,7 +47,7 @@ function each(d: MusclesData | OrgansData, re: RegExp, f: (x: number, y: number,
 describe("larynx and neck layers after the neck shell seat", () => {
   const realFetch = globalThis.fetch;
   let skin: MakeHumanSkinData, raw: MusclesData, muscles: MusclesData, cart: OrgansData, packedCart: OrgansData;
-  let bones0: SkeletonData, bones: SkeletonData, seat: SpineSeat;
+  let bones0: SkeletonData, bones: SkeletonData, shown: SkeletonData, seat: SpineSeat, scm: MusclesData;
   before(async () => {
     globalThis.fetch = (async (u: string | URL) => {
       const b = readFileSync(PUB + String(u).split("?")[0]);
@@ -68,6 +70,8 @@ describe("larynx and neck layers after the neck shell seat", () => {
       packedCart = await loadBp3dCartilage();
       cart = capLarynxInsideSkin(followLaryngealCartilage(packedCart, bones, follow, skin), skin, seat).data;
       muscles = wrapLarynxWithInfrahyoids(followed, cart, raw, packedCart, skin);
+      shown = applyScapulaSeatToSkeleton(bones, computeScapulaSeat(skin, bones, arm));
+      scm = seatSternocleidomastoid(muscles, shown, skin);
     } finally { globalThis.fetch = realFetch; }
   });
 
@@ -217,5 +221,44 @@ describe("larynx and neck layers after the neck shell seat", () => {
       assert.ok(Math.abs(lam - sb - was) <= 0.001, `${n} skin → lamina ${((lam - sb) * 1000).toFixed(1)} mm (was ${was * 1000})`);
     }
     assert.ok(seat.stations.some((s) => s.name === "atlas"));
+  });
+
+  it("SCM: sternal head on the manubrium, clavicular head on the clavicle, end on the mastoid (median ≤ 3 mm), ≤ 1 % > 1 mm outside the skin, no folds", () => {
+    const depth = skinDepthSampler(skin, 1.2, 1.62);
+    for (const m of scm.catalog) {
+      if (!SCM_RE.test(m.id)) continue;
+      const side = m.id.endsWith("_l") ? "l" : "r";
+      const B = scmAttachmentBones(shown, side);
+      const before = muscles.catalog.find((c) => c.id === m.id)!;
+      const E = scmEnds(muscles.positions, before.v0, before.verts);
+      for (const [name, ids, bone] of [["sternal", E.sternal, B.manubrium], ["clavicular", E.clavicular, B.clavicle], ["mastoid", E.mastoid, B.mastoid]] as const) {
+        const d = ids.map((i) => { const s = (m.v0 + i) * 3; return closestBone(bone, scm.positions[s], scm.positions[s + 1], scm.positions[s + 2])?.d ?? 1; }).sort((a, b) => a - b);
+        assert.ok(d.length > 100, `${m.id} ${name} band ${d.length}`);
+        const med = d[Math.floor(d.length / 2)];
+        assert.ok(med <= 0.003, `${m.id} ${name} end ${(med * 1000).toFixed(1)} mm from its bone`);
+      }
+      let out = 0, n = 0;
+      for (let i = 0; i < m.verts; i += 2) {
+        const s = (m.v0 + i) * 3, v = depth(scm.positions[s], scm.positions[s + 1], scm.positions[s + 2]);
+        if (v == null) continue;
+        n++;
+        if (v < -0.001) out++;
+      }
+      assert.ok(n > 2000 && out / n <= 0.01, `${m.id}: ${out}/${n} > 1 mm outside the skin`);
+      let flip = 0, tris = 0;
+      for (let k = 0; k < m.indices; k += 3) {
+        const t = [scm.indices[m.i0 + k], scm.indices[m.i0 + k + 1], scm.indices[m.i0 + k + 2]];
+        const nrm = (P: Float32Array, v0: number) => {
+          const p = t.map((v) => [P[(v0 + v) * 3], P[(v0 + v) * 3 + 1], P[(v0 + v) * 3 + 2]]);
+          const u = [0, 1, 2].map((d) => p[1][d] - p[0][d]), w = [0, 1, 2].map((d) => p[2][d] - p[0][d]);
+          return [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+        };
+        const a = nrm(muscles.positions, m.v0), b = nrm(scm.positions, m.v0);
+        if (Math.hypot(...a) < 1e-12 || Math.hypot(...b) < 1e-12) continue;
+        tris++;
+        if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0) flip++;
+      }
+      assert.ok(flip / tris < 0.005, `${m.id}: ${flip}/${tris} triangles flipped by the seat`);
+    }
   });
 });

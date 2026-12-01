@@ -299,9 +299,9 @@ export const PLATYSMA_DEPTH_M = 0.0015;
 /** Sheet thickness kept from the official mesh (its inner face). */
 const PLATYSMA_MAX_THICK_M = 0.003;
 
-type SkinGrid = { cell: number; map: Map<string, number[]>; p: Float32Array; n: Float32Array; tris: number[] };
+export type SkinGrid = { cell: number; map: Map<string, number[]>; p: Float32Array; n: Float32Array; tris: number[] };
 
-function skinGrid(skin: MakeHumanSkinData, y0: number, y1: number, cell = 0.01): SkinGrid {
+export function skinGrid(skin: MakeHumanSkinData, y0: number, y1: number, cell = 0.01): SkinGrid {
   const p = skin.positions, I = skin.indices, map = new Map<string, number[]>(), tris: number[] = [];
   for (let k = 0; k < I.length; k += 3) {
     const a = I[k] * 3, b = I[k + 1] * 3, c = I[k + 2] * 3;
@@ -345,7 +345,7 @@ function closestBary(px: number, py: number, pz: number, p: Float32Array, a: num
 
 /** Closest skin point and its interpolated outward normal (null: none
  *  within 4 cells). */
-function closestSkin(g: SkinGrid, x: number, y: number, z: number): { q: [number, number, number]; n: [number, number, number] } | null {
+export function closestSkin(g: SkinGrid, x: number, y: number, z: number): { q: [number, number, number]; n: [number, number, number] } | null {
   const ci = Math.floor(x / g.cell), cj = Math.floor(y / g.cell), cl = Math.floor(z / g.cell);
   const { p, n, tris } = g;
   for (let r = 1; r <= 4; r++) {
@@ -385,7 +385,7 @@ const PLATYSMA_SIGMA_M = [0.015, 0.012, 0.01, 0.008, 0.007, 0.006, 0.005, 0.005,
 
 /** Gaussian-weighted (σ) spatial average of per-vertex vectors: a smooth
  *  displacement field of space, so the sheet moves without folding. */
-function gaussField(P: Float32Array, v0: number, N: number, val: Float32Array, sigma: number): Float32Array {
+export function gaussField(P: Float32Array, v0: number, N: number, val: Float32Array, sigma: number): Float32Array {
   const cell = sigma, hash = new Map<string, number[]>();
   for (let i = 0; i < N; i++) {
     const s = (v0 + i) * 3;
