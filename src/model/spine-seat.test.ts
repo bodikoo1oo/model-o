@@ -57,13 +57,17 @@ function midlineFront(sk: typeof bones, name: string): { y: number; z: number } 
 }
 
 describe("spine seat stations", () => {
-  it("C5–T6 move 25–45 mm posterior; atlas/axis stay with the skull; T7–L5 on the chain (spine-chain.test.ts)", () => {
+  it("C5–T6 move 25–45 mm posterior; atlas/axis carry only the C2–C3 fade; T7–L5 on the chain (spine-chain.test.ts)", () => {
     for (const n of ["fifth cervical vertebra", "sixth cervical vertebra", "seventh cervical vertebra", "first thoracic vertebra",
       "second thoracic vertebra", "third thoracic vertebra", "fourth thoracic vertebra", "fifth thoracic vertebra", "sixth thoracic vertebra"]) {
       const dz = st(n).dz;
       assert.ok(dz <= -0.025 && dz >= -0.045, `${n} dz ${(dz * 1000).toFixed(1)} mm`);
     }
-    for (const n of ["atlas", "axis"]) assert.equal(st(n).dz, 0, n);
+    // C1/C2 ride with the skull but take 1/3 and 2/3 of the C2–C3 posterior
+    // body-line step (fadeCraniocervicalStep), never more than 3 mm.
+    const a1 = st("atlas").dz, a2 = st("axis").dz;
+    assert.ok(a1 <= 0 && a1 >= -0.003 && a2 <= a1 && a2 >= -0.003, `atlas ${(a1 * 1000).toFixed(2)} axis ${(a2 * 1000).toFixed(2)} mm`);
+    assert.ok(Math.abs(a2 - 2 * a1) < 1e-9, "fade spread in thirds");
     assert.equal(st("sacral base").dz, 0, "field fades to zero on the sacrum");
     // Tapers are monotone toward both ends.
     const up = ["axis", "third cervical vertebra", "fourth cervical vertebra", "fifth cervical vertebra"].map((n) => st(n).dz);

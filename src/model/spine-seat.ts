@@ -70,7 +70,8 @@ const RULE = new Set<string>([
   "fifth thoracic vertebra", "sixth thoracic vertebra",
 ]);
 /** Taper toward the skull (fraction of C6) and the lumbar spine (of T6).
- *  Atlas/axis stay with the already-seated skull (head-follow). */
+ *  Atlas/axis ride with the already-seated skull (head-follow) except for
+ *  the C2–C3 step fade (fadeCraniocervicalStep). */
 const TAPER_UP: Record<string, number> = {
   atlas: 0, axis: 0,
   "third cervical vertebra": 0.35, "fourth cervical vertebra": 0.7,
@@ -209,6 +210,49 @@ function vertebraStats(bones: SkeletonData, name: string) {
   return { y: sy / b.verts, zc: sz / b.verts, spin, front };
 }
 
+/** Posterior body wall (min z of the midline body section) within 4 mm of
+ *  the body's lower or upper end plate, packed frame. */
+export function bodyBackAtEnd(bones: SkeletonData, name: string, end: "top" | "bottom"): number | null {
+  let S: [number, number][];
+  try { S = midSlice(bones, name) as [number, number][]; } catch { return null; }
+  if (S.length < 8) return null;
+  const Z = S.map((p) => p[1]).sort((a, b) => a - b);
+  let g = 0, hi = 0;
+  for (let i = 1; i < Z.length; i++) if (Z[i] - Z[i - 1] > g) { g = Z[i] - Z[i - 1]; hi = Z[i]; }
+  const body = S.filter((p) => p[1] >= hi);
+  if (!body.length) return null;
+  const ys = body.map((p) => p[0]);
+  const y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const band = body.filter((p) => (end === "top" ? p[0] >= y1 - 0.004 : p[0] <= y0 + 0.004));
+  return band.length ? Math.min(...band.map((p) => p[1])) : null;
+}
+
+/** Height (m) above the atlas over which the C1 offset returns to 0. */
+export const CRANIO_FADE_M = 0.012;
+
+/**
+ * C1 and C2 ride with the skull (dz 0) while C3 takes the cervical taper,
+ * so any posterior offset of C3 against C2 stood as one step in the
+ * posterior vertebral body line (George's line), which is continuous in
+ * the normal spine; > 3.5 mm sagittal translation between adjacent
+ * vertebrae is the White & Panjabi instability limit (Clin Orthop 1975).
+ * The step s (C3 top − C2 bottom posterior wall, after the taper) is spread
+ * as thirds over occiput–C1, C1–C2 and C2–C3: atlas s/3, axis 2s/3; C3 and
+ * everything below keep their dz (tissue depths at C3/C5/C7 unchanged).
+ */
+export function fadeCraniocervicalStep(raw: SpineStation[], bones: SkeletonData): number {
+  const at = (n: string) => raw.find((s) => s.name === n);
+  const c1 = at("atlas"), c2 = at("axis"), c3 = at("third cervical vertebra");
+  if (!c1 || !c2 || !c3) return 0;
+  const b2 = bodyBackAtEnd(bones, "axis", "bottom"), b3 = bodyBackAtEnd(bones, "third cervical vertebra", "top");
+  if (b2 == null || b3 == null) return 0;
+  const s = b3 + c3.dz - (b2 + c2.dz);
+  if (s >= 0) return 0;
+  c1.dz += s / 3;
+  c2.dz += (2 * s) / 3;
+  return s;
+}
+
 /** Midline rays run 1.3 mm off x = 0: exactly on the hm08 symmetry seam
  *  the barycentric test can miss both neighbouring triangles. */
 const RAY_X = 0.0013;
@@ -246,6 +290,7 @@ export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): 
     sm[k] = 0.25 * raw[k - 1].dz + 0.5 * raw[k].dz + 0.25 * raw[k + 1].dz;
   }
   raw.forEach((s, k) => (s.dz = sm[k] + 0));
+  fadeCraniocervicalStep(raw, bones);
   for (const s of raw) { s.dzTip = s.dz; s.dzFront = s.dz; }
   // T6–L5: rigid chain from the seated T6 down to the sacrum.
   let chain: SpineChain | null = null;
@@ -294,8 +339,13 @@ export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): 
       skinBack: hit.back ?? l5.skinBack, skinFront: hit.front ?? l5.skinFront, dz: 0, dzTip: 0, dzFront: 0, dy: 0, anchor: l5.anchor,
     });
   }
-  // Tables, 1 mm, bottom → top.
+  // Tables, 1 mm, bottom → top; one zero station above the atlas so the
+  // C1–C2 fade ramps back to the skull frame instead of stopping at C1.
   const stations = raw.slice().sort((a, b) => a.y - b.y);
+  const top = stations[stations.length - 1];
+  if (top.name === "atlas" && Math.abs(top.dz) > 1e-6) {
+    stations.push({ ...top, name: "occiput (fade)", y: top.y + CRANIO_FADE_M, dz: 0, dzTip: 0, dzFront: 0, dy: 0 });
+  }
   const y0 = stations[0].y, y1 = stations[stations.length - 1].y, step = 0.001;
   const n = Math.ceil((y1 - y0) / step) + 1;
   const T = {
