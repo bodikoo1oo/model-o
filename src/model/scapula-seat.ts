@@ -41,6 +41,10 @@ export const SCAP_RIB_GAP_MAX_M = 0.015;
 export const DIETRICH_SCAP_RIB_MM = [14.0, 12.8] as const;
 export const SCAP_GLENOID_SHIFT_MAX_M = 0.004;
 export const AC_JOINT_SPACE_M = 0.003;
+/** Acromion and scapular spine are subcutaneous (Gray's 20th ed. §4b):
+ *  total skin thickness over the shoulder blade, women, 2.47 mm (Hoffmann
+ *  et al., J Eur Acad Dermatol Venereol 3(3):302, 1994, 20 MHz B-scan). */
+export const SCAP_SKIN_M = 0.00247;
 /** King 2014 female clavicle length mean + 1 SD (mm → m). */
 export const CLAVICLE_MAX_LEN_M = 0.14579 + 0.00795;
 export const FOLLOW_NEAR_M = 0.005;
@@ -252,10 +256,11 @@ export function computeScapulaSeat(skin: MakeHumanSkinData, bones: SkeletonData,
         const v = ap(R, [p[0]! - g.G[0], p[1]! - g.G[1], p[2]! - g.G[2]]);
         lat = Math.max(lat, (g.sg > 0 ? parity.left : parity.right)(v[0] + g.G[0], v[1] + g.G[1], v[2] + g.G[2] + tz - 0.001));
       }
-      // Spine / acromion: the test allows a few points ≤ 4 mm out; weighted half.
+      // Spine / acromion: subcutaneous, so kept one skin thickness inside
+      // (SCAP_SKIN_M, checked as if the point sat that much further back).
       for (const p of g.upper) {
         const v = ap(R, [p[0]! - g.G[0], p[1]! - g.G[1], p[2]! - g.G[2]]);
-        lat = Math.max(lat, (g.sg > 0 ? parity.left : parity.right)(v[0] + g.G[0], v[1] + g.G[1], v[2] + g.G[2] + tz) * 0.5);
+        lat = Math.max(lat, (g.sg > 0 ? parity.left : parity.right)(v[0] + g.G[0], v[1] + g.G[1], v[2] + g.G[2] + tz - SCAP_SKIN_M));
       }
       return Math.max(e.poke, lat) + 10 * (Math.max(0, SCAP_RIB_GAP_MIN_M + GAP_SEARCH_MARGIN_M - e.gap) + Math.max(0, e.gap - SCAP_RIB_GAP_MAX_M + GAP_SEARCH_MARGIN_M));
     };

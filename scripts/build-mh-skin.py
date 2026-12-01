@@ -903,6 +903,82 @@ def cover_lumbar(verts, lumbar_path: Path, *, n=BODY_N):
     return moved
 
 
+# The acromion and the spine of the scapula are subcutaneous (Gray's
+# Anatomy 20th ed., sec. 4b), covered by little more than skin: total skin
+# thickness over the shoulder blade 2.47 mm in women (Hoffmann et al., J Eur
+# Acad Dermatol Venereol 3(3):302, 1994, 20 MHz B-scan, 40 adults). After
+# the display seat (scripts/scapula-seated.json, dumped by
+# scripts/dump-seated-scapula.ts) the right acromion's posterior angle lay
+# up to 3.9 mm through the skin.
+SCAPULA_SKIN_M = 0.00247
+# Geometric (not tissue): lateral reach of one bone point and the
+# smoothing radius of the outward field.
+SCAPULA_LATERAL_M = 0.015
+SCAPULA_SIGMA_M = 0.012
+
+
+def _vertex_normals(verts, faces, n):
+    N = np.zeros((n, 3))
+    for f in faces:
+        f = [int(i) for i in f if int(i) < n]
+        for k in range(1, len(f) - 1):
+            a, b, c = verts[f[0]], verts[f[k]], verts[f[k + 1]]
+            fn = np.cross(b - a, c - a)
+            for i in (f[0], f[k], f[k + 1]):
+                N[i] += fn
+    return N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
+
+
+def cover_scapula(verts, faces, scap_path: Path, *, cover=SCAPULA_SKIN_M, n=BODY_N):
+    """Push the skin out along its normals just over the seated acromion /
+    scapular spine so every bone point lies >= one skin thickness inside:
+    per-vertex need from the bone points in front of it (within
+    SCAPULA_LATERAL_M of its normal line), spread as a max of Gaussians
+    (SCAPULA_SIGMA_M) and Laplacian-faired, never below the need."""
+    if not scap_path.is_file():
+        print(f"scapula cover skipped: {scap_path} missing")
+        return 0
+    d = json.loads(scap_path.read_text())
+    P = np.asarray(d["left"] + d["right"], dtype=np.float64)
+    body = verts[:n]
+    nrm = _vertex_normals(body, faces, n)
+    lo, hi = P.min(axis=0) - 0.05, P.max(axis=0) + 0.05
+    cand = np.nonzero(np.all((body > lo) & (body < hi), axis=1))[0]
+    need = np.zeros(n)
+    for i in cand:
+        v, nv = body[i], nrm[i]
+        q = P - v
+        h = q @ nv
+        lat = np.linalg.norm(q - h[:, None] * nv, axis=1)
+        m = (lat < SCAPULA_LATERAL_M) & (h > -cover) & (h < 0.01)
+        if m.any():
+            need[i] = max(0.0, float((h[m] + cover).max()))
+    seeds = np.nonzero(need > 0)[0]
+    if not len(seeds):
+        print("scapula cover: already covered")
+        return 0
+    F = np.zeros(n)
+    for i in cand:
+        dd = np.linalg.norm(body[seeds] - body[i], axis=1)
+        F[i] = float((need[seeds] * np.exp(-0.5 * (dd / SCAPULA_SIGMA_M) ** 2)).max())
+    adj = [set() for _ in range(n)]
+    for f in faces:
+        f = [int(i) for i in f if int(i) < n]
+        for a_ in f:
+            adj[a_].update(b_ for b_ in f if b_ != a_)
+    act = [i for i in cand if F[i] > 1e-6]
+    for _ in range(10):
+        G = F.copy()
+        for i in act:
+            nb = list(adj[i])
+            G[i] = 0.5 * F[i] + 0.5 * float(F[nb].mean())
+        F = np.maximum(G, need)
+    F[F < 1e-5] = 0.0
+    body += F[:, None] * nrm
+    print(f"scapula cover: {len(seeds)} seed verts, moved {int((F > 0).sum())}, max {F.max() * 1000:.1f} mm")
+    return int((F > 0).sum())
+
+
 def cover_sacrum(verts, faces, sacrum_path: Path, *, cover=SACRAL_COVER_M, n=BODY_N):
     """Make the natal cleft shallower only over the seated sacrum.
 
@@ -1655,6 +1731,7 @@ def main():
     fair_posterior_profile(verts, body_faces, n=BODY_N)
     cover_lumbar(verts, Path(__file__).with_name("lumbar-seated.json"))
     cover_sacrum(verts, body_faces, Path(__file__).with_name("sacrum-seated.json"))
+    cover_scapula(verts, body_faces, Path(__file__).with_name("scapula-seated.json"))
     # Recompute A-pose marker: should now be near 0 (hanging).
     sh = J("joint-l-shoulder")
     el = J("joint-l-elbow")
