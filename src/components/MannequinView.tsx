@@ -1463,7 +1463,7 @@ export function MannequinView() {
         if (!skinCancelled) {
           const legPacked = reseatLegMuscles(muscleData, legPipeline);
           const headFollowed = headFollow ? followHeadMuscles(legPacked, headFollow) : legPacked;
-          const followed = spineSeat ? applySpineSeatToMuscles(headFollowed, spineSeat) : headFollowed;
+          const followed = spineSeat ? applySpineSeatToMuscles(headFollowed, spineSeat, legPacked) : headFollowed;
           let wrapped = followed;
           let earlyCartilage: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;
           let earlySeatedCartilage: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;

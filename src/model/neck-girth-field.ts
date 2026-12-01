@@ -434,7 +434,7 @@ function vertexNormals(P: Float32Array, I: Uint16Array, i0: number, nIdx: number
  * moves it by a Gaussian-smoothed field of the snap displacements, σ from
  * 15 mm down to 5 mm, then a sub-mm floor at PLATYSMA_MIN_DEPTH_M.
  */
-export function seatPlatysmaUnderSkin(data: MusclesData, skin: MakeHumanSkinData): MusclesData {
+export function seatPlatysmaUnderSkin(data: MusclesData, skin: MakeHumanSkinData, pack?: MusclesData): MusclesData {
   const mus = data.catalog.filter((m) => /^platysma(_|$)/.test(m.id));
   if (!mus.length) return data;
   let y0 = Infinity, y1 = -Infinity;
@@ -512,8 +512,106 @@ export function seatPlatysmaUnderSkin(data: MusclesData, skin: MakeHumanSkinData
       const dep = (h.q[0] - positions[s]) * h.n[0] + (h.q[1] - positions[s + 1]) * h.n[1] + (h.q[2] - positions[s + 2]) * h.n[2];
       if (dep < PLATYSMA_MIN_DEPTH_M) for (let d = 0; d < 3; d++) positions[s + d] -= (PLATYSMA_MIN_DEPTH_M - dep) * h.n[d];
     }
+    // Fold relaxation against the official pack shape (the seat input
+    // already carries the head-follow distortion under the jaw).
+    const r = pack?.catalog.find((c) => c.id === m.id && c.verts === N);
+    if (r) {
+      const ref = new Float32Array(P0.length);
+      ref.set(pack!.positions.subarray(r.v0 * 3, (r.v0 + N) * 3), m.v0 * 3);
+      relaxPlatysmaFolds(positions, ref, data.indices, m.i0, m.indices, m.v0, N, g);
+    }
   }
   return { ...data, positions };
+}
+
+/** Fold relaxation: rounds (re-detect folds), Jacobi passes, rings grown around them. */
+export const PLATYSMA_RELAX = { rounds: 3, passes: 200, rings: 5 };
+
+/**
+ * Local untangling where the seated sheet still folds against the pack
+ * (laryngeal prominence and the submental bend, y 1.38-1.43): the
+ * vertices of folded triangles, grown by PLATYSMA_RELAX.rings, get a
+ * harmonic displacement field (Jacobi: each moves toward its neighbours'
+ * mean displacement from the pack, so the patch takes back the pack's
+ * local shape and orientation, both faces together so the thickness
+ * stays), stepped in the skin's tangent plane so depths are kept; the
+ * sub-mm floor is re-applied afterwards.
+ */
+export function relaxPlatysmaFolds(
+  positions: Float32Array, P0: Float32Array, indices: ArrayLike<number>, i0: number, ni: number, v0: number, N: number,
+  g: SkinGrid,
+): void {
+  const nb: number[][] = Array.from({ length: N }, () => []);
+  for (let k = 0; k < ni; k += 3) {
+    const t = [indices[i0 + k], indices[i0 + k + 1], indices[i0 + k + 2]];
+    for (let e = 0; e < 3; e++) {
+      const a = t[e], b = t[(e + 1) % 3];
+      if (!nb[a].includes(b)) nb[a].push(b);
+      if (!nb[b].includes(a)) nb[b].push(a);
+    }
+  }
+  const triN = (P: Float32Array, a: number, b: number, c: number) => {
+    const A = (v0 + a) * 3, B = (v0 + b) * 3, C = (v0 + c) * 3;
+    const ux = P[B] - P[A], uy = P[B + 1] - P[A + 1], uz = P[B + 2] - P[A + 2];
+    const wx = P[C] - P[A], wy = P[C + 1] - P[A + 1], wz = P[C + 2] - P[A + 2];
+    return [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx];
+  };
+  const depth0 = new Float32Array(N), moved = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const s = (v0 + i) * 3;
+    const h = closestSkin(g, positions[s], positions[s + 1], positions[s + 2]);
+    depth0[i] = h ? (h.q[0] - positions[s]) * h.n[0] + (h.q[1] - positions[s + 1]) * h.n[1] + (h.q[2] - positions[s + 2]) * h.n[2] : 0;
+  }
+  for (let round = 0; round < PLATYSMA_RELAX.rounds; round++) {
+    let sel = new Uint8Array(N), any = false;
+    for (let k = 0; k < ni; k += 3) {
+      const a = indices[i0 + k], b = indices[i0 + k + 1], c = indices[i0 + k + 2];
+      const n0 = triN(P0, a, b, c), n1 = triN(positions, a, b, c);
+      if (n0[0] * n1[0] + n0[1] * n1[1] + n0[2] * n1[2] >= 0) continue;
+      sel[a] = sel[b] = sel[c] = 1;
+      any = true;
+    }
+    if (!any) break;
+    for (let r = 0; r < PLATYSMA_RELAX.rings; r++) {
+      const nx = sel.slice();
+      for (let i = 0; i < N; i++) if (sel[i]) for (const j of nb[i]) nx[j] = 1;
+      sel = nx;
+    }
+    const idx: number[] = [];
+    for (let i = 0; i < N; i++) if (sel[i] && nb[i].length) { idx.push(i); moved[i] = 1; }
+    const hn = idx.map((i) => {
+      const s = (v0 + i) * 3;
+      return closestSkin(g, positions[s], positions[s + 1], positions[s + 2])?.n ?? null;
+    });
+    for (let pass = 0; pass < PLATYSMA_RELAX.passes; pass++) {
+      const step = new Float32Array(idx.length * 3);
+      idx.forEach((i, q) => {
+        const s = (v0 + i) * 3;
+        let cx = 0, cy = 0, cz = 0, c = 0;
+        for (const j of nb[i]) {
+          const t = (v0 + j) * 3;
+          cx += positions[t] - P0[t]; cy += positions[t + 1] - P0[t + 1]; cz += positions[t + 2] - P0[t + 2]; c++;
+        }
+        if (!c) return;
+        let dx = cx / c - (positions[s] - P0[s]), dy = cy / c - (positions[s + 1] - P0[s + 1]), dz = cz / c - (positions[s + 2] - P0[s + 2]);
+        const n = hn[q];
+        if (n) { const dn = dx * n[0] + dy * n[1] + dz * n[2]; dx -= dn * n[0]; dy -= dn * n[1]; dz -= dn * n[2]; }
+        step[q * 3] = 0.5 * dx; step[q * 3 + 1] = 0.5 * dy; step[q * 3 + 2] = 0.5 * dz;
+      });
+      idx.forEach((i, q) => { const s = (v0 + i) * 3; for (let d = 0; d < 3; d++) positions[s + d] += step[q * 3 + d]; });
+    }
+  }
+  // Depth back to what each vertex had before the relaxation (the
+  // tangent steps drift a little over the curved throat), floor kept.
+  for (let i = 0; i < N; i++) {
+    if (!moved[i]) continue;
+    const s = (v0 + i) * 3;
+    const h = closestSkin(g, positions[s], positions[s + 1], positions[s + 2]);
+    if (!h) continue;
+    const dep = (h.q[0] - positions[s]) * h.n[0] + (h.q[1] - positions[s + 1]) * h.n[1] + (h.q[2] - positions[s + 2]) * h.n[2];
+    const want = Math.max(PLATYSMA_MIN_DEPTH_M, depth0[i]);
+    for (let d = 0; d < 3; d++) positions[s + d] -= (want - dep) * h.n[d];
+  }
 }
 
 /** Signed depth under the skin (m, + inside) along the closest skin

@@ -537,7 +537,7 @@ export function applySpineSeatToSkeleton(bones: SkeletonData, seat: SpineSeat): 
 
 /** Neck and trunk muscles follow the field (head-joint muscles stay with
  *  the skull; the field is zero above the axis and in the limbs). */
-export function applySpineSeatToMuscles(muscles: MusclesData, seat: SpineSeat): MusclesData {
+export function applySpineSeatToMuscles(muscles: MusclesData, seat: SpineSeat, pack?: MusclesData): MusclesData {
   const positions = muscles.positions.slice();
   for (const mu of muscles.catalog) {
     if (mu.joint === "head") continue;
@@ -549,7 +549,7 @@ export function applySpineSeatToMuscles(muscles: MusclesData, seat: SpineSeat): 
     }
   }
   const out = { ...muscles, positions };
-  return seat.neckSkin ? seatPlatysmaUnderSkin(seatNeckMusclesUnderSkin(out, seat.neckSkin), seat.neckSkin) : out;
+  return seat.neckSkin ? seatPlatysmaUnderSkin(seatNeckMusclesUnderSkin(out, seat.neckSkin), seat.neckSkin, pack) : out;
 }
 
 export function applySpineSeatToOrgans(data: OrgansData, seat: SpineSeat, pred: (id: string) => boolean): OrgansData {

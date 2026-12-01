@@ -72,7 +72,8 @@ describe("neck girth (ANSUR II tape) and the neck layers under the skin", () => 
         const spineSeat = computeSpineSeat(skin, bones0);
         const bones = applySpineSeatToSkeleton(bones0, spineSeat);
         const follow = await loadHeadFollow();
-        muscles = applySpineSeatToMuscles(followHeadMuscles(reseatLegMuscles(await loadBodyPartsMuscles(), legSeated.legs), follow), spineSeat);
+        const legPacked = reseatLegMuscles(await loadBodyPartsMuscles(), legSeated.legs);
+        muscles = applySpineSeatToMuscles(followHeadMuscles(legPacked, follow), spineSeat, legPacked);
         protrusion = capLarynxInsideSkin(followLaryngealCartilage(await loadBp3dCartilage(), bones, follow, skin), skin, spineSeat).protrusion;
       } finally { globalThis.fetch = realFetch; }
     });

@@ -67,7 +67,8 @@ describe("larynx and neck layers after the neck shell seat", () => {
       bones = applySpineSeatToSkeleton(bones0, seat);
       const follow = await loadHeadFollow();
       raw = await loadBodyPartsMuscles();
-      const followed = applySpineSeatToMuscles(followHeadMuscles(reseatLegMuscles(raw, legSeated.legs), follow), seat);
+      const legPacked = reseatLegMuscles(raw, legSeated.legs);
+      const followed = applySpineSeatToMuscles(followHeadMuscles(legPacked, follow), seat, legPacked);
       packedCart = await loadBp3dCartilage();
       cart = capLarynxInsideSkin(followLaryngealCartilage(packedCart, bones, follow, skin), skin, seat).data;
       muscles = wrapLarynxWithInfrahyoids(followed, cart, raw, packedCart, skin);
@@ -123,7 +124,7 @@ describe("larynx and neck layers after the neck shell seat", () => {
     assert.ok(d[d.length - 1] <= PLATYSMA_DEPTH_M + 0.0035 + 0.003, `deepest ${(d[d.length - 1] * 1000).toFixed(1)} mm`);
     // No folds: seated triangles keep the orientation they have in the
     // pack (0 creases there) and neighbouring triangles do not crease
-    // (normals opposed across a shared edge). Residual ≤ 2 % of either, at
+    // (normals opposed across a shared edge). Residual < 1 % of either, at
     // the laryngeal prominence where the skin itself bends sharply.
     let flip = 0, tris = 0, crease = 0, shared = 0;
     for (const m of muscles.catalog) {
@@ -157,8 +158,8 @@ describe("larynx and neck layers after the neck shell seat", () => {
         if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0) crease++;
       }
     }
-    assert.ok(tris > 10000 && flip / tris < 0.02, `${flip}/${tris} platysma triangles flipped against the pack`);
-    assert.ok(crease / shared < 0.02, `${crease}/${shared} creased platysma edges`);
+    assert.ok(tris > 10000 && flip / tris < 0.01, `${flip}/${tris} platysma triangles flipped against the pack`);
+    assert.ok(crease / shared < 0.01, `${crease}/${shared} creased platysma edges`);
   });
 
   it("straps stay on the larynx: sternohyoid medial edge ≤ 5 mm, thyrohyoid ≤ 8 mm from the midline at the thyroid cartilage, no drift vs the pack, in front of it and inside the skin", () => {
