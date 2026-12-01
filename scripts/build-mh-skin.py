@@ -1792,6 +1792,17 @@ def main():
     cover_lumbar(verts, Path(__file__).with_name("lumbar-seated.json"))
     cover_sacrum(verts, body_faces, Path(__file__).with_name("sacrum-seated.json"))
     cover_scapula(verts, body_faces, Path(__file__).with_name("scapula-seated.json"))
+    # Neck girth to ANSUR II (scripts/mh_neck_girth.py): smooth radial field
+    # on the neck band, more at the sides/back, face and jaw fixed.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from mh_neck_girth import fit_neck_girth
+    neck_before = plane_girth(verts, body_faces, NECK_TAPE_ORIGIN, NECK_TAPE_AXIS, vert_mask=neck_mask, radius=0.08)
+    neck_scale, neck_after = fit_neck_girth(
+        verts, body_faces, weight_on([SKIN_BONES.index("head")]), torso_mask,
+        lambda V: plane_girth(V, body_faces, NECK_TAPE_ORIGIN, NECK_TAPE_AXIS, vert_mask=neck_mask, radius=0.08),
+        GIRTH["neck"], n=BODY_N,
+    )
+    print(f"neck field: scale {neck_scale * 1000:.2f} mm, tape {neck_before * 1000:.1f} -> {neck_after * 1000:.1f} mm")
     # Recompute A-pose marker: should now be near 0 (hanging).
     sh = J("joint-l-shoulder")
     el = J("joint-l-elbow")
@@ -1866,6 +1877,7 @@ def main():
         "bytes": size,
         "bones": SKIN_BONES,
         "apose_abd_deg": hanging_abd_deg,
+        "neck_field": {"scale_m": neck_scale, "tape_before_m": neck_before, "tape_after_m": neck_after, "module": "scripts/mh_neck_girth.py"},
         "bind_pose": "relaxed-standing-arms-hanging",
         "bind_pose_note": "ANSUR II standing protocol, Gordon et al. 2014 NATICK/TR-15/007; DQ bake of the default MH rig (Kavan 2008).",
     }

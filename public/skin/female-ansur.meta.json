@@ -9,7 +9,7 @@
     "chest": 0.9448463346298117,
     "waist": 0.8615111690271682,
     "hips": 1.014803848080434,
-    "neck": 0.28968443395582916,
+    "neck": 0.3297900000155102,
     "thigh": 0.6137675830099393,
     "calf": 0.3724534767470722,
     "biceps": 0.26173690112094966,
@@ -60,6 +60,12 @@
     "ballR"
   ],
   "apose_abd_deg": 0.0,
+  "neck_field": {
+    "scale_m": 0.009598030275665224,
+    "tape_before_m": 0.28968443395582916,
+    "tape_after_m": 0.3297900000155102,
+    "module": "scripts/mh_neck_girth.py"
+  },
   "bind_pose": "relaxed-standing-arms-hanging",
   "bind_pose_note": "ANSUR II standing protocol, Gordon et al. 2014 NATICK/TR-15/007; DQ bake of the default MH rig (Kavan 2008)."
 }

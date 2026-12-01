@@ -14,6 +14,7 @@ import { ANSUR_HEAD, ANSUR_IPD_MM, GIRTH } from "./body.ts";
 import { parseBodyPartsSkeleton, type SkeletonMeta } from "./bp3d-bones.ts";
 import { parseMakeHumanSkin } from "./mh-skin.ts";
 import { orbitRimMidX } from "./hra-eye-seat.ts";
+import { neckTapeGirth } from "./neck-girth-field.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -67,40 +68,6 @@ function midMinY(arr: number[], y0: number, y1: number, half = 0.01, zmin = 0.08
     if (!best || arr[i + 1] < best[1]) best = [arr[i], arr[i + 1], arr[i + 2]];
   }
   return best;
-}
-
-/** Convex-hull tape girth of a horizontal vertex band, millimetres. */
-function tapeGirthMm(positions: Float32Array, y: number, band = 0.008, pred?: (x: number, yy: number, z: number) => boolean): number {
-  const pts: [number, number][] = [];
-  for (let i = 0; i < positions.length; i += 3) {
-    const x = positions[i], yy = positions[i + 1], z = positions[i + 2];
-    if (Math.abs(yy - y) > band) continue;
-    if (pred && !pred(x, yy, z)) continue;
-    pts.push([x, z]);
-  }
-  if (pts.length < 4) return 0;
-  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o: [number, number], a: [number, number], b: [number, number]) =>
-    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lower: [number, number][] = [];
-  for (const p of pts) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
-    lower.push(p);
-  }
-  const upper: [number, number][] = [];
-  for (let i = pts.length - 1; i >= 0; i--) {
-    const p = pts[i];
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
-    upper.push(p);
-  }
-  const hull = lower.slice(0, -1).concat(upper.slice(0, -1));
-  if (hull.length < 2) return 0;
-  let per = 0;
-  for (let i = 0; i < hull.length; i++) {
-    const a = hull[i], b = hull[(i + 1) % hull.length];
-    per += Math.hypot(a[0] - b[0], a[1] - b[1]);
-  }
-  return per * 1000;
 }
 
 describe("ANSUR II female head dimensions on packed skull and MH skin", () => {
@@ -202,8 +169,10 @@ describe("ANSUR II female head dimensions on packed skull and MH skin", () => {
     const skinG = midMaxZ(Array.from(sp), 1.53, 1.58, 0.006, 0.08);
     const skinO = midMinZ(Array.from(sp), 1.50, 1.62, 0.015);
     const skinLength = skinG && skinO ? (skinG[2] - skinO[2]) * 1000 : 0;
-    // Neck tape just below the packed thyroid cartilage (y = 1.392).
-    const neck = tapeGirthMm(sp, 1.392, 0.006, (x, yy) => Math.abs(x) < 0.12 && yy >= 1.33 && yy <= 1.46);
+    // ANSUR II neck tape: plane perpendicular to the C7–C3 axis below the
+    // laryngeal prominence (a horizontal band at y 1.392 ran into the
+    // trapezius slope at the back; neck-girth.test.ts has the 1 SD check).
+    const neck = neckTapeGirth(skin) * 1000;
     assert.ok(Math.abs(skinBreadth - ANSUR_HEAD.breadthMm) < 12,
       `skin head breadth ${skinBreadth.toFixed(1)} vs ANSUR ${ANSUR_HEAD.breadthMm}`);
     assert.ok(Math.abs(skinBizyg - ANSUR_HEAD.bizygomaticBreadthMm) < 12,

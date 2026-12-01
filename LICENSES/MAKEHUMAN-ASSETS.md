@@ -71,6 +71,18 @@ all offline:
    `default_weights.mhw` groups. No genital targets are applied; the
    result is a smooth neutral anatomical surface for a scientific
    mannequin.
+5. Neck girth (`scripts/mh_neck_girth.py`, after the trunk covers): the
+   measure targets leave the neck at 289.7 mm on the ANSUR II tape (plane
+   through y 1.403 m perpendicular to the C7–C3 axis, below the laryngeal
+   prominence) against the ANSUR II female mean 329.79 ± 19.2 mm (Gordon et
+   al. 2014). One smooth radial field on the neck band (fading into the
+   shoulders below and toward the jaw/occiput above, `(1 − head weight)²`
+   so the face and jaw line stay put) is scaled to the mean (9.6 mm at the
+   sides, 0.8× at the back, 0.35× at the throat). Checks: skin → lamina at
+   C3/C5/C7 39.7 / 37.1 / 47.0 mm against MRI 38.6 / 44.3 / 48.2 ± 7.6 mm
+   (Medicine 2023, PMC10662907) and Han et al. 2003 (RAPM 28:95); lateral
+   neck skin → superficial fascia 3.71 ± 0.55 mm, range 2.0–5.0 (Frank,
+   Cotofana et al., J Drugs Dermatol 2020) for the muscle cover at runtime.
 
 The derived binary is therefore a combination of CC0 assets and this
 project’s measurement fit. Upstream makes no claim on MakeHuman output;

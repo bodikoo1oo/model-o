@@ -69,6 +69,34 @@ export function neckFieldDisplacement(x: number, y: number, z: number, scale = N
   return [(w * rad[0]) / r, (w * rad[1]) / r, (w * rad[2]) / r];
 }
 
+/** ANSUR II neck tape (m): convex hull perimeter of the skin section by the
+ *  plane through NECK_ORIGIN perpendicular to the C7–C3 axis. */
+export function neckTapeGirth(skin: MakeHumanSkinData): number {
+  const p = skin.positions, I = skin.indices, pts: [number, number][] = [];
+  const sd = (k: number) => (p[k] - NECK_ORIGIN[0]) * NECK_AXIS[0] + (p[k + 1] - NECK_ORIGIN[1]) * NECK_AXIS[1] + (p[k + 2] - NECK_ORIGIN[2]) * NECK_AXIS[2];
+  for (let t = 0; t < I.length; t += 3) {
+    const v = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], d = v.map(sd);
+    for (let e = 0; e < 3; e++) {
+      const a = v[e], b = v[(e + 1) % 3], da = d[e], db = d[(e + 1) % 3];
+      if ((da < 0) === (db < 0)) continue;
+      const f = da / (da - db);
+      const x = p[a] + f * (p[b] - p[a]), y = p[a + 1] + f * (p[b + 1] - p[a + 1]), z = p[a + 2] + f * (p[b + 2] - p[a + 2]);
+      const q = neckFrame(x, y, z);
+      if (q.r > 0.08 || Math.abs(x) > 0.08) continue;
+      pts.push([x, (y - NECK_ORIGIN[1]) * NECK_FRONT[1] + (z - NECK_ORIGIN[2]) * NECK_FRONT[2]]);
+    }
+  }
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: [number, number][] = [], hi: [number, number][] = [];
+  for (const q of pts) { while (lo.length > 1 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of pts.slice().reverse()) { while (hi.length > 1 && cross(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
+  const H = lo.slice(0, -1).concat(hi.slice(0, -1));
+  let L = 0;
+  for (let i = 0; i < H.length; i++) L += Math.hypot(H[(i + 1) % H.length][0] - H[i][0], H[(i + 1) % H.length][1] - H[i][1]);
+  return L;
+}
+
 /* ------------------------------------------------ neck muscle shell seat */
 
 /** Superficial neck layer whose outer face is held under the skin. */
