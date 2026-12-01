@@ -68,6 +68,7 @@ import { applyShoulderCapToMuscles } from "@/model/shoulder-cap";
 import { smoothGirdleEnvelope } from "@/model/girdle-envelope-smooth";
 import { seatSerratusOnRibs } from "@/model/serratus-rib-seat";
 import { smoothLumbarSheet } from "@/model/lumbar-sheet-smooth";
+import { seatIliopsoasOnSpine } from "@/model/psoas-seat";
 import { applyScapulaSeatToMuscles, applyScapulaSeatToSkeleton, computeScapulaSeat, type ScapulaSeat } from "@/model/scapula-seat";
 import { computeArmChainSeat, applyArmChainSeatToSkeleton, applyArmChainSeatToMuscles, applyArmChainSeatToOrgans, applyArmSleeveToMuscles, reattachHumeralInsertions, type ArmChainSeat } from "@/model/arm-chain-seat";
 import { loadOfficialHandBones, withOfficialHandBones, withOfficialHandIntrinsics } from "@/model/official-hand-bones";
@@ -1494,7 +1495,9 @@ export function MannequinView() {
           const ribSeated = spineSeat && skeletonData ? seatSerratusOnRibs(girdled, skeletonData) : girdled;
           // Latissimus lumbar sheet: spread the L5 drop over the zone above the crest.
           const sacralBase = spineSeat?.chain ? spineSeat.stations.find((s) => s.name === "sacral base")?.y ?? NaN : NaN;
-          const seated = smoothLumbarSheet(headFollowed, ribSeated, sacralBase, mhSkinData ?? undefined);
+          const sheeted = smoothLumbarSheet(headFollowed, ribSeated, sacralBase, mhSkinData ?? undefined);
+          // Psoas major and quadratus lumborum: official meshes carried onto the seated T12–L5, pelvis and femur.
+          const seated = spineSeat && skeletonData ? seatIliopsoasOnSpine(muscleData, sheeted, await skeletonPromise, skeletonData) : sheeted;
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
