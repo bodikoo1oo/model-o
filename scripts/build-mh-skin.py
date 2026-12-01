@@ -841,6 +841,14 @@ SACRAL_COVER_XFALL_M = 0.006
 # lumbar furrow sat only ~15 mm behind the spine-seated L4/L5 tips
 # (scripts/lumbar-seated.json, dumped by scripts/dump-seated-lumbar.ts).
 LUMBAR_COVER_M = {"L3": 0.0186, "L4": 0.0254, "L5": 0.0295}
+# The cover is only raised to the lower end of the study's spread (mean - 1
+# SD; SD 9 mm at L3/L4, 15 mm at L5 as in spine-chain.test.ts) plus a 2 mm
+# margin for the seat: raising it to the means moved the whole lower back
+# 15 mm back and flattened the skin lordosis from 50.9 to 42.5 deg
+# (flexicurve T12-S2, Youdas, Hollman & Krause, Physiother Theory Pract
+# 22(5):229, 2006: women 49.5 +- 10.7 deg).
+LUMBAR_COVER_SD_M = {"L3": 0.009, "L4": 0.009, "L5": 0.015}
+LUMBAR_COVER_MARGIN_M = 0.002
 # Geometric (not tissue): smoothing of the field along the spine and its
 # fall-off across the back (about the width of the furrow between the
 # erector spinae columns), so the waist silhouette and lordosis stay smooth.
@@ -867,7 +875,7 @@ def cover_lumbar(verts, lumbar_path: Path, *, n=BODY_N):
     gy = np.arange(min(ys_all) - 0.06, max(ys_all) + 0.06 + g / 2, g)
     N = np.zeros(len(gy))
     for key, pts in levels.items():
-        cover = LUMBAR_COVER_M[key]
+        cover = LUMBAR_COVER_M[key] - LUMBAR_COVER_SD_M[key] + LUMBAR_COVER_MARGIN_M
         for x, y, z in pts:
             m = back & (np.abs(body[:, 0] - x) < 0.008) & (np.abs(body[:, 1] - y) < 0.006)
             if not m.any():
