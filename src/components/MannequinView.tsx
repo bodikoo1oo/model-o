@@ -75,7 +75,7 @@ import { attachLegSkinBacking, biasLegTendons, buildLegSkinBacking } from "@/mod
 import { createLegInteriorOccluderMaterial, isLegInteriorOccluderFma } from "@/model/leg-occluder";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
-import { bodySkinTextureVisible, createHeadBackdropMaterial, createHeadCoat, headBackdropActive, headCoatActive, headCoatClipUniform, headCoatOverlayVisible, headCraniumHiddenByCoat, prepareHeadCoatClip, headProxiesVisible, shadeCoatHairline, type HeadCoatHandle } from "@/model/head-neck-display";
+import { bodySkinTextureVisible, createHeadBackdropMaterial, isSternumInteriorFma, createHeadCoat, headBackdropActive, headCoatActive, headCoatClipUniform, headCoatOverlayVisible, headCraniumHiddenByCoat, prepareHeadCoatClip, headProxiesVisible, shadeCoatHairline, type HeadCoatHandle } from "@/model/head-neck-display";
 import { hairlineContour, hairlineDepthMaterial, lowerHairFront, patchHairlineFade, snapCardsToContour, type HairlineContour } from "@/model/hairline";
 import { attachHeadProxies, loadHeadProxies, type HeadProxyHandle } from "@/model/mh-head-proxies";
 import { createSkinTextureOverlay, loadSkinTexture, type SkinTextureOverlay } from "@/model/mh-skin-texture";
@@ -1213,7 +1213,7 @@ export function MannequinView() {
             mesh.visible = false;
           } else if (mode === "depth") {
             mesh.visible = true;
-            mesh.material = isLegInteriorOccluderFma(fma) ? legInteriorMat : depthOccluderMat;
+            mesh.material = isLegInteriorOccluderFma(fma) || isSternumInteriorFma(fma) ? legInteriorMat : depthOccluderMat;
             mesh.castShadow = false;
           } else if (mode === "boneColor") {
             mesh.visible = true;

@@ -165,7 +165,7 @@ export function lowerHairFront(hair: Float32Array, skin: MakeHumanSkinData): Flo
  * ±120° (r6; was ±80°, which left the raw card step above the ear). On the
  * sides (past HAIRLINE_SIDE_FROM) the envelope is the cards' common edge
  * (medians drop lone sideburn tips and gaps) and is smoothed harder; max
- * kink 17.5°, tested ≤ 25° over the whole loop. Per azimuth a
+ * kink 10.9°, tested ≤ 25° over the whole loop; past 35° it is one rounded arc (int-head: the corner at the temple read as a helmet step). Per azimuth a
  * monotone remap packs the card ends between C's raw lower and a smoothed
  * upper envelope into [C, C + HAIRLINE_PACK_M] (within HAIRLINE_SNAP_MAX_M),
  * the rows above follow over HAIRLINE_SNAP_FALLOFF_M, so no card outline sits
@@ -179,8 +179,8 @@ export const HAIRLINE_THETA_MAX = (120 * Math.PI) / 180;
 export const HAIRLINE_CONTOUR_N = 73;
 export const HAIRLINE_SMOOTH_PASSES = 10;
 /** Extra smoothing past this azimuth (rad), weighted in over 20°. */
-export const HAIRLINE_SIDE_FROM = (55 * Math.PI) / 180;
-export const HAIRLINE_SIDE_PASSES = 12;
+export const HAIRLINE_SIDE_FROM = (35 * Math.PI) / 180;
+export const HAIRLINE_SIDE_PASSES = 30;
 export const HAIRLINE_CONTOUR_DROP_M = 0.002;
 export const HAIRLINE_SNAP_MAX_M = 0.025;
 export const HAIRLINE_SNAP_FALLOFF_M = 0.05;
@@ -200,6 +200,9 @@ export type HairlineContour = {
   /** φ_c at θ_k = −θmax + k·2θmax/(N−1) (rad). */
   phi: Float32Array;
   thetaMax: number;
+  /** Lower envelope of the hair per node (symmetric, base smoothing only):
+   *  where the card ends actually are; on the sides C may run above it. */
+  env?: Float32Array;
 };
 
 /** Head centre for the scalp angles: skin bbox above y 1.50 m (x, z), y 1.56 m. */
@@ -249,7 +252,7 @@ export function hairlineContour(hair: ArrayLike<number>, skin: MakeHumanSkinData
   const fill = (a: number[]) => { for (let k = 0; k < N; k++) if (!Number.isFinite(a[k])) a[k] = a[N - 1 - k]; };
   fill(envWide); fill(envOwn);
   const wSide = (k: number) => ss(HAIRLINE_SIDE_FROM, HAIRLINE_SIDE_FROM + 0.35, Math.abs(-TH + k * D));
-  // Sides: a median of 3 (then of 5) drops single cards that hang lower
+  // Sides: a median of 3, applied twice, drops single cards that hang lower
   // (sideburn tips) or gaps between cards, so the line runs along the cards'
   // common edge: in front of the ear, over it, behind it.
   const med = (a: number[], h: number) => a.map((_, k) => {
@@ -258,15 +261,16 @@ export function hairlineContour(hair: ArrayLike<number>, skin: MakeHumanSkinData
     w.sort((x, y) => x - y);
     return w[h];
   });
-  const side = med(med(envOwn, 1), 2);
+  const side = med(med(envOwn, 1), 1);
   const env = envWide.map((v, k) => v + wSide(k) * (side[k] - v));
   let e = env.map((v, k) => (v + env[N - 1 - k]) / 2);
   for (let p = 0; p < HAIRLINE_SMOOTH_PASSES; p++) e = e.map((v, k) => (e[Math.max(0, k - 1)] + 2 * v + e[Math.min(N - 1, k + 1)]) / 4);
+  const envOut = Float32Array.from(e);
   // Extra smoothing over the temple → ear → nape stretch; ends extrapolate.
   const at = (a: number[], k: number) => (k < 0 ? 2 * a[0] - a[-k] : k >= N ? 2 * a[N - 1] - a[2 * (N - 1) - k] : a[k]);
   for (let p = 0; p < HAIRLINE_SIDE_PASSES; p++) e = e.map((v, k) => v + wSide(k) * ((at(e, k - 1) + 2 * v + at(e, k + 1)) / 4 - v));
   const r = rN ? rSum / rN : 0.1;
-  return { centre, phi: Float32Array.from(e, (v) => v - HAIRLINE_CONTOUR_DROP_M / r), thetaMax: TH };
+  return { centre, phi: Float32Array.from(e, (v) => v - HAIRLINE_CONTOUR_DROP_M / r), thetaMax: TH, env: envOut };
 }
 
 /** Largest turning angle (deg) between adjacent contour segments, measured in
@@ -321,7 +325,7 @@ export function snapCardsToContour(
   const ang = new Float32Array(n * 3);
   for (let v = 0; v < n; v++) ang.set(scalpAngles(c.centre, hair[v * 3], hair[v * 3 + 1], hair[v * 3 + 2]), v * 3);
   const R0 = 0.1;
-  const E = Float32Array.from(c.phi, (p) => p + HAIRLINE_CONTOUR_DROP_M / R0);
+  const E = c.env ? Float32Array.from(c.env) : Float32Array.from(c.phi, (p) => p + HAIRLINE_CONTOUR_DROP_M / R0);
   // Card ends per node.
   const bottoms = new Map<number, Float32Array>();
   for (let v = 0; v < n; v++) {

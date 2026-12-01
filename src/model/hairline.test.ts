@@ -136,15 +136,29 @@ describe("front hairline", () => {
     }
     assert.ok(worst <= 25, `extended-zone kink ${worst}°`);
   });
-  it("temple → ear → nape is one smooth arc: down in front of the ear, over its top, down behind it", () => {
+  it("temple → ear → nape is one rounded arc: no helmet corner at the temple, no plateau over the ear", () => {
     const deg = (d: number) => contourPhi(contour, (d * Math.PI) / 180);
-    // Forehead well above the temple; the ear top (skin y ≈ 1.525 m, θ ≈ 88–107°)
-    // is crossed a little higher than in front of / behind the ear.
+    // Descends steadily from the forehead past the ear toward the nape.
+    for (let d = 5; d <= 120; d += 5) assert.ok(deg(d) <= deg(d - 5) + 1e-6, `rises at ${d}°`);
     assert.ok(deg(0) - deg(70) > 0.5, `forehead ${deg(0)} temple ${deg(70)}`);
-    assert.ok(deg(95) > deg(72) && deg(95) > deg(118), `over the ear ${deg(95)} vs ${deg(72)} / ${deg(118)}`);
-    assert.ok(contour.centre[1] + 0.1 * Math.sin(deg(95)) < 1.525, "the line meets the hair on top of the ear, not above it");
+    // Crosses the ear (θ ≈ 88–107°, skin y 1.47–1.525 m) at its upper part.
+    const yEar = contour.centre[1] + 0.1 * Math.sin(deg(95));
+    assert.ok(yEar < 1.525 && yEar > 1.47, `ear crossing y ${yEar}`);
+    // The temple turn (40–90°) is spread out: ≤ 25° of turning over any 3
+    // joints (≈ 17 mm); the helmet corner turned ~60° within 10 mm (int head-q34).
+    const n = contour.phi.length, D = (2 * contour.thetaMax) / (n - 1);
+    const pts = Array.from(contour.phi, (ph, k) => [0.1 * Math.cos(ph) * (-contour.thetaMax + k * D), 0.1 * ph]);
+    const ang = (k: number) => Math.atan2(pts[k + 1][1] - pts[k][1], pts[k + 1][0] - pts[k][0]);
+    let checked = 0;
+    for (let k = 0; k + 3 < n - 1; k++) {
+      const th = Math.abs(-contour.thetaMax + (k + 2) * D);
+      if (th < (40 * Math.PI) / 180 || th > (90 * Math.PI) / 180) continue;
+      const turn = (Math.abs(ang(k + 3) - ang(k)) * 180) / Math.PI;
+      assert.ok(turn <= 25, `turn ${turn.toFixed(1)}° at node ${k}`);
+      checked++;
+    }
+    assert.ok(checked >= 20, `checked ${checked}`);
     // No step: the per-node rise changes by < 1.5 mm between neighbouring segments.
-    const n = contour.phi.length;
     for (let i = 2; i < n; i++) {
       const d2 = 0.1 * Math.abs(contour.phi[i] - 2 * contour.phi[i - 1] + contour.phi[i - 2]);
       assert.ok(d2 < 0.0015, `step at ${i}: ${d2}`);

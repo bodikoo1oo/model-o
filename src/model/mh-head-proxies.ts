@@ -83,6 +83,8 @@ export async function loadHeadProxies(url = HEAD_PROXIES_URL): Promise<HeadProxy
  *  strand ends at the hairline then fade instead of a cut helmet edge. */
 export const HAIR_CORE_ALPHA = 0.55;
 export const HAIR_FRINGE_ALPHA = 0.03;
+/** Polygon offset of both hair passes; matches the skin texture overlay. */
+export const HAIR_POLYGON_OFFSET = -1;
 
 /** Eyes: the official sclera is near-white; under the ACES studio light it
  *  glowed (shot int-body-face). A diffuse multiplier and a rougher, dimmer
@@ -91,13 +93,17 @@ export const EYE_TINT = 0xd8d2cc;
 
 /** Display materials per proxy. Hair colour is the official MakeHuman
  *  diffuse texture; only alpha handling and roughness are set here. */
-function materialFor(id: HeadProxyId, map: THREE.Texture): THREE.MeshStandardMaterial {
+export function materialFor(id: HeadProxyId, map: THREE.Texture): THREE.MeshStandardMaterial {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const common = { map, metalness: 0 };
   switch (id) {
     case "hair":
-      return new THREE.MeshStandardMaterial({ ...common, roughness: 0.62, alphaTest: HAIR_CORE_ALPHA, side: THREE.DoubleSide });
+      // Same polygon offset as the whole-body skin texture pass (−1/−1): its
+      // slope term grows with distance and at grazing angles (the crown seen
+      // from the front) pushed the skin through the hair in blotches; equal
+      // offsets keep the hair's 1.5 mm lead at any distance.
+      return new THREE.MeshStandardMaterial({ ...common, roughness: 0.62, alphaTest: HAIR_CORE_ALPHA, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: HAIR_POLYGON_OFFSET, polygonOffsetUnits: HAIR_POLYGON_OFFSET });
     case "eyebrows":
     case "eyelashes":
       return new THREE.MeshStandardMaterial({
