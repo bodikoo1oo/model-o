@@ -37,10 +37,19 @@ export const FEMUR_OCCLUDER_FMA = [
   "FMA24474", // right femur
 ] as const;
 
+/** Sacrum: official bone behind the sacral cleft between the glutei
+ *  (drawn as leg interior, leg-occluder.ts). The hip bones are not
+ *  occluders: their posterior iliac rim lies behind the packed gluteus
+ *  maximus and would print through it. */
+export const PELVIS_OCCLUDER_FMA = [
+  "FMA16202", // sacrum
+] as const;
+
 const ALL = new Set<string>([
   ...CRANIUM_OCCLUDER_FMA,
   ...STERNUM_OCCLUDER_FMA,
   ...FEMUR_OCCLUDER_FMA,
+  ...PELVIS_OCCLUDER_FMA,
 ]);
 
 export function isDepthOccluderFma(fma: string | undefined | null): boolean {

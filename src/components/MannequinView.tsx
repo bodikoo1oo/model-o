@@ -72,7 +72,7 @@ import { computeFingerSeat, applyFingerSeatToSkeleton, applyFingerSeatToMuscles,
 import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
   wrapLarynxWithInfrahyoids, loadHeadFollow, type HeadFollow } from "@/model/head-follow";
 import type { MakeHumanSkinData } from "@/model/mh-skin";
-import { finishLegMuscles, loadLegSidecars, reseatLegMuscles, seatLegSkeleton, type LegPipeline } from "@/model/leg-seat-pipeline";
+import { finishLegMuscles, followLegPipelineOrgans, loadLegSidecars, reseatLegMuscles, seatLegSkeleton, type LegPipeline } from "@/model/leg-seat-pipeline";
 import { attachLegSkinBacking, biasLegTendons, buildLegSkinBacking } from "@/model/leg-skin-backing";
 import { createLegInteriorOccluderMaterial, isLegInteriorOccluderFma } from "@/model/leg-occluder";
 import type { OrgansData } from "@/model/hra-organs";
@@ -1389,7 +1389,7 @@ export function MannequinView() {
         if (mhSkinData) {
           try {
             const side = await loadLegSidecars();
-            const legSeated = seatLegSkeleton(mhSkinData, skel, side.fibula, side.reseat, side.chain);
+            const legSeated = seatLegSkeleton(mhSkinData, skel, side.fibula, side.reseat, side.chain, side.hip);
             skel = legSeated.skeleton;
             legPipeline = legSeated.legs;
           } catch (err) {
@@ -1530,7 +1530,7 @@ export function MannequinView() {
       try {
         const organsData = await loadHraOrgans();
         if (!skinCancelled) {
-          realOrgans = attachHraOrgans(skinJoints, organsData, realOrganHi, skeletonData
+          realOrgans = attachHraOrgans(skinJoints, followLegPipelineOrgans(organsData, legPipeline), realOrganHi, skeletonData
             ? { eyeSeat: { bones: skeletonData, skin: mhSkinData ?? undefined, muscles: followedMuscles ?? undefined } }
             : {});
           hasRealOrgans = true;

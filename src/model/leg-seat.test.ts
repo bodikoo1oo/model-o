@@ -24,7 +24,8 @@ import {
   BUTTOCK_Y_M,
 } from "./leg-pose-seat.ts";
 import { BURBRIDGE_GLUTEAL_SAT_M } from "./derived-sat.ts";
-import { CRANIUM_OCCLUDER_FMA, FEMUR_OCCLUDER_FMA, STERNUM_OCCLUDER_FMA } from "./depth-occluders.ts";
+import { CRANIUM_OCCLUDER_FMA, FEMUR_OCCLUDER_FMA, PELVIS_OCCLUDER_FMA, STERNUM_OCCLUDER_FMA, isDepthOccluderFma } from "./depth-occluders.ts";
+import { isDefaultMuscleVisible, isSuperficialDissection } from "./muscle-layers.ts";
 import { createLegInteriorOccluderMaterial, isLegInteriorOccluderFma } from "./leg-occluder.ts";
 import { decodeCalfChainPositions, type CalfChainSeat } from "./calf-chain-seat.ts";
 import { finishLegMuscles, reseatLegMuscles, seatLegSkeleton, type LegPipeline } from "./leg-seat-pipeline.ts";
@@ -34,6 +35,17 @@ import { signedSkinDistance } from "./skin-surface-distance.ts";
 import { buildLegSkinBacking, biasLegTendons, LEG_TENDON_RE } from "./leg-skin-backing.ts";
 import { createMuscleMaterial } from "./bp3d-muscles.ts";
 import * as THREE from "three";
+import { makeMeshSdf } from "./mesh-sdf.ts";
+import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
+import {
+  applyHipJointSeatToMuscles,
+  pelvisPoint,
+  applyHipJointSeatToOrgans,
+  applyHipJointSeatToSkeleton,
+  femoralHeadSphere,
+  fitSphere,
+  type HipJointSeatFile,
+} from "./hip-joint-seat.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "../../public");
@@ -75,6 +87,8 @@ let out: MusclesData;
 let log: LegSeatLog;
 let seatMs = 0;
 let chain: CalfChainSeat;
+let hipFile: HipJointSeatFile;
+let hipped: SkeletonData;
 
 before(async () => {
   skin = parseMakeHumanSkin(readFileSync(join(publicDir, "skin/female-ansur.bin")).buffer);
@@ -83,9 +97,12 @@ before(async () => {
   fibula = json<FibulaSeat>("bones/fibula-seat.json");
   reseat = json<LegReseat>("muscles/leg-reseat.json");
   chain = json<CalfChainSeat>("muscles/calf-chain-seat.json");
-  const s = seatLegSkeleton(skin, raw, fibula, reseat, chain);
+  hipFile = json<HipJointSeatFile>("bones/hip-joint-seat.json");
+  const s = seatLegSkeleton(skin, raw, fibula, reseat, chain, hipFile);
   seatedSkel = s.skeleton;
   legs = s.legs;
+  assert.ok(legs.hip, "hip joint seat applied");
+  hipped = applyHipJointSeatToSkeleton(applyFibulaSeatToSkeleton(raw, fibula), legs.hip.seat);
   reseated = reseatLegMuscles(packed, legs);
   out = { ...reseated, positions: new Float32Array(reseated.positions) };
   const t0 = performance.now();
@@ -243,11 +260,12 @@ describe("leg bone seat", () => {
       const d = legs.bones.hip_deg[side];
       assert.ok(Math.abs(d.flexion) <= 15 && Math.abs(d.abduction) <= 15, JSON.stringify(d));
       const name = side === "L" ? "left femur" : "right femur";
-      const b0 = bone(raw, name), b1 = bone(seatedSkel, name);
+      // relative to the hip-joint-seated femur (the head is already in its socket)
+      const b0 = bone(hipped, name), b1 = bone(seatedSkel, name);
       let top = -Infinity, k = -1;
-      for (let i = 0; i < b0.verts; i++) if (raw.positions[(b0.v0 + i) * 3 + 1]! > top) { top = raw.positions[(b0.v0 + i) * 3 + 1]!; k = i; }
+      for (let i = 0; i < b0.verts; i++) if (hipped.positions[(b0.v0 + i) * 3 + 1]! > top) { top = hipped.positions[(b0.v0 + i) * 3 + 1]!; k = i; }
       const o0 = (b0.v0 + k) * 3, o1 = (b1.v0 + k) * 3;
-      const moved = Math.hypot(raw.positions[o0]! - seatedSkel.positions[o1]!, raw.positions[o0 + 1]! - seatedSkel.positions[o1 + 1]!, raw.positions[o0 + 2]! - seatedSkel.positions[o1 + 2]!);
+      const moved = Math.hypot(hipped.positions[o0]! - seatedSkel.positions[o1]!, hipped.positions[o0 + 1]! - seatedSkel.positions[o1 + 1]!, hipped.positions[o0 + 2]! - seatedSkel.positions[o1 + 2]!);
       assert.ok(moved < 0.006, `${name} head top moved ${(moved * 1000).toFixed(1)} mm`);
     }
     assert.ok(HIP_BLEND_M > 0);
@@ -353,8 +371,11 @@ describe("gluteal seat (Burbridge 2007 gluteal SAT)", () => {
 });
 
 describe("leg muscle-view interior (no see-through femur windows)", () => {
-  it("only the femurs get the coloured interior occluder", () => {
-    for (const f of FEMUR_OCCLUDER_FMA) assert.equal(isLegInteriorOccluderFma(f), true, f);
+  it("only the femurs and the pelvis get the coloured interior occluder", () => {
+    for (const f of [...FEMUR_OCCLUDER_FMA, ...PELVIS_OCCLUDER_FMA]) {
+      assert.equal(isLegInteriorOccluderFma(f), true, f);
+      assert.equal(isDepthOccluderFma(f), true, f);
+    }
     for (const f of [...CRANIUM_OCCLUDER_FMA, ...STERNUM_OCCLUDER_FMA]) assert.equal(isLegInteriorOccluderFma(f), false, f);
     assert.equal(isLegInteriorOccluderFma(undefined), false);
   });
@@ -455,3 +476,168 @@ describe("calf chain seat (gastrocnemius / soleus / calcaneal tendon follow the 
     });
   }
 });
+
+function boneVerts(skel: SkeletonData, english: string): number[][] {
+  const b = bone(skel, english);
+  const r: number[][] = [];
+  for (let i = 0; i < b.verts; i++) { const o = (b.v0 + i) * 3; r.push([skel.positions[o]!, skel.positions[o + 1]!, skel.positions[o + 2]!]); }
+  return r;
+}
+/** Nearest-vertex distance via a 1 cm hash (good to well under 1 mm on these dense meshes). */
+function vertexDistance(P: number[][]) {
+  const cell = 0.01, map = new Map<string, number[][]>();
+  const key = (a: number, b: number, c: number) => `${a},${b},${c}`;
+  for (const p of P) { const k = key(Math.floor(p[0]! / cell), Math.floor(p[1]! / cell), Math.floor(p[2]! / cell)); let l = map.get(k); if (!l) map.set(k, l = []); l.push(p); }
+  return (q: number[], ring = 2) => {
+    let best = Infinity;
+    const i = Math.floor(q[0]! / cell), j = Math.floor(q[1]! / cell), k = Math.floor(q[2]! / cell);
+    for (let a = -ring; a <= ring; a++) for (let b = -ring; b <= ring; b++) for (let c = -ring; c <= ring; c++)
+      for (const p of map.get(key(i + a, j + b, k + c)) ?? []) best = Math.min(best, Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!));
+    return best;
+  };
+}
+
+describe("hip joint seat (femoral head in the acetabulum, BP3D official relation)", () => {
+  for (const [side, name] of [["L", "left"], ["R", "right"]] as const) {
+    it(`${name} femoral head centre sits on the acetabulum centre`, () => {
+      const head = femoralHeadSphere(boneVerts(seatedSkel, `${name} femur`), side);
+      const a0 = hipFile.sides[side].acetabulum_centre_m;
+      const acet = pelvisPoint(legs.hip!.seat, a0[0]!, a0[1]!, a0[2]!);
+      const d = Math.hypot(head.c[0] - acet[0]!, head.c[1] - acet[1]!, head.c[2] - acet[2]!);
+      // official BodyParts3D head -> acetabulum sphere centre: 1.8 mm
+      assert.ok(d < 0.003, `${name}: head centre -> official-mapped acetabulum centre ${(d * 1000).toFixed(1)} mm`);
+      // independent check: sphere fitted to the seated hip bone's socket
+      const hip = boneVerts(seatedSkel, `${name} hip bone`).filter((p) => Math.hypot(p[0]! - head.c[0], p[1]! - head.c[1], p[2]! - head.c[2]) < head.R + 0.012);
+      assert.ok(hip.length > 50, `${name}: socket verts ${hip.length}`);
+      const s = fitSphere(hip);
+      const d2 = Math.hypot(head.c[0] - s.c[0], head.c[1] - s.c[1], head.c[2] - s.c[2]);
+      assert.ok(d2 < 0.005, `${name}: head centre -> fitted socket centre ${(d2 * 1000).toFixed(1)} mm`);
+    });
+
+    it(`${name} head-to-socket surface gap is cartilage-sized (<= 4 mm) without penetration`, () => {
+      const fem = boneVerts(seatedSkel, `${name} femur`);
+      const head = femoralHeadSphere(fem, side);
+      const shell = fem.filter((p) => Math.abs(Math.hypot(p[0]! - head.c[0], p[1]! - head.c[1], p[2]! - head.c[2]) - head.R) < 0.002);
+      const near = vertexDistance(boneVerts(seatedSkel, `${name} hip bone`));
+      const gaps = shell.map((p) => near(p)).sort((a, b) => a - b);
+      assert.ok(gaps[0]! <= 0.004, `${name}: min head-surface gap ${(gaps[0]! * 1000).toFixed(1)} mm`);
+      // nearest socket vertex to the centre is outside the head sphere (no overlap)
+      const c = near(head.c, 4);
+      assert.ok(c - head.R > 0 && c - head.R < 0.006, `${name}: centre->socket ${(c * 1000).toFixed(1)} mm, R ${(head.R * 1000).toFixed(1)} mm`);
+    });
+  }
+
+  it("femoral condyles keep their seat on the tibia (distal femur moves < 1.5 mm)", () => {
+    const fixed = applyFibulaSeatToSkeleton(raw, fibula);
+    for (const name of ["left femur", "right femur"]) {
+      const a = boneVerts(fixed, name), b = boneVerts(hipped, name);
+      const ymin = Math.min(...a.map((p) => p[1]!));
+      let worst = 0;
+      a.forEach((p, i) => { if (p[1]! < ymin + 0.03) worst = Math.max(worst, Math.hypot(p[0]! - b[i]![0]!, p[1]! - b[i]![1]!, p[2]! - b[i]![2]!)); });
+      assert.ok(worst < 0.0015, `${name}: condyle moved ${(worst * 1000).toFixed(2)} mm`);
+    }
+  });
+
+  it("pubic body sits >= 4 mm behind the mons skin (+z ray, odd crossings = inside)", () => {
+    const sp = skin.positions, si = skin.indices;
+    let worst = Infinity;
+    for (const name of ["left hip bone", "right hip bone"]) for (const p of boneVerts(seatedSkel, name)) {
+      if (!(p[2]! > 0.03 && Math.abs(p[0]!) < 0.06 && p[1]! < 0.84)) continue;
+      let n = 0, best = Infinity;
+      for (let t = 0; t < si.length; t += 3) {
+        const a = si[t]! * 3, b = si[t + 1]! * 3, c = si[t + 2]! * 3;
+        const ax = sp[a]!, ay = sp[a + 1]!, bx = sp[b]!, by = sp[b + 1]!, cx = sp[c]!, cy = sp[c + 1]!;
+        if (p[0]! < Math.min(ax, bx, cx) || p[0]! > Math.max(ax, bx, cx) || p[1]! < Math.min(ay, by, cy) || p[1]! > Math.max(ay, by, cy)) continue;
+        const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+        if (Math.abs(d) < 1e-14) continue;
+        const l1 = ((by - cy) * (p[0]! - cx) + (cx - bx) * (p[1]! - cy)) / d, l2 = ((cy - ay) * (p[0]! - cx) + (ax - cx) * (p[1]! - cy)) / d, l3 = 1 - l1 - l2;
+        if (l1 < 0 || l2 < 0 || l3 < 0) continue;
+        const z = l1 * sp[a + 2]! + l2 * sp[b + 2]! + l3 * sp[c + 2]!;
+        if (z > p[2]!) { n++; best = Math.min(best, z - p[2]!); }
+      }
+      worst = Math.min(worst, n % 2 ? best : -1);
+    }
+    assert.ok(worst > 0.004, `pubis front clearance ${(worst * 1000).toFixed(1)} mm`);
+  });
+
+  it("pelvis is inside the skin: ischial tuberosities and sacral apex >= 4 mm deep (were 2-4 mm through)", () => {
+    const sdf = makeMeshSdf(skin.positions, skin.indices, skin.normals, 0.015);
+    for (const name of ["left hip bone", "right hip bone", "sacrum"]) {
+      let worst = -Infinity;
+      for (const p of boneVerts(seatedSkel, name)) {
+        // pubic midline: its nearest skin is the inner thigh across the crotch,
+        // where the closest-point normal sign is unreliable (front skin is ~25 mm away)
+        if (Math.abs(p[0]!) < 0.03 && p[2]! > 0 && p[1]! < 0.83) continue;
+        const h = sdf(p[0]!, p[1]!, p[2]!, 12);
+        if (Number.isFinite(h.d)) worst = Math.max(worst, h.d);
+      }
+      assert.ok(worst < -0.004, `${name}: max signed skin distance ${(worst * 1000).toFixed(1)} mm`);
+    }
+  });
+
+  it("L5-S1: the pelvis shift leaves a disc-sized vertical space (was 22 mm)", () => {
+    const l5 = boneVerts(seatedSkel, "fifth lumbar vertebra"), sac = boneVerts(seatedSkel, "sacrum");
+    const gap = Math.min(...l5.map((p) => p[1]!)) - Math.max(...sac.map((p) => p[1]!));
+    assert.ok(gap > 0.006 && gap < 0.016, `L5 bottom - sacrum top ${(gap * 1000).toFixed(1)} mm`);
+  });
+
+  it("muscle attachments move with their bones (femur and pelvis)", () => {
+    assert.ok(legs.hip);
+    const fixed = applyFibulaSeatToSkeleton(raw, fibula);
+    const moved = applyHipJointSeatToMuscles(packed, legs.hip.field);
+    for (const [name, joints] of [["left femur", /^(hipL|kneeL)$/], ["right femur", /^(hipR|kneeR)$/], ["left hip bone", /^(pelvis|hipL)$/]] as const) {
+      const before = vertexDistance(boneVerts(fixed, name)), after = vertexDistance(boneVerts(hipped, name));
+      let n = 0, bad = 0, worst = 0;
+      for (const m of packed.catalog) {
+        if (!joints.test(m.joint)) continue;
+        for (let i = 0; i < m.verts; i += 3) {
+          const o = (m.v0 + i) * 3;
+          const p = [packed.positions[o]!, packed.positions[o + 1]!, packed.positions[o + 2]!];
+          if (before(p, 1) > 0.003) continue;
+          const q = [moved.positions[o]!, moved.positions[o + 1]!, moved.positions[o + 2]!];
+          const d = after(q, 2);
+          n++;
+          worst = Math.max(worst, d);
+          if (d > 0.008) bad++;
+        }
+      }
+      assert.ok(n > 100, `${name}: ${n} attachment verts`);
+      assert.ok(bad / n < 0.02, `${name}: ${bad}/${n} attachment verts left > 8 mm from the bone (worst ${(worst * 1000).toFixed(1)} mm)`);
+    }
+  });
+
+  it("pelvic organs follow the pelvis shift", () => {
+    const organs = parseHraOrgans(ab(readFileSync(join(publicDir, "organs/organs.bin"))), json<OrgansMeta>("organs/organs.meta.json"));
+    assert.ok(legs.hip);
+    const moved = applyHipJointSeatToOrgans(organs, legs.hip.field);
+    for (const id of ["bladder", "uterus"]) {
+      const e = organs.catalog.find((o) => o.id === id);
+      assert.ok(e, id);
+      const a = bbox(organs.positions, e.v0, e.verts).c, b = bbox(moved.positions, e.v0, e.verts).c;
+      const want = pelvisPoint(legs.hip.seat, a[0]!, a[1]!, a[2]!);
+      for (let k = 0; k < 3; k++) assert.ok(Math.abs(b[k]! - want[k]!) < 0.003, `${id} axis ${k}: ${((b[k]! - a[k]!) * 1000).toFixed(1)} mm`);
+    }
+    const heart = organs.catalog.find((o) => o.id === "heart")!;
+    assert.equal(moved.positions[heart.v0 * 3 + 1], organs.positions[heart.v0 * 3 + 1]);
+  });
+});
+
+describe("muscle-view pelvis floor (no see-through cleft / groin)", () => {
+  it("pelvic outlet, iliopsoas and adductor magnus are shown by default but stay deep", () => {
+    for (const id of ["external_anal_sphincter", "iliococcygeus_l", "pubococcygeus_r", "puborectalis_l", "coccygeus_r", "iliacus_l", "psoas_major_r", "adductor_magnus_l"]) {
+      assert.equal(isDefaultMuscleVisible(id), true, id);
+      assert.equal(isSuperficialDissection(id), false, id);
+    }
+  });
+
+  it("the shown pelvic-floor muscles exist in the packed set and sit inside the (shifted) pelvic outlet", () => {
+    const sac = bbox(seatedSkel.positions, bone(seatedSkel, "sacrum").v0, bone(seatedSkel, "sacrum").verts);
+    for (const id of ["external_anal_sphincter", "iliococcygeus_l", "pubococcygeus_l", "coccygeus_l"]) {
+      const m = out.catalog.find((e) => e.id === id);
+      assert.ok(m, id);
+      const b = bbox(out.positions, m.v0, m.verts);
+      assert.ok(Math.abs(b.c[0]!) < 0.06 && b.c[1]! < sac.max[1]! && b.c[1]! > sac.min[1]! - 0.08, `${id} centre ${b.c.map((v) => (v * 1000).toFixed(0))}`);
+    }
+  });
+});
+

@@ -1,5 +1,8 @@
 /**
  * Display-time leg pipeline (one call site per stage in MannequinView):
+ *  0. hip joint seat (hip-joint-seat.ts): the pelvis shifts inside the
+ *     skin and each femoral head swings into its acetabulum; pelvic /
+ *     thigh muscles and pelvic organs follow by the same bone field;
  *  1. skeleton: restore the official fibula (fibula-seat.json), fit the
  *     foot, thigh (about the femoral head) and shank seat to the MH skin,
  *     apply it to the leg bones, then seat toe rays and the tapered
@@ -30,9 +33,28 @@ import {
   type LegSeatLog,
 } from "./leg-pose-seat.ts";
 import { applyCalfChainSeat, loadCalfChainSeat, type CalfChainSeat } from "./calf-chain-seat.ts";
+import {
+  applyHipJointSeatToMuscles,
+  applyHipJointSeatToOrgans,
+  applyHipJointSeatToSkeleton,
+  buildHipTissueField,
+  computeHipJointSeat,
+  loadHipJointSeat,
+  type HipJointSeat,
+  type HipJointSeatFile,
+  type HipTissueField,
+} from "./hip-joint-seat.ts";
+import type { OrgansData } from "./hra-organs.ts";
 import { fitLegHips, legSkinIndices, seatLegBonesUnderSkin, type LegBoneSeatLog } from "./leg-bone-seat.ts";
 
-export type LegPipeline = { seat: LegPoseSeat; fibula: FibulaSeat; reseat: LegReseat; bones: LegBoneSeatLog; chain: CalfChainSeat | null };
+export type LegPipeline = {
+  seat: LegPoseSeat;
+  fibula: FibulaSeat;
+  reseat: LegReseat;
+  bones: LegBoneSeatLog;
+  chain: CalfChainSeat | null;
+  hip: { seat: HipJointSeat; field: HipTissueField } | null;
+};
 
 export function seatLegSkeleton(
   skin: MakeHumanSkinData,
@@ -40,32 +62,48 @@ export function seatLegSkeleton(
   fibula: FibulaSeat,
   reseat: LegReseat,
   chain: CalfChainSeat | null = null,
+  hipFile: HipJointSeatFile | null = null,
 ): { skeleton: SkeletonData; legs: LegPipeline } {
-  const fixed = applyFibulaSeatToSkeleton(skel, fibula);
+  const unhipped = applyFibulaSeatToSkeleton(skel, fibula);
+  const hipSeat = hipFile ? computeHipJointSeat(unhipped, hipFile) : null;
+  const hip = hipSeat ? { seat: hipSeat, field: buildHipTissueField(unhipped, hipSeat) } : null;
+  const fixed = hipSeat ? applyHipJointSeatToSkeleton(unhipped, hipSeat) : unhipped;
   const seat = computeLegPoseSeat(skin, fixed);
   const indices = legSkinIndices(skin);
   const hipDeg = fitLegHips(fixed, seat, indices);
   const posed = applyLegPoseSeatToSkeleton(fixed, seat);
   const seated = seatLegBonesUnderSkin(posed, skin, indices, hipDeg);
-  return { skeleton: seated.skeleton, legs: { seat, fibula, reseat, bones: seated.log, chain } };
+  return { skeleton: seated.skeleton, legs: { seat, fibula, reseat, bones: seated.log, chain, hip } };
 }
 
-export async function loadLegSidecars(): Promise<{ fibula: FibulaSeat; reseat: LegReseat; chain: CalfChainSeat | null }> {
-  const [fibula, reseat, chain] = await Promise.all([
+export async function loadLegSidecars(): Promise<{
+  fibula: FibulaSeat;
+  reseat: LegReseat;
+  chain: CalfChainSeat | null;
+  hip: HipJointSeatFile | null;
+}> {
+  const [fibula, reseat, chain, hip] = await Promise.all([
     loadFibulaSeat(),
     loadLegReseat(),
     loadCalfChainSeat().catch((err) => {
       console.warn("calf chain seat failed, calf muscles stay on the rigid reseat", err);
       return null;
     }),
+    loadHipJointSeat().catch((err) => {
+      console.warn("hip joint seat failed, femoral heads stay packed", err);
+      return null;
+    }),
   ]);
-  return { fibula, reseat, chain };
+  return { fibula, reseat, chain, hip };
 }
 
 export function reseatLegMuscles(muscles: MusclesData, legs: LegPipeline | null): MusclesData {
   if (!legs) return muscles;
   const rigid = applyLegReseatToMuscles(muscles, legs.reseat);
-  return legs.chain ? applyCalfChainSeat(rigid, legs.chain).muscles : rigid;
+  const chained = legs.chain ? applyCalfChainSeat(rigid, legs.chain).muscles : rigid;
+  // last: the calf chain writes packed-frame positions, so its femoral
+  // origins must take the femur's hip-seat swing too
+  return legs.hip ? applyHipJointSeatToMuscles(chained, legs.hip.field) : chained;
 }
 
 /** Overwrites leg-joint muscle verts of `seated` in place. */
@@ -77,4 +115,9 @@ export function finishLegMuscles(
 ): LegSeatLog | null {
   if (!legs) return null;
   return seatLegMusclesUnderSkin(packed, seated.positions, skin, legs.seat);
+}
+
+/** Pelvic organs follow the hip joint seat's bone field (pelvis shift). */
+export function followLegPipelineOrgans(organs: OrgansData, legs: LegPipeline | null): OrgansData {
+  return legs?.hip ? applyHipJointSeatToOrgans(organs, legs.hip.field) : organs;
 }
