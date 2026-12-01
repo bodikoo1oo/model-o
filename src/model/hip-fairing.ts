@@ -1,7 +1,12 @@
 /**
  * Geometric fairing of the flank "peplum" step at the iliac level.
  *
- * Cause (scripts/build-mh-skin.py, smooth_radial_fit): the ANSUR
+ * Status: the cause below is fixed in the build (full-section buttock
+ * tape at the ANSUR buttock height, continuous station weights, no
+ * posterior fin clamp), so HIP_FAIR_ITERATIONS is 0 and this is a no-op
+ * at display time; see the trunk buttock plan (model-o-shots/trunk/buttock-plan.md).
+ *
+ * Original cause (scripts/build-mh-skin.py, smooth_radial_fit): the ANSUR
  * buttock-girth station (y = HIP_Y + 0.18·pelvis ≈ 0.845 m) is measured
  * on torso-masked vertices only, so the torso band was scaled up to the
  * 1.22 clip while the leg-masked vertices just below kept scale 1. The
@@ -22,7 +27,13 @@ import type { MakeHumanSkinData } from "./mh-skin.ts";
 
 /** Weight is 1 on [y0+taper, y1-taper] and fades to 0 at y0 / y1. */
 export const HIP_FAIR_BAND = { y0: 0.855, y1: 0.965, taper: 0.025 } as const;
-export const HIP_FAIR_ITERATIONS = 80;
+/** 0 since the rebuilt asset: scripts/build-mh-skin.py now tapes the full
+ *  buttock section and fits with continuous weights, so the iliac step is
+ *  gone in the asset itself (r(y) kink 3.0 mm, was 20.6). The old 80 passes
+ *  then only shrank the curved lower-abdomen front by up to 9 mm, and the
+ *  official HRA abdominal fat poked 11.9 mm through it at y 0.92. Kept
+ *  callable (pass `iterations`) for an older asset. */
+export const HIP_FAIR_ITERATIONS = 0;
 export const HIP_FAIR_TANGENTIAL = 0.5;
 /** A triangle may not flip against its fitted normal nor shrink below this share of its fitted area. */
 const MIN_AREA_RATIO = 0.3;

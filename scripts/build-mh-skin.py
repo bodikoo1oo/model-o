@@ -54,6 +54,10 @@ BALL_FOOT = 0.18204
 CALCANEUS_LEN = 0.0662
 INTERNIPPLE = 0.222
 GIRTH["buttock"] = 1.02122
+# ANSUR II women, public working data, n=1986 (Gordon et al. 2014,
+# NATICK/TR-15/007): floor to the posterior buttock prominence, where the
+# buttock tape is taken. Same constant as BUTTOCK_HEIGHT_MM in src/model/body.ts.
+BUTTOCK_HEIGHT = 0.83374
 
 SCALE = ANSUR_STATURE / DELEVA_STATURE
 
@@ -229,15 +233,20 @@ def convex_perimeter(pts: np.ndarray) -> float:
     return float(d.sum())
 
 
-def slice_girth(verts: np.ndarray, faces, y: float, *, x_sign=None, band=0.01, vert_mask=None) -> float:
-    """Tape girth: convex hull of a horizontal slice (and a thin vertex band)."""
+def slice_girth(verts: np.ndarray, faces, y: float, *, x_sign=None, band=0.01, vert_mask=None, x_min=0.11) -> float:
+    """Tape girth: convex hull of a horizontal slice (and a thin vertex band).
+
+    `x_sign` keeps one side with |x| > `x_min`. 0.11 m suits the calf, ankle and
+    hanging arm; the thigh tape (taken just below the gluteal furrow, where the
+    thighs touch) needs `x_min=0` or the inner thigh is cut off.
+    """
     pts = []
     # vertices in a band
     mask = np.abs(verts[:BODY_N, 1] - y) <= band
     if vert_mask is not None:
         mask &= vert_mask[:BODY_N]
     if x_sign is not None:
-        mask &= (verts[:BODY_N, 0] * x_sign) > 0.11
+        mask &= (verts[:BODY_N, 0] * x_sign) > x_min
     sel = verts[:BODY_N][mask]
     if len(sel):
         pts.append(sel[:, [0, 2]])
@@ -256,7 +265,7 @@ def slice_girth(verts: np.ndarray, faces, y: float, *, x_sign=None, band=0.01, v
             if tt < -1e-6 or tt > 1 + 1e-6:
                 continue
             p = a + tt * (b - a)
-            if x_sign is not None and p[0] * x_sign <= 0.11:
+            if x_sign is not None and p[0] * x_sign <= x_min:
                 continue
             pts.append(np.array([[p[0], p[2]]]))
     if not pts:
@@ -498,15 +507,23 @@ def _rbf_eval(y, coef, ys, sigma):
 def smooth_radial_fit(verts, faces, stations, *, iterations=3, sigma=0.09, strength=0.85):
     """Low-frequency radial scale field s(y) fitted to tape girths.
 
-    Each station is (y, target, vert_mask, x_sign_or_None, name). A Gaussian
+    Each station is (y, target, vert_mask, x_sign_or_None, name) with two
+    optional extras: `weight`, a continuous per-vertex weight in [0, 1] used to
+    apply the field (instead of the 0/1 `vert_mask`, whose edge leaves a radial
+    step), and `x_min` for the tape (see `slice_girth`). Stations that share a
+    weight array (or a mask, when no weight is given) share one RBF. A Gaussian
     RBF on Y is solved so s(y_i) ≈ target/current, then xz is scaled once
     per iteration around a per-vertex centre. No per-station bump, so no
     horizontal banding.
     """
     for it in range(iterations):
         ys, scales, masks, signs, names = [], [], [], [], []
-        for y, target, vm, sign, name in stations:
-            g = slice_girth(verts, faces, y, x_sign=sign, vert_mask=vm)
+        for st in stations:
+            y, target, vm, sign, name = st[:5]
+            wgt = st[5] if len(st) > 5 else None
+            x_min = st[6] if len(st) > 6 else 0.11
+            cx_field = st[7] if len(st) > 7 else None
+            g = slice_girth(verts, faces, y, x_sign=sign, vert_mask=vm, x_min=x_min)
             if g < 1e-4 or target <= 0:
                 print(f"    skip {name}: girth {g*1000:.1f} mm")
                 continue
@@ -514,7 +531,7 @@ def smooth_radial_fit(verts, faces, stations, *, iterations=3, sigma=0.09, stren
             s = float(np.clip(s, 0.82, 1.22))
             ys.append(y)
             scales.append(s)
-            masks.append(vm)
+            masks.append((vm, wgt, cx_field))
             signs.append(sign)
             names.append(name)
             print(f"    {name}: {g*1000:.1f} mm  want {target*1000:.1f}  s={s:.3f}")
@@ -523,9 +540,9 @@ def smooth_radial_fit(verts, faces, stations, *, iterations=3, sigma=0.09, stren
         # group stations that share a mask kind (torso / left-leg / ...)
         # Apply one RBF per unique (mask id, sign)
         groups = {}
-        for y, s, vm, sign, name in zip(ys, scales, masks, signs, names):
-            key = (id(vm), sign)
-            groups.setdefault(key, {"y": [], "s": [], "vm": vm, "sign": sign, "names": []})
+        for y, s, (vm, wgt, cxf), sign, name in zip(ys, scales, masks, signs, names):
+            key = (id(wgt), None) if wgt is not None else (id(vm), sign)
+            groups.setdefault(key, {"y": [], "s": [], "vm": vm, "w": wgt, "cxf": cxf, "sign": sign, "names": []})
             groups[key]["y"].append(y)
             groups[key]["s"].append(s)
             groups[key]["names"].append(name)
@@ -541,19 +558,27 @@ def smooth_radial_fit(verts, faces, stations, *, iterations=3, sigma=0.09, stren
             coef, ys_a, sig = _rbf_weights(yy, ss, sigma)
             scale = _rbf_eval(yv, coef, ys_a, sig)
             t = np.ones(BODY_N)
-            if g["vm"] is not None:
-                t = np.where(g["vm"][:BODY_N], 1.0, 0.0)
-            if g["sign"] is not None:
-                t = np.where(verts[:BODY_N, 0] * g["sign"] > 0.11, t, 0.0)
+            if g["w"] is not None:
+                t = np.clip(np.asarray(g["w"][:BODY_N], dtype=np.float64), 0.0, 1.0)
+            else:
+                if g["vm"] is not None:
+                    t = np.where(g["vm"][:BODY_N], 1.0, 0.0)
+                if g["sign"] is not None:
+                    t = np.where(verts[:BODY_N, 0] * g["sign"] > 0.11, t, 0.0)
             # Neck-only masks are already narrow in x; keep as-is.
             # Blend the scale: xz' = c + (xz-c)* (1 + t*(s-1))
-            live = t > 0
+            live = t > 0.5 if g["w"] is not None else t > 0
             if not np.any(live):
                 continue
             cx = 0.0
-            if g["sign"] is not None:
+            if g["sign"] is not None or (g["w"] is not None and abs(float(np.median(verts[:BODY_N][live, 0]))) > 0.03):
                 cx = float(np.median(verts[:BODY_N][live, 0]))
             cz = float(np.median(verts[:BODY_N][live, 2]))
+            if g.get("cxf") is not None:
+                # Per-vertex x centre (continuous): leg-weighted verts scale
+                # about their own thigh axis, so the buttock / thigh grow in
+                # girth without the legs being pushed apart.
+                cx = np.asarray(g["cxf"][:BODY_N], dtype=np.float64)
             s_v = 1.0 + t * (scale - 1.0)
             verts[:BODY_N, 0] = cx + (verts[:BODY_N, 0] - cx) * s_v
             verts[:BODY_N, 2] = cz + (verts[:BODY_N, 2] - cz) * s_v
@@ -1140,14 +1165,45 @@ def body_faces_to_indices(faces):
     return np.asarray(tris, dtype=np.int32)
 
 
-def measure_report(verts, faces, *, torso_mask=None, arm_mask=None, leg_mask=None, neck_mask=None):
+def side_weight(skin_i, skin_w, ids):
+    """Summed skin weight of body verts on the bones `ids` (continuous, 0..1)."""
+    w = np.zeros(BODY_N)
+    for k in range(skin_i.shape[1]):
+        for b in ids:
+            w += skin_w[:BODY_N, k] * (skin_i[:BODY_N, k] == b)
+    return np.clip(w, 0.0, 1.0)
+
+
+def buttock_station_y(verts, non_arm, *, y0=0.80, y1=0.95, step=0.002, band=0.006):
+    """Height of maximum posterior protrusion of the buttocks.
+
+    ANSUR II buttock circumference is taped "at the level of the maximum
+    protrusion of the right buttock" (Gordon et al. 2014, NATICK/TR-15/007,
+    measurement 23). Searched on the mesh in y0..y1 m: the most posterior
+    (min z) non-arm vertex within |x| < 0.16 m.
+    """
+    body = verts[:BODY_N]
+    best_y, best_z = None, 1e9
+    for y in np.arange(y0, y1 + 1e-9, step):
+        m = non_arm[:BODY_N] & (np.abs(body[:, 1] - y) <= band) & (np.abs(body[:, 0]) < 0.16)
+        if m.sum() < 4:
+            continue
+        z = float(np.percentile(body[m, 2], 1))
+        if z < best_z:
+            best_y, best_z = float(y), z
+    return best_y if best_y is not None else HIP_Y + LEN["pelvis"] * 0.18
+
+
+def measure_report(verts, faces, *, torso_mask=None, arm_mask=None, leg_mask=None, neck_mask=None, hip_y=None, thigh_mask=None):
     body = verts[:BODY_N]
     ymin, ymax = float(body[:, 1].min()), float(body[:, 1].max())
     height = ymax - ymin
     # Y stations as fractions of height, refined by known skeleton
     waist_y = HIP_Y + LEN["pelvis"]
     chest_y = HIP_Y + LEN["pelvis"] + LEN["mid"] * 0.55
-    hip_y = HIP_Y + LEN["pelvis"] * 0.18
+    non_arm = ~arm_mask if arm_mask is not None else None
+    if hip_y is None:
+        hip_y = BUTTOCK_HEIGHT
     neck_y = HIP_Y + LEN["pelvis"] + LEN["mid"] + LEN["up"] + NECK_LEN * 0.4
     thigh_y = HIP_Y - LEN["thigh"] * 0.15
     calf_y = HIP_Y - LEN["thigh"] - LEN["shank"] * 0.32
@@ -1161,12 +1217,14 @@ def measure_report(verts, faces, *, torso_mask=None, arm_mask=None, leg_mask=Non
         "depth": float(body[:, 2].max() - body[:, 2].min()),
         "chest": slice_girth(verts, faces, chest_y, vert_mask=torso_mask),
         "waist": slice_girth(verts, faces, waist_y, vert_mask=torso_mask),
-        "hips": slice_girth(verts, faces, hip_y, vert_mask=torso_mask),
+        # Full tape round both buttocks (torso + legs), not the torso-only arc.
+        "hips": slice_girth(verts, faces, hip_y, vert_mask=non_arm),
         "neck": slice_girth(verts, faces, neck_y, vert_mask=neck_mask if neck_mask is not None else torso_mask),
-        "thigh": slice_girth(verts, faces, thigh_y, x_sign=1, vert_mask=leg_mask),
+        "thigh": slice_girth(verts, faces, thigh_y, x_sign=1, vert_mask=thigh_mask if thigh_mask is not None else leg_mask, x_min=0.0),
         "calf": slice_girth(verts, faces, calf_y, x_sign=1, vert_mask=leg_mask),
         "biceps": slice_girth(verts, faces, biceps_y, x_sign=1, vert_mask=arm_mask),
         "ankle": slice_girth(verts, faces, ankle_y, x_sign=1, vert_mask=leg_mask),
+        "hip_breadth": float(2 * np.abs(body[(non_arm if non_arm is not None else np.ones(BODY_N, bool))[:BODY_N] & (body[:, 1] > 0.70) & (body[:, 1] < 0.95), 0]).max()),
         "stations": dict(chest=chest_y, waist=waist_y, hips=hip_y, neck=neck_y,
                          thigh=thigh_y, calf=calf_y, biceps=biceps_y, ankle=ankle_y),
     }
@@ -1301,27 +1359,49 @@ def main():
     print("smooth low-frequency girth fit")
     chest_y = HIP_Y + LEN["pelvis"] + LEN["mid"] * 0.55
     waist_y = HIP_Y + LEN["pelvis"]
-    hips_y = HIP_Y + LEN["pelvis"] * 0.18
+    non_arm = ~arm_mask
+    hips_y = BUTTOCK_HEIGHT
+    print(f"buttock tape at the ANSUR buttock height y = {hips_y:.3f} m (mesh max posterior protrusion: {buttock_station_y(verts, non_arm):.3f} m)")
     neck_y = HIP_Y + LEN["pelvis"] + LEN["mid"] + LEN["up"] + 0.04
     thigh_y = HIP_Y - LEN["thigh"] * 0.15
     calf_y = HIP_Y - LEN["thigh"] - LEN["shank"] * 0.32
     biceps_y = HIP_Y + LEN["pelvis"] + LEN["mid"] + LEN["up"] * 0.42 - LEN["uarm"] * 0.4
     ankle_y = FOOT_H + 0.02
+    # Continuous apply weights (no 0/1 mask edge, so no radial step at the
+    # torso/leg weight boundary). Trunk field: torso and legs together (the
+    # buttock is mostly leg-weighted), arms excluded with the same w_arm < 0.25
+    # edge as before so the shoulder, arm and hand skin do not move.
+    # Leg fields: the summed skin weight on that side's leg bones.
+    w_trunk = np.where(w_arm < 0.25, 1.0, 0.0)
+    w_leg_l = side_weight(skin_i, skin_w, [SKIN_BONES.index(n) for n in ("hipL", "kneeL", "ankleL", "ballL")])
+    w_leg_r = side_weight(skin_i, skin_w, [SKIN_BONES.index(n) for n in ("hipR", "kneeR", "ankleR", "ballR")])
+    # Thigh axes (median x of each thigh at 0.70–0.85 m) and a continuous
+    # per-vertex centre for the trunk field: 0 on the torso, the thigh axis
+    # on leg-weighted skin, blended by the skin weights.
+    body_y = verts[:BODY_N, 1]
+    band = (body_y > 0.70) & (body_y < 0.85)
+    ax_l = float(np.median(verts[:BODY_N][band & (w_leg_l > 0.5), 0]))
+    ax_r = float(np.median(verts[:BODY_N][band & (w_leg_r > 0.5), 0]))
+    cx_trunk = w_leg_l * ax_l + w_leg_r * ax_r
+    print(f"thigh axes x: L {ax_l:.3f}  R {ax_r:.3f} m")
     stations = [
-        (chest_y, GIRTH["chest"], torso_mask, None, "chest"),
-        (waist_y, GIRTH["waist"], torso_mask, None, "waist"),
-        (hips_y, GIRTH["buttock"], torso_mask, None, "hips"),
-        (thigh_y, GIRTH["thigh"], leg_mask, 1, "thighL"),
-        (thigh_y, GIRTH["thigh"], leg_mask, -1, "thighR"),
-        (calf_y, GIRTH["calf"], leg_mask, 1, "calfL"),
-        (calf_y, GIRTH["calf"], leg_mask, -1, "calfR"),
+        (chest_y, GIRTH["chest"], torso_mask, None, "chest", w_trunk, 0.11, cx_trunk),
+        (waist_y, GIRTH["waist"], torso_mask, None, "waist", w_trunk, 0.11, cx_trunk),
+        # ANSUR buttock tape: round both buttocks (full non-arm section).
+        (hips_y, GIRTH["buttock"], non_arm, None, "hips", w_trunk, 0.0, cx_trunk),
+        # Thigh tape per leg, medial side included (x_min=0); only verts that
+        # belong mostly to that leg, so the perineum does not pin the hull.
+        (thigh_y, GIRTH["thigh"], w_leg_l > 0.5, 1, "thighL", w_leg_l, 0.0),
+        (thigh_y, GIRTH["thigh"], w_leg_r > 0.5, -1, "thighR", w_leg_r, 0.0),
+        (calf_y, GIRTH["calf"], leg_mask, 1, "calfL", w_leg_l),
+        (calf_y, GIRTH["calf"], leg_mask, -1, "calfR", w_leg_r),
         (biceps_y, GIRTH["biceps"], arm_mask, 1, "bicepsL"),
         (biceps_y, GIRTH["biceps"], arm_mask, -1, "bicepsR"),
-        (ankle_y, GIRTH["ankle"], leg_mask, 1, "ankleL"),
-        (ankle_y, GIRTH["ankle"], leg_mask, -1, "ankleR"),
+        (ankle_y, GIRTH["ankle"], leg_mask, 1, "ankleL", w_leg_l),
+        (ankle_y, GIRTH["ankle"], leg_mask, -1, "ankleR", w_leg_r),
     ]
     # Neck is handled separately with a narrower sigma so shoulders stay put.
-    smooth_radial_fit(verts, body_faces, stations, iterations=3, sigma=0.10, strength=0.80)
+    smooth_radial_fit(verts, body_faces, stations, iterations=4, sigma=0.10, strength=0.80)
     print("neck (narrow field)")
     smooth_radial_fit(
         verts, body_faces,
@@ -1336,16 +1416,10 @@ def main():
     verts[:, 1] *= ANSUR_STATURE / h
     place_on_ground(verts)
 
-    # Clip the mid-line posterior fin that sometimes sticks out of the buttocks.
-    spike = (
-        (np.abs(verts[:BODY_N, 0]) < 0.12)
-        & (verts[:BODY_N, 1] > HIP_Y - 0.06)
-        & (verts[:BODY_N, 1] < HIP_Y + 0.12)
-        & (verts[:BODY_N, 2] < -0.125)
-    )
-    if np.any(spike):
-        verts[:BODY_N, 2] = np.where(spike, -0.11 + 0.2 * (verts[:BODY_N, 2] + 0.11), verts[:BODY_N, 2])
-        print(f"clipped posterior fin verts: {int(spike.sum())}")
+    # (The old fixed "posterior fin" clip, z < -0.125 squashed by 0.2 for |x| < 0.12
+    # near HIP_Y, is gone: it made the flat gluteal shelf and the notch where the
+    # clamp ended. The fin came from the torso-only buttock tape over-scaling the
+    # torso arc; the full-section tape and continuous weights above remove it.)
 
     # Smooth a mid-line genital pouch, if any, to a neutral mons. Heuristic.
     groin = (
@@ -1365,6 +1439,16 @@ def main():
         sel = groin & over
         verts[:BODY_N, 2] = np.where(sel, z_ref + 0.15 * (verts[:BODY_N, 2] - z_ref), verts[:BODY_N, 2])
         print(f"neutralised groin verts: {int(sel.sum())}")
+        # The flattening leaves a sunken plate with steep walls (a dark pit at the
+        # mons in every view). Fair the pubic patch and its rim so it blends.
+        mons = (
+            (np.abs(verts[:BODY_N, 0]) < 0.075)
+            & (verts[:BODY_N, 1] > HIP_Y - 0.10)
+            & (verts[:BODY_N, 1] < HIP_Y + 0.09)
+            & (verts[:BODY_N, 2] > -0.01)
+        )
+        taubin_smooth(verts, body_faces, iters=12, lam=0.5, mu=-0.52, mask=mons)
+        print(f"faired mons patch verts: {int(mons.sum())}")
 
     # Bake a natural hanging-arm rest with the full MH default skeleton.
     print("repose arms to hanging rest (DQ, full default weights)")
@@ -1388,8 +1472,8 @@ def main():
     hanging_abd_deg = 0.0
     print(f"runtime rest abduction: {hanging_abd_deg:.2f} deg (helpers unsinned; mesh is hanging)")
 
-    report = measure_report(verts, body_faces, torso_mask=torso_mask, arm_mask=arm_mask, leg_mask=leg_mask, neck_mask=neck_mask)
-    print("final measures (m):")
+    report = measure_report(verts, body_faces, torso_mask=torso_mask, arm_mask=arm_mask, leg_mask=leg_mask, neck_mask=neck_mask, thigh_mask=w_leg_l > 0.5)
+    print(f"final measures (m), buttock tape at y = {report['stations']['hips']:.3f} (max posterior protrusion {buttock_station_y(verts, ~arm_mask):.3f}), hip breadth {report['hip_breadth']*1000:.1f} mm (ANSUR {BREADTH['hip']*1000:.1f}):")
     for k, want in [
         ("height", ANSUR_STATURE),
         ("chest", GIRTH["chest"]),
