@@ -32,7 +32,7 @@ const DY = 0.01;
 /** Gaussian sigma of the shift profile along the thigh. */
 const SIGMA_M = 0.02;
 
-export type ItbSeatLog = Record<string, { maxShiftMm: number; backedOffBands: number }>;
+export type ItbSeatLog = Record<string, { maxShiftMm: number; backedOffBands: number; localMaxMm: number }>;
 
 export function seatIliotibialTracts(
   m: MusclesData,
@@ -130,7 +130,92 @@ export function seatIliotibialTracts(
       pos[o] = pos[o]! + sgn * s;
       maxShift = Math.max(maxShift, s);
     }
-    log[itb.id] = { maxShiftMm: maxShift * 1000, backedOffBands: backed };
+    const local = localLift(m, itb, pos, sgn, fem, (i, sx) => {
+      const o = (itb.v0 + i) * 3;
+      const x = pos[o]! + sgn * sx, y = pos[o + 1]!, z = pos[o + 2]!;
+      const h = legSkinDistance(idx, x, y, z, 3, 0.02);
+      if (!h) return true;
+      const before = legSkinDistance(idx, pos[o]!, y, z, 3, 0.02);
+      const lim = -legClearance(y, z, h.ny, seat[side], h.nz);
+      return h.d <= Math.max(lim, before ? before.d : lim) + 1e-4;
+    });
+    log[itb.id] = { maxShiftMm: maxShift * 1000, backedOffBands: backed, localMaxMm: local * 1000 };
   }
   return log;
+}
+
+/** Local (height x front-back) cells for the second, local pass. */
+const CELL_M = 0.005;
+/** Only the laterally facing part of the sheet: cells within this of the band's lateral edge. */
+const LATERAL_FACE_M = 0.015;
+
+/**
+ * Second pass: the band shift only guarantees the gap at each band's
+ * lateral extreme, so vastus lateralis could still touch the sheet a few
+ * centimetres in front of / behind it (z-fighting). On (y, z) cells of
+ * CELL_M the tract's lateral face is lifted (x only, both faces of the
+ * sheet by the same amount) to the same official gap over the lateral
+ * muscles / femur in that cell; smoothed, faded out away from the
+ * lateral face, backed off per cell at the SAT floor.
+ */
+function localLift(
+  m: MusclesData, itb: MusclesData["catalog"][number], pos: Float32Array, sgn: number, fem: Float32Array,
+  skinOk: (i: number, shift: number) => boolean,
+): number {
+  const key = (y: number, z: number) => `${Math.floor(y / CELL_M)},${Math.floor(z / CELL_M)}`;
+  const need = new Map<string, number>();
+  const put = (x: number, y: number, z: number, gap: number) => {
+    const k = key(y, z); const v = x * sgn + gap;
+    if (v > (need.get(k) ?? -Infinity)) need.set(k, v);
+  };
+  for (const e of m.catalog) {
+    if (e.side !== itb.side || !UNDER_RE.test(e.id)) continue;
+    for (let i = 0; i < e.verts; i++) { const o = (e.v0 + i) * 3; put(pos[o]!, pos[o + 1]!, pos[o + 2]!, ITB_MUSCLE_GAP_M); }
+  }
+  for (let k = 0; k < fem.length; k += 3) put(fem[k]!, fem[k + 1]!, fem[k + 2]!, ITB_TROCHANTER_GAP_M);
+  // the tract's own lateral extreme per cell and per 10 mm band
+  const own = new Map<string, number>(), band = new Map<number, number>();
+  for (let i = 0; i < itb.verts; i++) {
+    const o = (itb.v0 + i) * 3, x = pos[o]! * sgn, y = pos[o + 1]!, z = pos[o + 2]!;
+    const k = key(y, z); if (x > (own.get(k) ?? -Infinity)) own.set(k, x);
+    const b = Math.floor(y / 0.01); if (x > (band.get(b) ?? -Infinity)) band.set(b, x);
+  }
+  const lift = new Map<string, number>();
+  for (const [k, x] of own) {
+    const [cy, cz] = k.split(",").map(Number) as [number, number];
+    let n = -Infinity;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) n = Math.max(n, need.get(`${cy + a},${cz + b}`) ?? -Infinity);
+    const edge = band.get(Math.floor(((cy + 0.5) * CELL_M) / 0.01)) ?? x;
+    const w = 1 - Math.min(1, Math.max(0, (edge - x) / LATERAL_FACE_M));
+    if (n > x && w > 0) lift.set(k, (n - x) * w);
+  }
+  // two 3x3 box passes, never below a cell's own lift
+  let cur = lift;
+  for (let pass = 0; pass < 2; pass++) {
+    const nx = new Map<string, number>();
+    for (const k of own.keys()) {
+      const [cy, cz] = k.split(",").map(Number) as [number, number];
+      let s = 0, c = 0;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const kk = `${cy + a},${cz + b}`; if (own.has(kk)) { s += cur.get(kk) ?? 0; c++; } }
+      const v = Math.max(cur.get(k) ?? 0, s / c);
+      if (v > 0) nx.set(k, v);
+    }
+    cur = nx;
+  }
+  // per-cell back-off at the SAT floor
+  const members = new Map<string, number[]>();
+  for (let i = 0; i < itb.verts; i++) {
+    const o = (itb.v0 + i) * 3, k = key(pos[o + 1]!, pos[o + 2]!);
+    if (!cur.has(k)) continue;
+    let l = members.get(k); if (!l) members.set(k, (l = [])); l.push(i);
+  }
+  let maxLift = 0;
+  for (const [k, list] of members) {
+    let s = cur.get(k)!;
+    const ok = (f: number) => list.every((i) => skinOk(i, s * f));
+    if (!ok(1)) { let lo = 0, hi = 1; for (let t = 0; t < 6; t++) { const mid = (lo + hi) / 2; if (ok(mid)) lo = mid; else hi = mid; } s *= lo; }
+    for (const i of list) pos[(itb.v0 + i) * 3] = pos[(itb.v0 + i) * 3]! + sgn * s;
+    maxLift = Math.max(maxLift, s);
+  }
+  return maxLift;
 }

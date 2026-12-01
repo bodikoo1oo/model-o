@@ -399,7 +399,7 @@ export type LegSeatLog = {
   /** Verts still at the skin after the smooth passes, moved individually. */
   snapped: Record<Side, number>;
   /** Iliotibial tract lift over the thigh (iliotibial-seat.ts). */
-  itb?: Record<string, { maxShiftMm: number; backedOffBands: number }>;
+  itb?: Record<string, { maxShiftMm: number; backedOffBands: number; localMaxMm: number }>;
 };
 
 /** Side skin index plus a whole-body (no arms, no head) index used to

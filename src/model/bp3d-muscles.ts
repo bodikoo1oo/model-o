@@ -228,7 +228,9 @@ export function createMuscleMaterial(catalogId = "", id = ""): THREE.MeshPhysica
   const tendon = isTendonOrAponeurosis(catalogId, id);
   const { rest, active } = muscleRestHex(catalogId, id);
   const superficial = isSuperficialDissection(id, undefined);
-  const unit = 1 + (hash32(id) % 3);
+  // the iliotibial tract lies on vastus lateralis / TFL (3 mm official
+  // gap): its own offset unit, so near-ties never flicker against them
+  const unit = `${catalogId} ${id}`.includes("iliotibial") ? 0 : 1 + (hash32(id) % 3);
   const mat = new THREE.MeshPhysicalMaterial({
     color: rest,
     roughness: tendon ? 0.35 : 0.5,

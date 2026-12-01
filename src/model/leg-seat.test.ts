@@ -694,6 +694,10 @@ describe("iliotibial tract (official BP3D FJ1423M / FJ1423) over the greater tro
     assert.equal(l.joint, "hipL"); assert.equal(r.joint, "hipR");
     assert.ok(isDefaultMuscleVisible(l.id, l.stem) && isSuperficialDissection(l.id, l.stem));
     assert.ok(itbLog.itb?.iliotibial_tract_l && itbLog.itb.iliotibial_tract_r);
+    // own polygon-offset unit: near-ties with vastus lateralis / TFL (units 1-3) resolve one way
+    const mat = createMuscleMaterial(l.catalogId, l.id);
+    assert.equal(mat.polygonOffsetUnits, 0);
+    for (const id of ["vastus_lateralis_l", "tensor_fasciae_latae_l"]) assert.ok(createMuscleMaterial(id, id).polygonOffsetUnits >= 1, id);
   });
 
   for (const [side, name, sgn] of [["L", "left", 1], ["R", "right", -1]] as const) {
