@@ -645,25 +645,27 @@ describe("muscle-view pelvis floor (no see-through cleft / groin)", () => {
 });
 
 
-describe("gluteus maximus display refinement (Loop + Taubin, same surface)", () => {
-  for (const side of ["l", "r"] as const) {
-    it(`gluteus_maximus_${side}: volume within 3 %, attachments within 2 mm, finer than official`, () => {
-      const id = `gluteus_maximus_${side}`;
+describe("display refinement (Loop + Taubin, same surface): gluteus maximus, multifidus", () => {
+  for (const [stem, side] of [["gluteus_maximus", "l"], ["gluteus_maximus", "r"], ["multifidus", "l"], ["multifidus", "r"]] as const) {
+    it(`${stem}_${side}: volume within 3 %, attachments within 2 mm, finer than official`, () => {
+      const id = `${stem}_${side}`;
+      const [levels, iters] = out.displayRefine?.[id] ?? [undefined, undefined];
+      const anchors = stem === "multifidus" ? legs.spineAnchors! : legs.anchors!;
       const e = out.catalog.find((c) => c.id === id)!;
       const hold = out.displayHold?.[id];
       assert.ok(hold && hold.length === e.verts, "display hold set by finishLegMuscles");
       const pos = out.positions.subarray(e.v0 * 3, (e.v0 + e.verts) * 3);
       const idx = out.indices.subarray(e.i0, e.i0 + e.indices);
-      const r = refineMuscleSurface(pos, idx, hold);
+      const r = refineMuscleSurface(pos, idx, hold, levels, iters);
       const dv = Math.abs(r.volume.refined / r.volume.official - 1);
       assert.ok(dv <= 0.03, `volume change ${(dv * 100).toFixed(2)} %`);
-      assert.ok(r.indices.length / 3 >= 8 * (e.indices / 3), "at least 2 Loop levels");
+      assert.ok(r.indices.length / 3 >= (levels === 1 ? 3.5 : 8) * (e.indices / 3), "Loop levels applied");
       // attachment vertices (on bone): nearest refined vertex stays within 2 mm
       const grid = makePointGrid(r.positions, 0.01);
       let worst = 0, n = 0;
       for (let i = 0; i < e.verts; i++) {
         const p = [pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!];
-        if (legs.anchors!.nearest(p[0]!, p[1]!, p[2]!, 0.01) > 0.003) continue;
+        if (anchors.nearest(p[0]!, p[1]!, p[2]!, 0.01) > 0.003) continue;
         n++;
         worst = Math.max(worst, grid.nearest(p[0]!, p[1]!, p[2]!, 0.01));
       }

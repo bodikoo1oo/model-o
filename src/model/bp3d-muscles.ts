@@ -67,6 +67,8 @@ export type MusclesData = {
   /** Per-vertex attachment hold (0 on bone .. 1 free) for muscles drawn
    *  with a display-only refined surface (muscle-refine.ts). */
   displayHold?: Record<string, Float32Array>;
+  /** [Loop levels, Taubin iterations] for a refined muscle (default REFINE_LEVELS / TAUBIN_ITERS). */
+  displayRefine?: Record<string, readonly [number, number]>;
 };
 
 const HEADER_BYTES = 4 + 12 + 20;
@@ -411,7 +413,7 @@ export function attachBodyPartsMuscles(
     const hold = data.displayHold?.[muscle.id];
     // display-only refinement (same surface, finer): world space, then joint space
     const src = hold
-      ? refineMuscleSurface(data.positions.subarray(muscle.v0 * 3, (muscle.v0 + muscle.verts) * 3), idx, hold)
+      ? refineMuscleSurface(data.positions.subarray(muscle.v0 * 3, (muscle.v0 + muscle.verts) * 3), idx, hold, ...(data.displayRefine?.[muscle.id] ?? []))
       : null;
     const nv = src ? src.positions.length / 3 : muscle.verts;
     const pos = new Float32Array(nv * 3);

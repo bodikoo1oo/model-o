@@ -64,6 +64,8 @@ export type LegPipeline = {
   anchors: PointGrid | null;
   /** Seated femur vertices per side (iliotibial tract over the trochanter). */
   femurs?: { L: Float32Array; R: Float32Array };
+  /** Seated vertebrae + sacrum + hip bones (multifidus refinement holds). */
+  spineAnchors?: PointGrid;
   /** Seated hip bones per side (TFL / iliotibial tract origins). */
   hipBones?: { L: Float32Array; R: Float32Array };
   /** Seated ASIS per side (sartorius origin). */
@@ -71,6 +73,17 @@ export type LegPipeline = {
 };
 
 const ANCHOR_BONES = new Set(["left hip bone", "right hip bone", "sacrum", "left femur", "right femur"]);
+function spineAnchors(skel: SkeletonData): PointGrid {
+  const pts: number[] = [];
+  for (const b of skel.catalog) {
+    if (!/vertebra|sacrum|coccy|hip bone/.test(b.english)) continue;
+    for (let i = 0; i < b.verts; i++) {
+      const o = (b.v0 + i) * 3;
+      pts.push(skel.positions[o]!, skel.positions[o + 1]!, skel.positions[o + 2]!);
+    }
+  }
+  return makePointGrid(pts, 0.01);
+}
 function boneAnchors(skel: SkeletonData): PointGrid {
   const pts: number[] = [];
   for (const b of skel.catalog) {
@@ -113,7 +126,7 @@ export function seatLegSkeleton(
   };
   const femurs = { L: femur("left femur"), R: femur("right femur") };
   const hipBones = { L: femur("left hip bone"), R: femur("right hip bone") };
-  return { skeleton, legs: { seat, fibula, reseat, bones: seated.log, chain, hip, anchors: boneAnchors(skeleton), asis, femurs, hipBones } };
+  return { skeleton, legs: { seat, fibula, reseat, bones: seated.log, chain, hip, anchors: boneAnchors(skeleton), asis, femurs, hipBones, spineAnchors: spineAnchors(skeleton) } };
 }
 
 export async function loadLegSidecars(): Promise<{
@@ -150,14 +163,24 @@ export function reseatLegMuscles(muscles: MusclesData, legs: LegPipeline | null)
 }
 
 /** Muscles drawn with a display-only refined surface (muscle-refine.ts). */
-export const DISPLAY_REFINE_RE = /^gluteus_maximus_[lr]$/;
+export const DISPLAY_REFINE_RE = /^(gluteus_maximus|multifidus)_[lr]$/;
+/**
+ * [Loop levels, Taubin iterations] per muscle (default 2 / 6). Multifidus spans C2-S4
+ * (15-17k verts, thin fascicles): one level and one Taubin pass keep volume within 3 %
+ * (measured -2.5 / -0.4 %; 6 passes on the thin fascicles drift 4-13 %).
+ */
+export const DISPLAY_REFINE_PARAMS: Readonly<Record<string, readonly [number, number]>> = { multifidus_l: [1, 1], multifidus_r: [1, 1] };
+/** Multifidus attaches on the vertebrae and sacrum, not only the pelvis/femur anchors. */
+const SPINE_REFINE_RE = /^multifidus_[lr]$/;
 /** Refinement is held within ATTACH_HOLD_M of bone and free beyond ATTACH_FREE_M. */
 const REFINE_HOLD_M = 0.002, REFINE_FREE_M = 0.010;
 
-function refineHolds(m: MusclesData, bones: PointGrid): Record<string, Float32Array> {
+function refineHolds(m: MusclesData, pelvis: PointGrid, spine: PointGrid | null): Record<string, Float32Array> {
   const out: Record<string, Float32Array> = {};
   for (const e of m.catalog) {
     if (!DISPLAY_REFINE_RE.test(e.id)) continue;
+    const bones = SPINE_REFINE_RE.test(e.id) ? spine : pelvis;
+    if (!bones) continue;
     const h = new Float32Array(e.verts);
     for (let i = 0; i < e.verts; i++) {
       const o = (e.v0 + i) * 3;
@@ -186,7 +209,10 @@ export function finishLegMuscles(
       legs.hip ? { L: legs.hip.seat.L.target, R: legs.hip.seat.R.target } : null);
   }
   if (legs.hipBones) log.origins = { ...log.origins, ...reattachOriginsToIlium(seated, seated.positions, legs.hipBones, /^iliotibial_tract_[lr]$/) };
-  if (legs.anchors) seated.displayHold = { ...(seated.displayHold ?? {}), ...refineHolds(seated, legs.anchors) };
+  if (legs.anchors) {
+    seated.displayHold = { ...(seated.displayHold ?? {}), ...refineHolds(seated, legs.anchors, legs.spineAnchors ?? null) };
+    seated.displayRefine = { ...(seated.displayRefine ?? {}), ...DISPLAY_REFINE_PARAMS };
+  }
   return log;
 }
 
