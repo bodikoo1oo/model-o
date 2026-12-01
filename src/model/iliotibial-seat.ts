@@ -172,7 +172,14 @@ function localLift(
     if (e.side !== itb.side || !UNDER_RE.test(e.id)) continue;
     for (let i = 0; i < e.verts; i++) { const o = (e.v0 + i) * 3; put(pos[o]!, pos[o + 1]!, pos[o + 2]!, ITB_MUSCLE_GAP_M); }
   }
-  for (let k = 0; k < fem.length; k += 3) put(fem[k]!, fem[k + 1]!, fem[k + 2]!, ITB_TROCHANTER_GAP_M);
+  // the femur also on its own: no part of the sheet (lateral face or not)
+  // may stay inside or on the greater trochanter
+  const bone = new Map<string, number>();
+  for (let k = 0; k < fem.length; k += 3) {
+    const kk = key(fem[k + 1]!, fem[k + 2]!), v = fem[k]! * sgn + ITB_TROCHANTER_GAP_M;
+    if (v > (bone.get(kk) ?? -Infinity)) bone.set(kk, v);
+    put(fem[k]!, fem[k + 1]!, fem[k + 2]!, ITB_TROCHANTER_GAP_M);
+  }
   // the tract's own lateral extreme per cell and per 10 mm band
   const own = new Map<string, number>(), band = new Map<number, number>();
   for (let i = 0; i < itb.verts; i++) {
@@ -187,7 +194,10 @@ function localLift(
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) n = Math.max(n, need.get(`${cy + a},${cz + b}`) ?? -Infinity);
     const edge = band.get(Math.floor(((cy + 0.5) * CELL_M) / 0.01)) ?? x;
     const w = 1 - Math.min(1, Math.max(0, (edge - x) / LATERAL_FACE_M));
-    if (n > x && w > 0) lift.set(k, (n - x) * w);
+    let nb = -Infinity;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) nb = Math.max(nb, bone.get(`${cy + a},${cz + b}`) ?? -Infinity);
+    const l = Math.max(n > x ? (n - x) * w : 0, nb > x ? nb - x : 0);
+    if (l > 0) lift.set(k, l);
   }
   // two 3x3 box passes, never below a cell's own lift
   let cur = lift;
