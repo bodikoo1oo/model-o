@@ -72,6 +72,7 @@ import { attachBodyPartsMuscles, createMuscleHighlightMaterial, loadBodyPartsMus
 import { seatMusclesInsideEnvelope } from "@/model/muscle-envelope";
 import { applyShoulderCapToMuscles } from "@/model/shoulder-cap";
 import { smoothGirdleEnvelope } from "@/model/girdle-envelope-smooth";
+import { seatDeltoid } from "@/model/deltoid-seat";
 import { smoothShoulderContour } from "@/model/shoulder-contour";
 import { reattachPecInsertion, seatArmFlexors } from "@/model/arm-flexor-seat";
 import { seatSerratusOnRibs } from "@/model/serratus-rib-seat";
@@ -1549,7 +1550,9 @@ export function MannequinView() {
           const scmSeated = seatSternocleidomastoid(chestSeated, skeletonData, mhSkinData);
           // Biceps / coracobrachialis origins on the coracoid apex and supraglenoid tubercle, inside the skin;
           // pectoralis major tendon back on the crest of the greater tubercle (Gray 1918).
-          const armFlexed = handSeat && skeletonData && mhSkinData ? reattachPecInsertion(seatArmFlexors(scmSeated, wrapped, skeletonData, handSeat, mhSkinData), wrapped, handSeat) : scmSeated;
+          // Deltoid straight from the pack onto the seated humerus / scapula / clavicle, official volume kept under the skin.
+          const deltoidSeated = skeletonData && mhSkinData ? seatDeltoid(scmSeated, wrapped, await skeletonPromise, skeletonData, mhSkinData) : scmSeated;
+          const armFlexed = handSeat && skeletonData && mhSkinData ? reattachPecInsertion(seatArmFlexors(deltoidSeated, wrapped, skeletonData, handSeat, mhSkinData), wrapped, handSeat) : deltoidSeated;
           // Deltoid / trapezius / infraspinatus outer faces evened out under the skin (no angular steps from behind).
           const seated = mhSkinData ? smoothShoulderContour(armFlexed, mhSkinData) : armFlexed;
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
