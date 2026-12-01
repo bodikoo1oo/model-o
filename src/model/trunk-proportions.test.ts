@@ -16,6 +16,8 @@ import { parseMakeHumanSkin, type MakeHumanSkinData } from "./mh-skin.ts";
 import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
 import { wrapSkinOverOfficialBreast } from "./breast-envelope.ts";
 import { fairHipStep } from "./hip-fairing.ts";
+import { applyDisplayVerticalRemap, mapY } from "./vertical-remap.ts";
+import { decodeBodyPartsMuscles, type MusclesMeta } from "./bp3d-muscles.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ab = (p: string) => { const b = readFileSync(join(here, p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
@@ -65,16 +67,26 @@ const z = (v: number, [m, sd]: readonly [number, number]) => (v - m) / sd;
 
 describe("trunk proportions vs ANSUR (displayed skin)", () => {
   let skin: MakeHumanSkinData, arm: Uint8Array;
-  before(() => {
+  before(async () => {
     const raw = parseMakeHumanSkin(ab("../../public/skin/female-ansur.bin"));
     const fat = parseHraOrgans(ab("../../public/fat/fat.bin"), JSON.parse(readFileSync(join(here, "../../public/fat/fat.meta.json"), "utf8")) as OrgansMeta);
     skin = fairHipStep(wrapSkinOverOfficialBreast(raw, fat).skin).skin;
+    // Official gluteus maximus rides along so the waist x-cinch is
+    // floor-limited at Burbridge 2007 SAT 33.2 mm, as in the display pass.
+    const muscles = await decodeBodyPartsMuscles(ab("../../public/muscles/muscles.bin"), JSON.parse(readFileSync(join(here, "../../public/muscles/muscles.meta.json"), "utf8")) as MusclesMeta);
+    applyDisplayVerticalRemap({
+      skin,
+      meshes: [
+        { positions: fat.positions, catalog: fat.catalog, ymin: fat.ymin, ymax: fat.ymax, cinch: true },
+        { positions: muscles.positions, catalog: muscles.catalog, ymin: muscles.ymin, ymax: muscles.ymax, kind: "muscles" },
+      ],
+    });
     arm = armMask(skin);
   });
 
   it("omphalion waist girth, breadth and depth within 0.5 SD of ANSUR II", () => {
     const t = tape(sectionPts(skin, arm, OMPHALION_Y));
-    console.log(`omphalion: girth ${t.girth.toFixed(1)} breadth ${t.breadth.toFixed(1)} depth ${t.depth.toFixed(1)} mm`);
+    console.log(`omphalion: girth ${t.girth.toFixed(1)} (z ${z(t.girth, ANSUR.waistcircumference).toFixed(3)}) breadth ${t.breadth.toFixed(1)} (z ${z(t.breadth, ANSUR.waistbreadth).toFixed(3)}) depth ${t.depth.toFixed(1)} (z ${z(t.depth, ANSUR.waistdepth).toFixed(3)}) mm`);
     assert.ok(Math.abs(z(t.girth, ANSUR.waistcircumference)) < 0.1, `girth ${t.girth}`);
     assert.ok(Math.abs(z(t.breadth, ANSUR.waistbreadth)) < 0.5, `breadth ${t.breadth}`);
     assert.ok(Math.abs(z(t.depth, ANSUR.waistdepth)) < 0.5, `depth ${t.depth}`);
@@ -122,7 +134,8 @@ describe("trunk proportions vs ANSUR (displayed skin)", () => {
     const rib = JSON.parse(readFileSync(join(here, "../../scripts/rib-profile-seated.json"), "utf8")) as { y0: number; dy: number; left: number[]; right: number[] };
     let worst = Infinity;
     for (let k = 0; k < rib.left.length; k++) {
-      const y = rib.y0 + k * rib.dy;
+      const yPacked = rib.y0 + k * rib.dy;
+      const y = mapY(yPacked);
       if (y < 1.0 || y > 1.16) continue;
       const pts = sectionPts(skin, arm, y);
       const l = Math.max(...pts.map((p) => p[0])), r = Math.max(...pts.map((p) => -p[0]));

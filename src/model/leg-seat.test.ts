@@ -40,6 +40,7 @@ import { refineMuscleSurface } from "./muscle-refine.ts";
 import { makePointGrid } from "./point-grid.ts";
 import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
 import { mergeIliotibialTracts, parseBp3dIliotibial } from "./bp3d-iliotibial.ts";
+import { applyDisplayVerticalRemap, HIP_RAISE_M, invMapY, mapY } from "./vertical-remap.ts";
 import {
   applyHipJointSeatToMuscles,
   pelvisPoint,
@@ -92,6 +93,8 @@ let seatMs = 0;
 let chain: CalfChainSeat;
 let hipFile: HipJointSeatFile;
 let hipped: SkeletonData;
+let skinUnmapped: Float32Array;
+let seatedSkelUnmapped: Float32Array;
 
 before(async () => {
   skin = parseMakeHumanSkin(readFileSync(join(publicDir, "skin/female-ansur.bin")).buffer);
@@ -113,6 +116,19 @@ before(async () => {
   seatMs = performance.now() - t0;
   assert.ok(l);
   log = l;
+  // MAP-LAST: seats ran unmapped. Keep packed / hipped / a skin copy in the
+  // original frame for seat-algorithm checks (condyles, attachments, IT merge).
+  // Displayed skin, seated skeleton and finished muscles are remapped.
+  skinUnmapped = skin.positions.slice();
+  seatedSkelUnmapped = seatedSkel.positions.slice();
+  applyDisplayVerticalRemap({
+    skin,
+    skeleton: { positions: seatedSkel.positions, catalog: seatedSkel.catalog, ymin: seatedSkel.ymin, ymax: seatedSkel.ymax, kind: "skeleton" },
+    meshes: [
+      { positions: reseated.positions, catalog: reseated.catalog, ymin: reseated.ymin, ymax: reseated.ymax, kind: "muscles", indices: reseated.indices },
+      { positions: out.positions, catalog: out.catalog, ymin: out.ymin, ymax: out.ymax, kind: "muscles", indices: out.indices },
+    ],
+  });
 });
 
 describe("fibula seat (official BP3D tibia–fibula relation)", () => {
@@ -268,7 +284,8 @@ describe("leg bone seat", () => {
       let top = -Infinity, k = -1;
       for (let i = 0; i < b0.verts; i++) if (hipped.positions[(b0.v0 + i) * 3 + 1]! > top) { top = hipped.positions[(b0.v0 + i) * 3 + 1]!; k = i; }
       const o0 = (b0.v0 + k) * 3, o1 = (b1.v0 + k) * 3;
-      const moved = Math.hypot(hipped.positions[o0]! - seatedSkel.positions[o1]!, hipped.positions[o0 + 1]! - seatedSkel.positions[o1 + 1]!, hipped.positions[o0 + 2]! - seatedSkel.positions[o1 + 2]!);
+      // Pose rotation is a seat property, measured in the unmapped frame.
+      const moved = Math.hypot(hipped.positions[o0]! - seatedSkelUnmapped[o1]!, hipped.positions[o0 + 1]! - seatedSkelUnmapped[o1 + 1]!, hipped.positions[o0 + 2]! - seatedSkelUnmapped[o1 + 2]!);
       assert.ok(moved < 0.006, `${name} head top moved ${(moved * 1000).toFixed(1)} mm`);
     }
     assert.ok(HIP_BLEND_M > 0);
@@ -361,7 +378,8 @@ describe("gluteal seat (Burbridge 2007 gluteal SAT)", () => {
       for (let i = 0; i < m.verts; i++) {
         const o = (m.v0 + i) * 3;
         const h = signedSkinDistance(index, out.positions[o]!, out.positions[o + 1]!, out.positions[o + 2]!, 4);
-        if (!h || !isGlutealSkin(h.qy, h.nz)) continue;
+        // h.qy is post-map; the Burbridge band is defined on unmapped stations.
+        if (!h || !isGlutealSkin(invMapY(h.qy), h.nz)) continue;
         n++;
         if (h.d > -0.001) outside++;
         if (h.d <= -(BURBRIDGE_GLUTEAL_SAT_M - 0.002)) deep++;
@@ -506,6 +524,9 @@ describe("hip joint seat (femoral head in the acetabulum, BP3D official relation
       const head = femoralHeadSphere(boneVerts(seatedSkel, `${name} femur`), side);
       const a0 = hipFile.sides[side].acetabulum_centre_m;
       const acet = pelvisPoint(legs.hip!.seat, a0[0]!, a0[1]!, a0[2]!);
+      // Official JSON + seat are in the unmapped frame; the displayed pelvis
+      // is rigid-raised by HIP_RAISE_M (same translation as the hip bones).
+      acet[1] += HIP_RAISE_M;
       const d = Math.hypot(head.c[0] - acet[0]!, head.c[1] - acet[1]!, head.c[2] - acet[2]!);
       // official BodyParts3D head -> acetabulum sphere centre: 1.8 mm
       assert.ok(d < 0.003, `${name}: head centre -> official-mapped acetabulum centre ${(d * 1000).toFixed(1)} mm`);
@@ -665,7 +686,8 @@ describe("display refinement (Loop + Taubin, same surface): gluteus maximus, mul
       let worst = 0, n = 0;
       for (let i = 0; i < e.verts; i++) {
         const p = [pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!];
-        if (anchors.nearest(p[0]!, p[1]!, p[2]!, 0.01) > 0.003) continue;
+        // anchors were captured in the unmapped seat; displayed verts are mapped.
+        if (anchors.nearest(p[0]!, invMapY(p[1]!), p[2]!, 0.01) > 0.003) continue;
         n++;
         worst = Math.max(worst, grid.nearest(p[0]!, p[1]!, p[2]!, 0.01));
       }
@@ -678,13 +700,20 @@ describe("display refinement (Loop + Taubin, same surface): gluteus maximus, mul
 describe("iliotibial tract (official BP3D FJ1423M / FJ1423) over the greater trochanter", () => {
   let itbOut: MusclesData;
   let itbLog: LegSeatLog;
+  let itbSkin: typeof skin;
   before(() => {
     const itb = parseBp3dIliotibial(ab(readFileSync(join(publicDir, "muscles/iliotibial.bin"))), json<OrgansMeta>("muscles/iliotibial.meta.json"));
+    // Independent copy: remapping/cinching must not overwrite the live skin's normals.
+    itbSkin = { ...skin, positions: skinUnmapped.slice(), normals: skin.normals.slice() };
     const merged = reseatLegMuscles(mergeIliotibialTracts(packed, itb), legs);
     itbOut = { ...merged, positions: new Float32Array(merged.positions) };
-    const l = finishLegMuscles(merged, itbOut, skin, legs);
+    const l = finishLegMuscles(merged, itbOut, itbSkin, legs);
     assert.ok(l);
     itbLog = l;
+    applyDisplayVerticalRemap({
+      skin: { ...itbSkin, skinIndex: skin.skinIndex, skinWeight: skin.skinWeight },
+      meshes: [{ positions: itbOut.positions, catalog: itbOut.catalog, ymin: itbOut.ymin, ymax: itbOut.ymax, kind: "muscles", indices: itbOut.indices }],
+    });
   });
 
   it("merged as hip-parented, default-visible official sheets", () => {
@@ -706,7 +735,8 @@ describe("iliotibial tract (official BP3D FJ1423M / FJ1423) over the greater tro
     for (const [s, name, sgn] of [["l", "left", 1], ["r", "right", -1]] as const) {
       const l = itbLog.itb![`iliotibial_tract_${s}`]!;
       assert.ok(l.apShiftMm > 0 && l.apMinSigma > 0.3, `${s}: shift ${l.apShiftMm.toFixed(1)} mm, sigma ${l.apMinSigma.toFixed(2)}`);
-      const head = legs.hip!.seat[s === "l" ? "L" : "R"].target;
+      const head0 = legs.hip!.seat[s === "l" ? "L" : "R"].target;
+      const head = [head0[0], mapY(head0[1]!), head0[2]] as const;
       const fb = bone(seatedSkel, `${name} femur`);
       const cover: number[][] = [];
       for (const st of ["iliotibial_tract", "gluteus_maximus", "gluteus_medius", "vastus_lateralis"]) {
@@ -749,7 +779,9 @@ describe("iliotibial tract (official BP3D FJ1423M / FJ1423) over the greater tro
 
   for (const [side, name, sgn] of [["L", "left", 1], ["R", "right", -1]] as const) {
     it(`${name}: covers the trochanter by the official >= 8 mm, lateral reach in the official 70-74 mm`, () => {
-      const head = legs.hip!.seat[side].target;
+      const head0 = legs.hip!.seat[side].target;
+      // Seat target is unmapped; displayed tract / femur are map-last.
+      const head = [head0[0], mapY(head0[1]!), head0[2]] as const;
       const e = itbOut.catalog.find((c) => c.id === `iliotibial_tract_${side.toLowerCase()}`)!;
       const fb = bone(seatedSkel, `${name} femur`);
       let reach = -Infinity;
@@ -758,7 +790,7 @@ describe("iliotibial tract (official BP3D FJ1423M / FJ1423) over the greater tro
         if (Math.abs(itbOut.positions[o + 1]! - head[1]!) < 0.06) reach = Math.max(reach, (itbOut.positions[o]! - head[0]!) * sgn);
       }
       assert.ok(reach * 1000 > 67 && reach * 1000 < 77, `reach ${(reach * 1000).toFixed(1)} mm`);
-      const idx = sideSkinIndex(skin, side);
+      const idx = sideSkinIndex(itbSkin, side);
       let worst = -Infinity;
       for (let i = 0; i < e.verts; i++) {
         const o = (e.v0 + i) * 3;

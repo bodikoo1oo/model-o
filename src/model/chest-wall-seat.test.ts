@@ -34,6 +34,7 @@ import { loadCostalCartilage, seatCostalCartilage, STERNAL_PARTS, type CostalEnt
 import type { OrgansData } from "./hra-organs.ts";
 import { makeMeshSdf } from "./mesh-sdf.ts";
 import { lineCrossings, meshOf } from "./kidney-seat.ts";
+import { applyDisplayVerticalRemap } from "./vertical-remap.ts";
 import {
   alignRibEndsToSternum, applyWallFieldsToMuscles, fitChestWallInSkin, frontLines, invertedFaces, seatPectoralsOnChestWall, skinFront,
   MARGIN_SHEETS, PEC_CLEARANCE_M, PEC_MAJOR, WALL_RIBS, type ChestWallReport, type RibAlign,
@@ -91,6 +92,15 @@ before(async () => {
     const t1 = performance.now();
     muscles = seatPectoralsOnChestWall(applyWallFieldsToMuscles(before0, fit.fields), bones, costal, skin, report);
     ms += performance.now() - t1;
+    applyDisplayVerticalRemap({
+      skin,
+      skeleton: { positions: bones.positions, catalog: bones.catalog, ymin: bones.ymin, ymax: bones.ymax, kind: "skeleton" },
+      meshes: [
+        { positions: muscles.positions, catalog: muscles.catalog, ymin: muscles.ymin, ymax: muscles.ymax, kind: "muscles", indices: muscles.indices, keepInside: true },
+        { positions: before0.positions, catalog: before0.catalog, ymin: before0.ymin, ymax: before0.ymax, kind: "muscles", indices: before0.indices },
+        { positions: costal.positions, catalog: costal.catalog, ymin: costal.ymin, ymax: costal.ymax },
+      ],
+    });
   } finally {
     globalThis.fetch = realFetch;
   }

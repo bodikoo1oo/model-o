@@ -30,6 +30,7 @@ import { seatSerratusOnRibs, ribPoints } from "./serratus-rib-seat.ts";
 import { smoothLumbarSheet } from "./lumbar-sheet-smooth.ts";
 import { makeMeshSdf } from "./mesh-sdf.ts";
 import { makePointGrid } from "./point-grid.ts";
+import { applyDisplayVerticalRemap } from "./vertical-remap.ts";
 import {
   computeScapulaSeat, applyScapulaSeatToSkeleton, applyScapulaSeatToMuscles, followWeight, type ScapulaSeat,
   SCAP_RIB_GAP_MIN_M, SCAP_RIB_GAP_MAX_M, SCAP_GLENOID_SHIFT_MAX_M, CLAVICLE_MAX_LEN_M, DIETRICH_SCAP_RIB_MM,
@@ -81,6 +82,18 @@ before(async () => {
     const sacralBase = spineSeat.chain ? spineSeat.stations.find((s) => s.name === "sacral base")?.y ?? NaN : NaN;
     const seated = smoothLumbarSheet(pre, seatSerratusOnRibs(girdled, bones), sacralBase, skin);
     C = { skin, arm, seat, bonesBefore, bones, raw, fingered, seated, pre, girdled };
+    applyDisplayVerticalRemap({
+      skin: C.skin,
+      skeleton: { positions: C.bones.positions, catalog: C.bones.catalog, ymin: C.bones.ymin, ymax: C.bones.ymax, kind: "skeleton" },
+      meshes: [
+        { positions: C.bonesBefore.positions, catalog: C.bonesBefore.catalog, ymin: C.bonesBefore.ymin, ymax: C.bonesBefore.ymax, kind: "skeleton" },
+        { positions: C.raw.positions, catalog: C.raw.catalog, ymin: C.raw.ymin, ymax: C.raw.ymax, kind: "muscles", indices: C.raw.indices },
+        { positions: C.fingered.positions, catalog: C.fingered.catalog, ymin: C.fingered.ymin, ymax: C.fingered.ymax, kind: "muscles", indices: C.fingered.indices },
+        { positions: C.seated.positions, catalog: C.seated.catalog, ymin: C.seated.ymin, ymax: C.seated.ymax, kind: "muscles", indices: C.seated.indices, keepInside: true },
+        { positions: C.pre.positions, catalog: C.pre.catalog, ymin: C.pre.ymin, ymax: C.pre.ymax, kind: "muscles", indices: C.pre.indices },
+        { positions: C.girdled.positions, catalog: C.girdled.catalog, ymin: C.girdled.ymin, ymax: C.girdled.ymax, kind: "muscles", indices: C.girdled.indices, keepInside: true },
+      ],
+    });
   } finally {
     globalThis.fetch = realFetch;
   }

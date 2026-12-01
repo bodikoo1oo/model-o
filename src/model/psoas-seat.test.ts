@@ -19,6 +19,7 @@ import { applySpineSeatToMuscles, applySpineSeatToSkeleton, computeSpineSeat } f
 import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
 import { makeMeshSdf } from "./mesh-sdf.ts";
 import { ILIOPSOAS_SEAT_VERTEBRAE, seatIliopsoasOnSpine, windingNumber, type PsoasSeatReport } from "./psoas-seat.ts";
+import { applyDisplayVerticalRemap } from "./vertical-remap.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "../../public");
@@ -85,6 +86,17 @@ before(async () => {
   out = seatIliopsoasOnSpine(packed, before0, raw, bones, report);
   seatMs = performance.now() - t0;
   const organs = followLegPipelineOrgans(parseHraOrgans(ab(readFileSync(join(publicDir, "organs/organs.bin"))), json<OrgansMeta>("organs/organs.meta.json")), legSeated.legs);
+  applyDisplayVerticalRemap({
+    skin,
+    skeleton: { positions: bones.positions, catalog: bones.catalog, ymin: bones.ymin, ymax: bones.ymax, kind: "skeleton" },
+    meshes: [
+      { positions: raw.positions, catalog: raw.catalog, ymin: raw.ymin, ymax: raw.ymax, kind: "skeleton" },
+      { positions: packed.positions, catalog: packed.catalog, ymin: packed.ymin, ymax: packed.ymax, kind: "muscles", indices: packed.indices },
+      { positions: before0.positions, catalog: before0.catalog, ymin: before0.ymin, ymax: before0.ymax, kind: "muscles", indices: before0.indices },
+      { positions: out.positions, catalog: out.catalog, ymin: out.ymin, ymax: out.ymax, kind: "muscles", indices: out.indices, keepInside: true },
+      { positions: organs.positions, catalog: organs.catalog, ymin: organs.ymin, ymax: organs.ymax },
+    ],
+  });
   kidneys = organs.catalog.filter((o) => /^kidney_[lr]$/.test(o.id)).map((o) => ({ pos: organs.positions.slice(o.v0 * 3, (o.v0 + o.verts) * 3), idx: organs.indices.subarray(o.i0, o.i0 + o.indices), verts: o.verts }));
 });
 

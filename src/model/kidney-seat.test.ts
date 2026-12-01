@@ -19,6 +19,7 @@ import { parseHraOrgans, type OrgansData, type OrgansMeta } from "./hra-organs.t
 import { seatIliopsoasOnSpine, windingNumber } from "./psoas-seat.ts";
 import { makeMeshSdf } from "./mesh-sdf.ts";
 import { BED_IDS, BLOCK_BONES, BLOCK_MUSCLES, BLOCK_ORGANS, KIDNEY_IDS, LINE_STEP_M, RIGHT_KIDNEY_DROP_LEVELS, rightKidneyDropM, seatKidneys, type KidneySeatReport } from "./kidney-seat.ts";
+import { applyDisplayVerticalRemap } from "./vertical-remap.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pub = join(here, "../../public");
@@ -31,6 +32,7 @@ const sub = (d: { positions: Float32Array; indices: Uint16Array }, e: { v0: numb
 const yRange = (s: SkeletonData, n: string) => { const e = s.catalog.find((b) => b.english === n)!; let a = Infinity, b = -Infinity; for (let i = e.v0; i < e.v0 + e.verts; i++) { a = Math.min(a, s.positions[i * 3 + 1]!); b = Math.max(b, s.positions[i * 3 + 1]!); } return [a, b] as const; };
 
 let bones: SkeletonData, muscles: MusclesData, organs: OrgansData, seated: OrgansData, ms = 0;
+let organsUnmapped: Float32Array, seatedUnmapped: Float32Array, musclesUnmapped: Float32Array, bonesUnmapped: Float32Array;
 const report: KidneySeatReport = {};
 before(async () => {
   const skin = parseMakeHumanSkin(readFileSync(join(pub, "skin/female-ansur.bin")).buffer);
@@ -44,6 +46,22 @@ before(async () => {
   const t0 = performance.now();
   seated = seatKidneys(organs, muscles, bones, report);
   ms = performance.now() - t0;
+  // Seat-algorithm checks (rigidity, re-seat without the liver) use the
+  // unmapped copies; displayed pole/containment checks use the mapped meshes.
+  organsUnmapped = organs.positions.slice();
+  seatedUnmapped = seated.positions.slice();
+  musclesUnmapped = muscles.positions.slice();
+  bonesUnmapped = bones.positions.slice();
+  applyDisplayVerticalRemap({
+    skin,
+    skeleton: { positions: bones.positions, catalog: bones.catalog, ymin: bones.ymin, ymax: bones.ymax, kind: "skeleton" },
+    meshes: [
+      { positions: packed.positions, catalog: packed.catalog, ymin: packed.ymin, ymax: packed.ymax, kind: "muscles", indices: packed.indices },
+      { positions: muscles.positions, catalog: muscles.catalog, ymin: muscles.ymin, ymax: muscles.ymax, kind: "muscles", indices: muscles.indices, keepInside: true },
+      { positions: organs.positions, catalog: organs.catalog, ymin: organs.ymin, ymax: organs.ymax },
+      { positions: seated.positions, catalog: seated.catalog, ymin: seated.ymin, ymax: seated.ymax },
+    ],
+  });
 });
 
 describe("kidneys on the seated psoas / quadratus lumborum bed", () => {
@@ -54,8 +72,18 @@ describe("kidneys on the seated psoas / quadratus lumborum bed", () => {
 
   it("upper pole at T12, lower pole at L3 (± 5 mm of the vertebral bodies); the right one lower", () => {
     const t12 = yRange(bones, "twelfth thoracic vertebra"), l1 = yRange(bones, "first lumbar vertebra"), l3 = yRange(bones, "third lumbar vertebra");
+    // Poles measured on the displayed (map-last) kidney, against displayed vertebrae.
+    const polesOf = (id: string) => {
+      const e = seated.catalog.find((o) => o.id === id)!;
+      let lo = Infinity, hi = -Infinity;
+      for (let i = e.v0; i < e.v0 + e.verts; i++) {
+        const y = seated.positions[i * 3 + 1]!;
+        lo = Math.min(lo, y); hi = Math.max(hi, y);
+      }
+      return { lowerPole: lo, upperPole: hi };
+    };
     for (const id of KIDNEY_IDS) {
-      const r = report[id]!;
+      const r = polesOf(id);
       // The right kidney "between the 12th rib and L3": its upper pole may reach down to mid L1.
       const upLo = id === "kidney_r" ? (l1[0] + l1[1]) / 2 : t12[0];
       assert.ok(r.upperPole >= upLo - 0.005 && r.upperPole <= t12[1] + 0.005, `${id} upper pole ${r.upperPole.toFixed(3)} vs T12 ${t12.map((v) => v.toFixed(3))}`);
@@ -63,7 +91,7 @@ describe("kidneys on the seated psoas / quadratus lumborum bed", () => {
     }
     // Right below left by Glodny et al. 2009 (BMC Urol 9:19, MDCT n = 1,040): renal pelvis at
     // L-level 2.2 ± 0.7 right vs 2.1 ± 0.6 left = 0.1 level of this skeleton's L1→L2 pitch.
-    const c = (id: string) => (report[id]!.upperPole + report[id]!.lowerPole) / 2;
+    const c = (id: string) => { const p = polesOf(id); return (p.upperPole + p.lowerPole) / 2; };
     const drop = rightKidneyDropM(bones), d = c("kidney_l") - c("kidney_r");
     console.log(`right kidney drop ${mm(d)} mm (cited ${mm(drop)} mm = ${RIGHT_KIDNEY_DROP_LEVELS} level); height shift r ${mm(report.kidney_r!.heightShiftM)} l ${mm(report.kidney_l!.heightShiftM)} mm`);
     assert.equal(report.kidney_l!.heightShiftM, 0, "left kidney at its cited level");
@@ -74,7 +102,13 @@ describe("kidneys on the seated psoas / quadratus lumborum bed", () => {
 
   it("the right kidney's extra drop is the liver's doing: without the liver it sits at the cited level", () => {
     const r2: KidneySeatReport = {};
-    seatKidneys(organs, muscles, bones, r2, { blockOrgans: BLOCK_ORGANS.filter((o) => o !== "liver") });
+    seatKidneys(
+      { ...organs, positions: organsUnmapped.slice() },
+      { ...muscles, positions: musclesUnmapped.slice() },
+      { ...bones, positions: bonesUnmapped.slice() },
+      r2,
+      { blockOrgans: BLOCK_ORGANS.filter((o) => o !== "liver") },
+    );
     console.log(`without liver: height shift r ${mm(r2.kidney_r!.heightShiftM)} mm; with liver ${mm(report.kidney_r!.heightShiftM)} mm`);
     assert.equal(r2.kidney_r!.heightShiftM, 0);
   });
@@ -83,7 +117,9 @@ describe("kidneys on the seated psoas / quadratus lumborum bed", () => {
     for (const id of KIDNEY_IDS) {
       const e = organs.catalog.find((o) => o.id === id)!, r = report[id]!;
       let worst = 0;
-      for (let i = e.v0; i < e.v0 + e.verts; i++) for (const [c, d] of [[0, r.dx], [1, r.dy], [2, r.dz]] as const) worst = Math.max(worst, Math.abs(seated.positions[i * 3 + c]! - organs.positions[i * 3 + c]! - d));
+      // Rigidity is a property of the seat (one translation) in the unmapped
+      // frame. mapY is not a translation, so this check uses the pre-map copies.
+      for (let i = e.v0; i < e.v0 + e.verts; i++) for (const [c, d] of [[0, r.dx], [1, r.dy], [2, r.dz]] as const) worst = Math.max(worst, Math.abs(seatedUnmapped[i * 3 + c]! - organsUnmapped[i * 3 + c]! - d));
       assert.ok(worst < 1e-6, `${id}: ${worst}`);
     }
   });

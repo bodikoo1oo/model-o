@@ -19,6 +19,7 @@ import { parseHraOrgans, type OrgansData, type OrgansMeta } from "./hra-organs.t
 import { seatIliopsoasOnSpine, windingNumber } from "./psoas-seat.ts";
 import { seatKidneys } from "./kidney-seat.ts";
 import { CLEAR_IDS, seatRetroperitoneum, symphysisBackZ, type RetroReport } from "./retro-organs-seat.ts";
+import { applyDisplayVerticalRemap, mapY } from "./vertical-remap.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pub = join(here, "../../public");
@@ -31,6 +32,7 @@ const sub = (d: { positions: Float32Array; indices: ArrayLike<number> & { subarr
 const inside = (a: Mesh, b: Mesh) => { let n = 0; for (let i = 0; i < a.pos.length; i += 3) if (Math.abs(windingNumber(b.pos, b.idx, [a.pos[i]!, a.pos[i + 1]!, a.pos[i + 2]!])) > 0.5) n++; return n; };
 
 let bones: SkeletonData, muscles: MusclesData, kid: OrgansData, out: OrgansData, ms = 0;
+let kidUnmapped: Float32Array, outUnmapped: Float32Array;
 const report: Partial<RetroReport> = {};
 const O = (d: OrgansData, id: string) => sub(d, d.catalog.find((e) => e.id === id)!);
 const B = (n: string) => sub(bones, bones.catalog.find((e) => e.english === n)!);
@@ -48,6 +50,18 @@ before(async () => {
   out = seatRetroperitoneum(kid, muscles, bones, report);
   ms = performance.now() - t0;
   console.log(`  retro seat ${ms.toFixed(0)} ms`, JSON.stringify(report.shifts, (_, v) => (typeof v === "number" ? +mm(v) : v)), "(mm)");
+  kidUnmapped = kid.positions.slice();
+  outUnmapped = out.positions.slice();
+  applyDisplayVerticalRemap({
+    skin,
+    skeleton: { positions: bones.positions, catalog: bones.catalog, ymin: bones.ymin, ymax: bones.ymax, kind: "skeleton" },
+    meshes: [
+      { positions: packed.positions, catalog: packed.catalog, ymin: packed.ymin, ymax: packed.ymax, kind: "muscles", indices: packed.indices },
+      { positions: muscles.positions, catalog: muscles.catalog, ymin: muscles.ymin, ymax: muscles.ymax, kind: "muscles", indices: muscles.indices, keepInside: true },
+      { positions: kid.positions, catalog: kid.catalog, ymin: kid.ymin, ymax: kid.ymax },
+      { positions: out.positions, catalog: out.catalog, ymin: out.ymin, ymax: out.ymax },
+    ],
+  });
 });
 
 describe("pancreas off the moved kidneys, rigidly", () => {
@@ -57,7 +71,9 @@ describe("pancreas off the moved kidneys, rigidly", () => {
       console.log(`  ${k} | ${id}: ${inside(O(kid, k), O(kid, id))} | ${inside(O(kid, id), O(kid, k))} -> ${a} | ${b}`);
       assert.equal(a + b, 0);
     }
-    const p0 = O(kid, id).pos, p1 = O(out, id).pos;
+    // Overlap is checked on the displayed (mapped) meshes; rigidity is the
+    // seat's one translation, measured on the unmapped copies.
+    const p0 = O({ ...kid, positions: kidUnmapped }, id).pos, p1 = O({ ...out, positions: outUnmapped }, id).pos;
     for (let i = 0; i < p0.length; i += 3) for (let c = 0; c < 3; c++) assert.ok(Math.abs(p1[i + c]! - p0[i + c]! - (p1[c]! - p0[c]!)) < 1e-6);
   });
 });
@@ -111,7 +127,8 @@ describe("ureters: hilum -> front of psoas major -> bladder", () => {
     // Top within 1 cm of the hilum; bottom within 5 mm of the bladder.
     let top = 0, dTop = Infinity, dBl = Infinity;
     for (let i = 3; i < u.pos.length; i += 3) if (u.pos[i + 1]! > u.pos[top + 1]!) top = i;
-    for (let i = 0; i < u.pos.length; i += 3) dTop = Math.min(dTop, Math.hypot(u.pos[i]! - r.hilum[0], u.pos[i + 1]! - r.hilum[1], u.pos[i + 2]! - r.hilum[2]));
+    const hilum = [r.hilum[0], mapY(r.hilum[1]), r.hilum[2]] as const;
+    for (let i = 0; i < u.pos.length; i += 3) dTop = Math.min(dTop, Math.hypot(u.pos[i]! - hilum[0], u.pos[i + 1]! - hilum[1], u.pos[i + 2]! - hilum[2]));
     const bl = O(out, "bladder").pos;
     let bot = 0;
     for (let i = 3; i < u.pos.length; i += 3) if (u.pos[i + 1]! < u.pos[bot + 1]!) bot = i;

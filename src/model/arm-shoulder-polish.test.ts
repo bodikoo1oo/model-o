@@ -50,6 +50,7 @@ import { seatDeltoid, DELTOID_CLAV_BAND_M, type DeltoidReport } from "./deltoid-
 import { seatTrapAndInfra, type SheetReport } from "./trap-infra-seat.ts";
 import { fairShoulderSeam, type SeamReport } from "./shoulder-seam.ts";
 import { makePointGrid } from "./point-grid.ts";
+import { applyDisplayVerticalRemap } from "./vertical-remap.ts";
 
 const PUB = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 const realFetch = globalThis.fetch;
@@ -118,6 +119,19 @@ before(async () => {
     trapSeated = seatTrapAndInfra(flexed, raw, bonesPacked, bones, skin, sheetRep);
     contoured = smoothShoulderContour(trapSeated, skin, contourRep);
     faired = fairShoulderSeam(contoured, skin, seamRep, raw.positions);
+    applyDisplayVerticalRemap({
+      skin,
+      skeleton: { positions: bones.positions, catalog: bones.catalog, ymin: bones.ymin, ymax: bones.ymax, kind: "skeleton" },
+      meshes: [
+        { positions: raw.positions, catalog: raw.catalog, ymin: raw.ymin, ymax: raw.ymax, kind: "muscles", indices: raw.indices },
+        { positions: scm.positions, catalog: scm.catalog, ymin: scm.ymin, ymax: scm.ymax, kind: "muscles", indices: scm.indices },
+        { positions: deltoidSeated.positions, catalog: deltoidSeated.catalog, ymin: deltoidSeated.ymin, ymax: deltoidSeated.ymax, kind: "muscles", indices: deltoidSeated.indices },
+        { positions: flexed.positions, catalog: flexed.catalog, ymin: flexed.ymin, ymax: flexed.ymax, kind: "muscles", indices: flexed.indices },
+        { positions: trapSeated.positions, catalog: trapSeated.catalog, ymin: trapSeated.ymin, ymax: trapSeated.ymax, kind: "muscles", indices: trapSeated.indices },
+        { positions: contoured.positions, catalog: contoured.catalog, ymin: contoured.ymin, ymax: contoured.ymax, kind: "muscles", indices: contoured.indices, keepInside: true },
+        { positions: faired.positions, catalog: faired.catalog, ymin: faired.ymin, ymax: faired.ymax, kind: "muscles", indices: faired.indices, keepInside: true },
+      ],
+    });
   } finally {
     globalThis.fetch = realFetch;
   }
