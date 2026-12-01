@@ -93,6 +93,7 @@ import { attachHeadProxies, loadHeadProxies, type HeadProxyHandle } from "@/mode
 import { createSkinTextureOverlay, loadSkinTexture, type SkinTextureOverlay } from "@/model/mh-skin-texture";
 import { attachNeckAirway, loadNeckAirway, neckAirwayVisible, type NeckAirwayHandle } from "@/model/neck-airway";
 import { larynxBackSampler, seatCervicalEsophagus, seatPrevertebralNeck } from "@/model/pharynx-seat";
+import { followHyoidMuscles, hyoidSeatShift, seatHyoidOnLarynx } from "@/model/hyoid-seat";
 import { applySpineSeatToMuscles, applySpineSeatToOrgans, applySpineSeatToSkeleton, capLarynxInsideSkin, computeSpineSeat, seatTracheaOnSpine, type SpineSeat } from "@/model/spine-seat";
 import { bareSkinWeights, isFatInnerId, viewLook } from "@/model/view-look.ts";
 import { wrapSkinOverOfficialBreast } from "@/model/breast-envelope.ts";
@@ -1400,6 +1401,8 @@ export function MannequinView() {
       let chestWall: { costal: OrgansData; fields: WallField[] } | null = null;
       let fingerSeat: FingerSeatAll | null = null;
       let legPipeline: LegPipeline | null = null;
+      let hyoidShift: [number, number, number] | null = null;
+      let bonesBeforeHyoid: Awaited<ReturnType<typeof loadBodyPartsSkeleton>> | null = null;
       try {
         let skel = await skeletonPromise;
         if (mhSkinData) {
@@ -1443,6 +1446,13 @@ export function MannequinView() {
           // Scapula onto the (spine-seated) ribs, clavicle to the acromion.
           scapSeat = computeScapulaSeat(mhSkinData, skeletonData, handSeat);
           skeletonData = applyScapulaSeatToSkeleton(skeletonData, scapSeat);
+          // Hyoid onto the seated larynx (rigid, the thyroid translation); its muscles follow below.
+          if (packedCartilage) {
+            const larynxFollow = await loadHeadFollow().catch(() => null);
+            hyoidShift = hyoidSeatShift(packedCartilage, capLarynx(followLaryngealCartilage(packedCartilage, skeletonData, larynxFollow, mhSkinData)));
+            bonesBeforeHyoid = skeletonData;
+            skeletonData = seatHyoidOnLarynx(skeletonData, hyoidShift);
+          }
         } else {
           skeletonData = skel;
         }
@@ -1496,6 +1506,8 @@ export function MannequinView() {
             );
             // Longus colli/capitis on the bodies, pharyngeal wall in front of them (PVST, PMC7188264).
             if (spineSeat && skeletonData) wrapped = seatPrevertebralNeck(wrapped, skeletonData, earlySeatedCartilage);
+            // Suprahyoids and thyrohyoid after the seated hyoid (smooth field).
+            if (hyoidShift && bonesBeforeHyoid) wrapped = followHyoidMuscles(wrapped, bonesBeforeHyoid, earlySeatedCartilage, hyoidShift, hyoidShift, muscleData);
           } catch (err) {
             console.warn("larynx wrap failed, infrahyoids stay on the cervical follow", err);
           }

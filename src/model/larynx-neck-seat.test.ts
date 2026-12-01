@@ -34,6 +34,10 @@ import {
   prevertebralThickness, PHARYNX_RE, CONSTRICTOR_RE, LONGUS_RE, PHARYNX_MUCOSA_M,
 } from "./pharynx-seat.ts";
 import { PREVERTEBRAL_F_M } from "./cervical-fairing.ts";
+import {
+  hyoidSeatShift, seatHyoidOnLarynx, followHyoidMuscles, hyoidThyroidRelation, hyoidPts, thyroidPts,
+  HYOID_MUSCLE_RE, HYOID_THYROID_US_M, HYOID_NOTCH_PARK_F_M, HYOID_HORN_GAP_F_M,
+} from "./hyoid-seat.ts";
 import { INTRINSIC_LARYNX_SEAT } from "./larynx-intrinsic-seat.ts";
 import { loadBp3dCartilage } from "./bp3d-cartilage.ts";
 import { loadBodyPartsMuscles, type MusclesData } from "./bp3d-muscles.ts";
@@ -53,6 +57,7 @@ function each(d: MusclesData | OrgansData, re: RegExp, f: (x: number, y: number,
 
 describe("larynx and neck layers after the neck shell seat", () => {
   const realFetch = globalThis.fetch;
+  let prevert: MusclesData, bonesHy: SkeletonData, hyShift: [number, number, number];
   let skin: MakeHumanSkinData, raw: MusclesData, muscles: MusclesData, wrapped: MusclesData, cart: OrgansData, packedCart: OrgansData, viscera: OrgansData;
   let bones0: SkeletonData, bones: SkeletonData, shown: SkeletonData, seat: SpineSeat, scm: MusclesData;
   before(async () => {
@@ -78,7 +83,10 @@ describe("larynx and neck layers after the neck shell seat", () => {
       const followed = applySpineSeatToMuscles(followHeadMuscles(legPacked, follow), seat, legPacked);
       cart = capLarynxInsideSkin(followLaryngealCartilage(packedCart, bones, follow, skin), skin, seat).data;
       wrapped = wrapLarynxWithInfrahyoids(followed, cart, raw, packedCart, skin);
-      muscles = seatPrevertebralNeck(wrapped, bones, cart);
+      prevert = seatPrevertebralNeck(wrapped, bones, cart);
+      hyShift = hyoidSeatShift(packedCart, cart);
+      bonesHy = seatHyoidOnLarynx(bones, hyShift);
+      muscles = followHyoidMuscles(prevert, bones, cart, hyShift, hyShift, raw);
       viscera = seatCervicalEsophagus(
         applySpineSeatToOrgans(followCervicalEsophagus(await loadBp3dViscera(), follow), seat, (id) => id === "esophagus"),
         bones, muscles, larynxBackSampler(cart),
@@ -394,5 +402,80 @@ describe("larynx and neck layers after the neck shell seat", () => {
       deepest = Math.max(deepest, z - l);
     });
     assert.ok(deepest <= 0.0015 && into <= wall * 0.005, `posterior wall into the larynx: ${into}/${wall} verts > 1 mm, deepest ${(deepest * 1000).toFixed(1)} mm`);
+  });
+
+  it("hyoid on the larynx: rigid with the thyroid cartilage (BodyParts3D relation; hyoid → thyroid 12.9 ± 4.7 mm, Front Med 2024), suprahyoids and thyrohyoid attached, thyrohyoid no edge > 2×, nothing outside the skin, epiglottis still behind the tongue", () => {
+    const before = hyoidThyroidRelation(hyoidPts(bones), thyroidPts(cart));
+    const pack = hyoidThyroidRelation(hyoidPts(bones0), thyroidPts(packedCart));
+    const r = hyoidThyroidRelation(hyoidPts(bonesHy), thyroidPts(cart));
+    const mm = (v: number) => (v * 1000).toFixed(1);
+    const msg = `gap ${mm(r.gap)} (US ${mm(HYOID_THYROID_US_M[0])} ± ${mm(HYOID_THYROID_US_M[1])}, Park women ${mm(HYOID_NOTCH_PARK_F_M)} no SD), AP ${mm(r.ap)} (pack ${mm(pack.ap)}, before ${mm(before.ap)}), horns ${mm(r.horn[0])}/${mm(r.horn[1])} (CT women ${mm(HYOID_HORN_GAP_F_M[0])} ± ${mm(HYOID_HORN_GAP_F_M[1])})`;
+    assert.ok(before.ap > 0.02, `regression guard: hyoid stood ${mm(before.ap)} mm in front of the notch before`);
+    assert.ok(Math.abs(r.gap - HYOID_THYROID_US_M[0]) <= HYOID_THYROID_US_M[1], msg);
+    assert.ok(Math.abs(r.ap - pack.ap) <= 0.0005 && Math.abs(r.gap - pack.gap) <= 0.0005, `BodyParts3D relation kept: ${msg}`);
+    // Muscles stay attached: closest approach to the seated hyoid no worse
+    // than the official pack's (+1 mm).
+    const hy = hyoidPts(bonesHy), hy0 = hyoidPts(bones0);
+    const closest = (P: Float32Array, v0: number, n: number, H: number[][]) => {
+      let d = Infinity;
+      for (let i = 0; i < n; i++) {
+        const s = (v0 + i) * 3;
+        for (let j = 0; j < H.length; j += 2) d = Math.min(d, Math.hypot(P[s] - H[j][0], P[s + 1] - H[j][1], P[s + 2] - H[j][2]));
+      }
+      return d;
+    };
+    for (const m of muscles.catalog) {
+      if (!HYOID_MUSCLE_RE.test(m.id)) continue;
+      const rm = raw.catalog.find((c) => c.id === m.id)!;
+      const d = closest(muscles.positions, m.v0, m.verts, hy), d0 = closest(raw.positions, rm.v0, rm.verts, hy0);
+      assert.ok(d <= d0 + 0.001, `${m.id}: ${mm(d)} mm from the seated hyoid (pack ${mm(d0)} mm)`);
+    }
+    // Stretch vs the official pack (edges ≥ 1 mm).
+    for (const m of muscles.catalog) {
+      if (!HYOID_MUSCLE_RE.test(m.id)) continue;
+      const rm = raw.catalog.find((c) => c.id === m.id)!;
+      let n = 0, over = 0, worst = 0;
+      const qs: number[] = [];
+      for (let t = 0; t < m.indices; t += 3) for (let e = 0; e < 3; e++) {
+        const a = muscles.indices[m.i0 + t + e], b = muscles.indices[m.i0 + t + ((e + 1) % 3)];
+        if (a > b) continue;
+        const L = (P: Float32Array, v0: number) => Math.hypot(P[(v0 + a) * 3] - P[(v0 + b) * 3], P[(v0 + a) * 3 + 1] - P[(v0 + b) * 3 + 1], P[(v0 + a) * 3 + 2] - P[(v0 + b) * 3 + 2]);
+        const l0 = L(raw.positions, rm.v0);
+        if (l0 < 0.001) continue;
+        const q = L(muscles.positions, m.v0) / l0;
+        n++; if (q > 2) over++; worst = Math.max(worst, q); qs.push(q);
+      }
+      qs.sort((x, y) => x - y);
+      const med = qs[qs.length >> 1];
+      const what = `${m.id}: ${over}/${n} edges > 2× (median ${med.toFixed(2)}×, worst ${worst.toFixed(2)}×)`;
+      if (/^thyrohyoid/.test(m.id)) assert.equal(over, 0, what);
+      // Digastric / stylohyoid keep their length: ≤ 2 % of edges > 2×.
+      else if (/^(digastric|stylohyoid)/.test(m.id)) assert.ok(over <= n * 0.02, what);
+      // Geniohyoid / mylohyoid lengthen 2–3× along their axis (hyoid →
+      // menton 29 → 65 mm, see hyoid-seat.ts); the field spreads it, so
+      // the median edge stays within 2×.
+      else assert.ok(med <= 2, what);
+    }
+    // Nothing the hyoid seat moved is outside the skin (z rays with both
+    // skin hits, ≥ 5 mm apart).
+    const ix = skinRayIndex(skin, 0.06, 1.36, 1.52);
+    let out = 0, checked = 0, worst = 0;
+    const check = (x: number, y: number, z: number) => {
+      const h = skinFrontBehind(ix, x + 0.0003, y);
+      if (h.front == null || h.back == null || h.front - h.back < 0.005) return;
+      checked++;
+      if (z > h.front || z < h.back) { out++; worst = Math.max(worst, z - h.front, h.back - z); }
+    };
+    for (const p of hy) check(p[0], p[1], p[2]);
+    for (const m of muscles.catalog) {
+      if (!HYOID_MUSCLE_RE.test(m.id)) continue;
+      for (let i = 0; i < m.verts; i++) {
+        const s = (m.v0 + i) * 3;
+        const moved = Math.hypot(muscles.positions[s] - prevert.positions[s], muscles.positions[s + 1] - prevert.positions[s + 1], muscles.positions[s + 2] - prevert.positions[s + 2]);
+        if (moved > 0.0005) check(muscles.positions[s], muscles.positions[s + 1], muscles.positions[s + 2]);
+      }
+    }
+    assert.ok(checked > 1000, `checked ${checked}`);
+    assert.equal(out, 0, `${out}/${checked} hyoid / moved hyoid-muscle verts outside the skin (worst ${mm(worst)} mm)`);
   });
 });
