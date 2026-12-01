@@ -58,6 +58,7 @@ import { attachHraOrgans, createOrganHighlightMaterial, loadHraOrgans, setHighli
 import { loadBp3dViscera } from "@/model/bp3d-viscera";
 import { attachBp3dLineaAlba, loadBp3dLineaAlba, seatLineaAlbaOnRectus } from "@/model/bp3d-linea-alba";
 import { attachBp3dCartilage, loadBp3dCartilage } from "@/model/bp3d-cartilage";
+import { concatOrgans, loadCostalCartilage, seatCostalCartilage } from "@/model/costal-cartilage-seat";
 import { attachBp3dHandIntrinsics, loadBp3dHandIntrinsics } from "@/model/bp3d-hand-intrinsics";
 import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachDerivedSat, buildDerivedSat } from "@/model/derived-sat";
@@ -1611,7 +1612,15 @@ export function MannequinView() {
               ))
             : cartilageData;
           seatedCartilageRest = seatedCartilage;
-          realCartilage = attachBp3dCartilage(skinJoints, seatedCartilage, realMuscleHi);
+          // Costal cartilages 1–7 continue their seated rib ends to the seated sternum.
+          let costal: OrgansData | null = null;
+          try {
+            const costalData = await loadCostalCartilage();
+            costal = skeletonData ? seatCostalCartilage(costalData, await skeletonPromise, skeletonData) : costalData;
+          } catch (err) {
+            console.warn("BodyParts3D costal cartilage failed", err);
+          }
+          realCartilage = attachBp3dCartilage(skinJoints, costal ? concatOrgans(seatedCartilage, costal) : seatedCartilage, realMuscleHi);
         }
       } catch (err) {
         console.warn("BodyParts3D laryngeal cartilage failed", err);

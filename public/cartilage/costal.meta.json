@@ -1,0 +1,704 @@
+{
+  "source": "BodyParts3D / Anatomography version 4.0, 99% polygon-reduced IS-A set, Database Center for Life Science (DBCLS)",
+  "license": "CC-BY-4.0",
+  "attribution": "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International",
+  "license_note": "LICENSES/BODYPARTS3D.md",
+  "source_url": "https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/isa_BP3D_4.0_obj_99.zip",
+  "license_url": "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html",
+  "frame": "raw packed skeleton (public/bones/skeleton.bin), before the runtime seats",
+  "missing_in_source_note": "BodyParts3D 4.0 has costal cartilage meshes for ribs 1–7 only; cartilages 8–10 (joined to the 7th at the costal margin) are not present and are not invented.",
+  "scale": 0.9541116715460186,
+  "source_stature_m": 1.7067499,
+  "ansur_stature_m": 1.62843,
+  "verts": 8980,
+  "tris": 15234,
+  "organs": 14,
+  "index_format": "uint16-local",
+  "bytes": 199200,
+  "gzip_bytes": 140975,
+  "bbox": {
+    "miny": 1.1267167329788208,
+    "maxy": 1.3279792070388794
+  },
+  "catalog": [
+    {
+      "id": "costal_cartilage_1_r",
+      "uk": "Правий 1-й реберний хрящ",
+      "latin": "cartilago costalis costae primae dextra",
+      "english": "right first costal cartilage",
+      "ontology": "FMA:7603",
+      "fma": "FMA7603",
+      "parts": [
+        "FJ3333"
+      ],
+      "rib": "right first rib",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 0,
+      "verts": 436,
+      "i0": 0,
+      "indices": 2028,
+      "centroid": [
+        -0.03859426916213083,
+        1.3183966686005881,
+        0.06593829292410545
+      ],
+      "bbox": {
+        "min": [
+          -0.05484328000200632,
+          1.3046441473898087,
+          0.059489980954764224
+        ],
+        "max": [
+          -0.01921467016028852,
+          1.3279792526603411,
+          0.07763640190206937
+        ]
+      },
+      "seat": {
+        "kind": "source_contact_affine_blend_then_surface_snap",
+        "eps_m": 0.005,
+        "contact_m": 0.001,
+        "sigma_m": 0.006,
+        "contacts": {
+          "right first rib": 188,
+          "manubrium": 23,
+          "body of sternum": 0,
+          "xiphoid process": 0
+        }
+      }
+    },
+    {
+      "id": "costal_cartilage_2_r",
+      "uk": "Правий 2-й реберний хрящ",
+      "latin": "cartilago costalis costae secundae dextra",
+      "english": "right second costal cartilage",
+      "ontology": "FMA:7703",
+      "fma": "FMA7703",
+      "parts": [
+        "FJ3335"
+      ],
+      "rib": "right second rib",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 436,
+      "verts": 383,
+      "i0": 2028,
+      "indices": 1974,
+      "centroid": [
+        -0.02631176895674168,
+        1.2886121144660865,
+        0.09031655371380405
+      ],
+      "bbox": {
+        "min": [
+          -0.04666315536844916,
+          1.2791629557974789,
+          0.08389368308270781
+        ],
+        "max": [
+          -0.010145967254956232,
+          1.2967072471379149,
+          0.09620678224737111
+        ]
+      },
+      "seat": {
+        "kind": "source_contact_affine_blend_then_surface_snap",
+        "eps_m": 0.005,
+        "contact_m": 0.001,
+        "sigma_m": 0.006,
+        "contacts": {
+          "right second rib": 98,
+          "manubrium": 56,
+          "body of sternum": 93,
+          "xiphoid process": 0
+        }
+      }
+    },
+    {
+      "id": "costal_cartilage_3_r",
+      "uk": "Правий 3-й реберний хрящ",
+      "latin": "cartilago costalis costae tertiae dextra",
+      "english": "right third costal cartilage",
+      "ontology": "FMA:7741",
+      "fma": "FMA7741",
+      "parts": [
+        "FJ3337"
+      ],
+      "rib": "right third rib",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 819,
+      "verts": 386,
+      "i0": 4002,
+      "indices": 1956,
+      "centroid": [
+        -0.030915992741280977,
+        1.2621716169531965,
+        0.10148087284887508
+      ],
+      "bbox": {
+        "min": [
+          -0.05004845292320258,
+          1.252165167273418,
+          0.09584948804771087
+        ],
+        "max": [
+          -0.012972187213591021,
+          1.2694465749484591,
+          0.10726327878258671
+        ]
+      },
+      "seat": {
+        "kind": "source_contact_affine_blend_then_surface_snap",
+        "eps_m": 0.005,
+        "contact_m": 0.001,
+        "sigma_m": 0.006,
+        "contacts": {
+          "right third rib": 111,
+          "manubrium": 0,
+          "body of sternum": 123,
+          "xiphoid process": 0
+        }
+      }
+    },
+    {
+      "id": "costal_cartilage_4_r",
+      "uk": "Правий 4-й реберний хрящ",
+      "latin": "cartilago costalis costae quartae dextra",
+      "english": "right fourth costal cartilage",
+      "ontology": "FMA:7768",
+      "fma": "FMA7768",
+      "parts": [
+        "FJ3339"
+      ],
+      "rib": "right fourth rib",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 1205,
+      "verts": 391,
+      "i0": 5958,
+      "indices": 2082,
+      "centroid": [
+        -0.03551463019433582,
+        1.2343971093362165,
+        0.1121239033408903
+      ],
+      "bbox": {
+        "min": [
+          -0.058200322301429123,
+          1.2252174547651404,
+          0.10717924038816878
+        ],
+        "max": [
+          -0.014032938657804207,
+          1.2455889617366298,
+          0.11697533969109672
+        ]
+      },
+      "seat": {
+        "kind": "source_contact_affine_blend_then_surface_snap",
+        "eps_m": 0.005,
+        "contact_m": 0.001,
+        "sigma_m": 0.006,
+        "contacts": {
+          "right fourth rib": 98,
+          "manubrium": 0,
+          "body of sternum": 115,
+          "xiphoid process": 0
+        }
+      }
+    },
+    {
+      "id": "costal_cartilage_5_r",
+      "uk": "Правий 5-й реберний хрящ",
+      "latin": "cartilago costalis costae quintae dextra",
+      "english": "right fifth costal cartilage",
+      "ontology": "FMA:7795",
+      "fma": "FMA7795",
+      "parts": [
+        "FJ3341"
+      ],
+      "rib": "right fifth rib",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 1596,
+      "verts": 652,
+      "i0": 8040,
+      "indices": 3504,
+      "centroid": [
+        -0.049641536088641566,
+        1.2029444443069,
+        0.12175434798628501
+      ],
+      "bbox": {
+        "min": [
+          -0.0802534623286241,
+          1.1864527865413916,
+          0.11642917079673888
+        ],
+        "max": [
+          -0.017490592514158448,
+          1.226439657706842,
+          0.12830679411358287
+        ]
+      },
+      "seat": {
+        "kind": "source_contact_affine_blend_then_surface_snap",
+        "eps_m": 0.005,
+        "contact_m": 0.001,
+        "sigma_m": 0.006,
+        "contacts": {
+          "right fifth rib": 140,
+          "manubrium": 0,
+          "body of sternum": 138,
+          "xiphoid process": 0
+        }
+      }
+    },
+    {
+      "id": "costal_cartilage_6_r",
+      "uk": "Правий 6-й реберний хрящ",
+      "latin": "cartilago costalis costae sextae dextra",
+      "english": "right sixth costal cartilage",
+      "ontology": "FMA:7822",
+      "fma": "FMA7822",
+      "parts": [
+        "FJ3343"
+      ],
+      "rib": "right sixth rib",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 2248,
+      "verts": 971,
+      "i0": 11544,
+      "indices": 4638,
+      "centroid": [
+        -0.059430158959831024,
+        1.1775486206694208,
+        0.15585185913779134
+      ],
+      "bbox": {
+        "min": [
+          -0.09250693240762248,
+          1.1596669330748066,
+          0.12283264109086807
+        ],
+        "max": [
+          -0.013710629775863015,
+          1.209362742856936,
+          0.1806939232359128
+        ]
+      },
+      "seat": {
+        "kind": "source_contact_affine_blend_then_surface_snap",
+        "eps_m": 0.005,
+        "contact_m": 0.001,
+        "sigma_m": 0.006,
+        "contacts": {
+          "right sixth rib": 309,
+          "manubrium": 0,
+          "body of sternum": 86,
+          "xiphoid process": 0
+        }
+      }
+    },
+    {
+      "id": "costal_cartilage_7_r",
+      "uk": "Правий 7-й реберний хрящ",
+      "latin": "cartilago costalis costae septimae dextra",
+      "english": "right seventh costal cartilage",
+      "ontology": "FMA:7849",
+      "fma": "FMA7849",
+      "parts": [
+        "FJ3345"
+      ],
+      "rib": "right seventh rib",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 3219,
+      "verts": 1538,
+      "i0": 16182,
+      "indices": 7350,
+      "centroid": [
+        -0.048919141781019554,
+        1.1578819896900898,
+        0.14551241294635253
+      ],
+      "bbox": {
+        "min": [
+          -0.09754717214122478,
+          1.126716700392844,
+          0.1268825473578447
+        ],
+        "max": [
+          0.04792547308038894,
+          1.1989507619853732,
+          0.16868032734385704
+        ]
+      },
+      "seat": {
+        "kind": "source_contact_affine_blend_then_surface_snap",
+        "eps_m": 0.005,
+        "contact_m": 0.001,
+        "sigma_m": 0.006,
+        "contacts": {
+          "right seventh rib": 206,
+          "manubrium": 0,
+          "body of sternum": 155,
+          "xiphoid process": 101
+        }
+      }
+    },
+    {
+      "id": "costal_cartilage_1_l",
+      "uk": "Лівий 1-й реберний хрящ",
+      "latin": "cartilago costalis costae primae sinistra",
+      "english": "left first costal cartilage",
+      "ontology": "FMA:7603",
+      "fma": "FMA7603",
+      "parts": [
+        "FJ3239"
+      ],
+      "rib": "left first rib",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 4757,
+      "verts": 418,
+      "i0": 23532,
+      "indices": 1926,
+      "centroid": [
+        0.03893497770556791,
+        1.318743965375839,
+        0.06547261224165515
+      ],
+      "bbox": {
+        "min": [
+          0.019244588356538462,
+          1.30463577594363,
+          0.059209416805218684
+        ],
+        "max": [
+          0.054114974066262686,
+          1.3279445705808692,
+          0.07774194329451117
+        ]
+      },
+      "seat": {
+        "kind": "source_contact_affine_blend_then_surface_snap",
+        "eps_m": 0.005,
+        "contact_m": 0.001,
+        "sigma_m": 0.006,
+        "contacts": {
+          "left first rib": 122,
+          "manubrium": 26,
+          "body of sternum": 0,
+          "xiphoid process": 0
+        }
+      }
+    },
+    {
+      "id": "costal_cartilage_2_l",
+      "uk": "Лівий 2-й реберний хрящ",
+      "latin": "cartilago costalis costae secundae sinistra",
+      "english": "left second costal cartilage",
+      "ontology": "FMA:7703",
+      "fma": "FMA7703",
+      "parts": [
+        "FJ3242"
+      ],
+      "rib": "left second rib",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 5175,
+      "verts": 330,
+      "i0": 25458,
+      "indices": 1764,
+      "centroid": [
+        0.02638527236391207,
+        1.288697105959393,
+        0.09035279396992663
+      ],
+      "bbox": {
+        "min": [
+          0.010221226023959112,
+          1.2796782840491217,
+          0.08359715060316955
+        ],
+        "max": [
+          0.04642096507835202,
+          1.2963297825362903,
+          0.09641665176172128
+        ]
+      },
+      "seat": {
+        "kind": "source_contact_affine_blend_then_surface_snap",
+        "eps_m": 0.005,
+        "contact_m": 0.001,
+        "sigma_m": 0.006,
+        "contacts": {
+          "left second rib": 73,
+          "manubrium": 55,
+          "body of sternum": 82,
+          "xiphoid process": 0
+        }
+      }
+    },
+    {
+      "id": "costal_cartilage_3_l",
+      "uk": "Лівий 3-й реберний хрящ",
+      "latin": "cartilago costalis costae tertiae sinistra",
+      "english": "left third costal cartilage",
+      "ontology": "FMA:7741",
+      "fma": "FMA7741",
+      "parts": [
+        "FJ3245"
+      ],
+      "rib": "left third rib",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 5505,
+      "verts": 328,
+      "i0": 27222,
+      "indices": 1812,
+      "centroid": [
+        0.028999977501195713,
+        1.2619262652955867,
+        0.10194397052963883
+      ],
+      "bbox": {
+        "min": [
+          0.013080184111491795,
+          1.2528191808466698,
+          0.09574862272156406
+        ],
+        "max": [
+          0.04942777345446553,
+          1.2695197989166194,
+          0.107280177986915
+        ]
+      },
+      "seat": {
+        "kind": "source_contact_affine_blend_then_surface_snap",
+        "eps_m": 0.005,
+        "contact_m": 0.001,
+        "sigma_m": 0.006,
+        "contacts": {
+          "left third rib": 72,
+          "manubrium": 0,
+          "body of sternum": 114,
+          "xiphoid process": 0
+        }
+      }
+    },
+    {
+      "id": "costal_cartilage_4_l",
+      "uk": "Лівий 4-й реберний хрящ",
+      "latin": "cartilago costalis costae quartae sinistra",
+      "english": "left fourth costal cartilage",
+      "ontology": "FMA:7768",
+      "fma": "FMA7768",
+      "parts": [
+        "FJ3248"
+      ],
+      "rib": "left fourth rib",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 5833,
+      "verts": 371,
+      "i0": 29034,
+      "indices": 1974,
+      "centroid": [
+        0.03425826730638413,
+        1.2348231623881314,
+        0.11222656926439396
+      ],
+      "bbox": {
+        "min": [
+          0.013899804555207297,
+          1.2246950151669298,
+          0.10717716162977603
+        ],
+        "max": [
+          0.057374574409168204,
+          1.2458982523894653,
+          0.11717647568263449
+        ]
+      },
+      "seat": {
+        "kind": "source_contact_affine_blend_then_surface_snap",
+        "eps_m": 0.005,
+        "contact_m": 0.001,
+        "sigma_m": 0.006,
+        "contacts": {
+          "left fourth rib": 97,
+          "manubrium": 0,
+          "body of sternum": 120,
+          "xiphoid process": 0
+        }
+      }
+    },
+    {
+      "id": "costal_cartilage_5_l",
+      "uk": "Лівий 5-й реберний хрящ",
+      "latin": "cartilago costalis costae quintae sinistra",
+      "english": "left fifth costal cartilage",
+      "ontology": "FMA:7795",
+      "fma": "FMA7795",
+      "parts": [
+        "FJ3251"
+      ],
+      "rib": "left fifth rib",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 6204,
+      "verts": 594,
+      "i0": 31008,
+      "indices": 3258,
+      "centroid": [
+        0.04898602138921323,
+        1.2034413452404542,
+        0.12157686564286259
+      ],
+      "bbox": {
+        "min": [
+          0.017819216575421376,
+          1.1864855174106386,
+          0.11658033832178241
+        ],
+        "max": [
+          0.07918202744178307,
+          1.2268404340880459,
+          0.12835697390628284
+        ]
+      },
+      "seat": {
+        "kind": "source_contact_affine_blend_then_surface_snap",
+        "eps_m": 0.005,
+        "contact_m": 0.001,
+        "sigma_m": 0.006,
+        "contacts": {
+          "left fifth rib": 118,
+          "manubrium": 0,
+          "body of sternum": 129,
+          "xiphoid process": 0
+        }
+      }
+    },
+    {
+      "id": "costal_cartilage_6_l",
+      "uk": "Лівий 6-й реберний хрящ",
+      "latin": "cartilago costalis costae sextae sinistra",
+      "english": "left sixth costal cartilage",
+      "ontology": "FMA:7822",
+      "fma": "FMA7822",
+      "parts": [
+        "FJ3254"
+      ],
+      "rib": "left sixth rib",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 6798,
+      "verts": 815,
+      "i0": 34266,
+      "indices": 4494,
+      "centroid": [
+        0.05349606655682772,
+        1.1804047239978872,
+        0.15302273900909555
+      ],
+      "bbox": {
+        "min": [
+          0.013855235736189606,
+          1.1597794853698542,
+          0.12299757160098283
+        ],
+        "max": [
+          0.09215127629762586,
+          1.2096888783081505,
+          0.1813772731185165
+        ]
+      },
+      "seat": {
+        "kind": "source_contact_affine_blend_then_surface_snap",
+        "eps_m": 0.005,
+        "contact_m": 0.001,
+        "sigma_m": 0.006,
+        "contacts": {
+          "left sixth rib": 120,
+          "manubrium": 0,
+          "body of sternum": 96,
+          "xiphoid process": 0
+        }
+      }
+    },
+    {
+      "id": "costal_cartilage_7_l",
+      "uk": "Лівий 7-й реберний хрящ",
+      "latin": "cartilago costalis costae septimae sinistra",
+      "english": "left seventh costal cartilage",
+      "ontology": "FMA:7849",
+      "fma": "FMA7849",
+      "parts": [
+        "FJ3255"
+      ],
+      "rib": "left seventh rib",
+      "joint": "thoracic",
+      "jointIndex": 2,
+      "v0": 7613,
+      "verts": 1367,
+      "i0": 38760,
+      "indices": 6942,
+      "centroid": [
+        0.0493397000211807,
+        1.1592068457524225,
+        0.14565903453786913
+      ],
+      "bbox": {
+        "min": [
+          0.0032909293515940375,
+          1.1300403034114284,
+          0.12695914155263793
+        ],
+        "max": [
+          0.09872440365049742,
+          1.1990617729645405,
+          0.1685600401166504
+        ]
+      },
+      "seat": {
+        "kind": "source_contact_affine_blend_then_surface_snap",
+        "eps_m": 0.005,
+        "contact_m": 0.001,
+        "sigma_m": 0.006,
+        "contacts": {
+          "left seventh rib": 183,
+          "manubrium": 0,
+          "body of sternum": 106,
+          "xiphoid process": 28
+        }
+      }
+    }
+  ],
+  "joints": [
+    "pelvis",
+    "lumbar",
+    "thoracic",
+    "neck",
+    "head",
+    "shoulderL",
+    "elbowL",
+    "wristL",
+    "shoulderR",
+    "elbowR",
+    "wristR",
+    "hipL",
+    "kneeL",
+    "ankleL",
+    "ballL",
+    "hipR",
+    "kneeR",
+    "ankleR",
+    "ballR"
+  ]
+}
