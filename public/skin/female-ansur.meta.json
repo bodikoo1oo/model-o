@@ -9,10 +9,10 @@
     "chest": 0.9448463346298117,
     "waist": 0.8610548484102685,
     "hips": 1.014803848080434,
-    "neck": 0.5181021485743752,
+    "neck": 0.28968443395582916,
     "thigh": 0.6137675830099393,
     "calf": 0.3724534767470722,
-    "biceps": 0.26150201828677033,
+    "biceps": 0.26173690112094966,
     "ankle": 0.21559079091255168
   },
   "ansur_girths_m": {
@@ -24,6 +24,10 @@
     "calf": 0.37325,
     "biceps": 0.30558,
     "ankle": 0.21573
+  },
+  "girth_notes": {
+    "neck": "plane perpendicular to the neck axis (C7-C3 bodies) just below the laryngeal prominence, as ANSUR II neckcircumference",
+    "biceps": "relaxed hanging arm at mid acromion-radiale (y 1.180); ANSUR II value is bicepscircumferenceflexed (elbow 90 deg, contracted), so not like-for-like"
   },
   "bbox": {
     "miny": 0.0,

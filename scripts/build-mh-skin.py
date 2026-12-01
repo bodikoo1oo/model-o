@@ -274,6 +274,50 @@ def slice_girth(verts: np.ndarray, faces, y: float, *, x_sign=None, band=0.01, v
     return convex_perimeter(arr)
 
 
+def plane_girth(verts: np.ndarray, faces, origin, normal, *, vert_mask=None, radius=0.09) -> float:
+    """Tape girth in an arbitrary plane: convex hull of the face-edge crossings
+    of the plane through `origin` with `normal`, within `radius` of `origin`."""
+    n = np.asarray(normal, float)
+    n /= np.linalg.norm(n)
+    o = np.asarray(origin, float)
+    u = np.cross(n, [1.0, 0.0, 0.0])
+    u /= np.linalg.norm(u)
+    w = np.cross(n, u)
+    d = (verts - o) @ n
+    pts = []
+    for face in faces:
+        for i0, i1 in zip(face, face[1:] + face[:1]):
+            if vert_mask is not None and not (vert_mask[i0] and vert_mask[i1]):
+                continue
+            da, db = d[i0], d[i1]
+            if (da < 0) == (db < 0) or da == db:
+                continue
+            q = verts[i0] + da / (da - db) * (verts[i1] - verts[i0])
+            if np.linalg.norm(q - o) <= radius:
+                pts.append(((q - o) @ u, (q - o) @ w))
+    return convex_perimeter(np.array(pts)) if len(pts) > 2 else 0.0
+
+
+# ANSUR II neck circumference (Gordon et al. 2014, NATICK/TR-15/007): tape
+# just below the laryngeal prominence, perpendicular to the long axis of the
+# neck. Landmarks are from the runtime seat (not this script): most anterior
+# point of the seated BP3D thyroid cartilage at y 1.408 m, z 0.078 m; neck
+# axis through the C7 and C3 vertebral body centroids (1.3818, 0.0239) ->
+# (1.4354, 0.0360), i.e. 12.7 deg forward of vertical. Re-measure if the head
+# or neck seat changes.
+NECK_TAPE_ORIGIN = (0.0, 1.403, 0.03)
+NECK_TAPE_AXIS = (0.0, 1.4354 - 1.3818, 0.0360 - 0.0239)
+# ANSUR II has only the flexed biceps circumference (elbow 90 deg, biceps
+# contracted, tape at the maximum); a relaxed hanging-arm mesh cannot be taped
+# to that protocol, so the meta reports the relaxed arm girth at the
+# mid-acromiale-radiale level (the ISAK relaxed arm girth site), horizontal
+# because the arm hangs vertically. Heights from the ANSUR II women means
+# (acromialheight 1335.1, acromionradialelength 311.2 mm). Above ~30 % of the
+# span the horizontal slice runs into the axilla and deltoid.
+ARM_ACROMION_Y = 1.3351
+ARM_ACROMION_RADIALE = 0.3112
+
+
 def stature_of(verts: np.ndarray) -> float:
     body = verts[:BODY_N]
     return float(body[:, 1].max() - body[:, 1].min())
@@ -1480,10 +1524,8 @@ def measure_report(verts, faces, *, torso_mask=None, arm_mask=None, leg_mask=Non
     non_arm = ~arm_mask if arm_mask is not None else None
     if hip_y is None:
         hip_y = BUTTOCK_HEIGHT
-    neck_y = HIP_Y + LEN["pelvis"] + LEN["mid"] + LEN["up"] + NECK_LEN * 0.4
     thigh_y = HIP_Y - LEN["thigh"] * 0.15
     calf_y = HIP_Y - LEN["thigh"] - LEN["shank"] * 0.32
-    biceps_y = (HIP_Y + LEN["pelvis"] + LEN["mid"] + LEN["up"] * 0.42) - LEN["uarm"] * 0.4
     ankle_y = FOOT_H + 0.02
     out = {
         "height": height,
@@ -1495,14 +1537,14 @@ def measure_report(verts, faces, *, torso_mask=None, arm_mask=None, leg_mask=Non
         "waist": slice_girth(verts, faces, waist_y, vert_mask=torso_mask),
         # Full tape round both buttocks (torso + legs), not the torso-only arc.
         "hips": slice_girth(verts, faces, hip_y, vert_mask=non_arm),
-        "neck": slice_girth(verts, faces, neck_y, vert_mask=neck_mask if neck_mask is not None else torso_mask),
+        "neck": plane_girth(verts, faces, NECK_TAPE_ORIGIN, NECK_TAPE_AXIS, vert_mask=neck_mask if neck_mask is not None else torso_mask, radius=0.08),
         "thigh": slice_girth(verts, faces, thigh_y, x_sign=1, vert_mask=thigh_mask if thigh_mask is not None else leg_mask, x_min=0.0),
         "calf": slice_girth(verts, faces, calf_y, x_sign=1, vert_mask=leg_mask),
-        "biceps": slice_girth(verts, faces, biceps_y, x_sign=1, vert_mask=arm_mask),
+        "biceps": slice_girth(verts, faces, ARM_ACROMION_Y - ARM_ACROMION_RADIALE * 0.5, x_sign=1, vert_mask=arm_mask, band=0.003),
         "ankle": slice_girth(verts, faces, ankle_y, x_sign=1, vert_mask=leg_mask),
         "hip_breadth": float(2 * np.abs(body[(non_arm if non_arm is not None else np.ones(BODY_N, bool))[:BODY_N] & (body[:, 1] > 0.70) & (body[:, 1] < 0.95), 0]).max()),
-        "stations": dict(chest=chest_y, waist=waist_y, hips=hip_y, neck=neck_y,
-                         thigh=thigh_y, calf=calf_y, biceps=biceps_y, ankle=ankle_y),
+        "stations": dict(chest=chest_y, waist=waist_y, hips=hip_y, neck=NECK_TAPE_ORIGIN[1],
+                         thigh=thigh_y, calf=calf_y, biceps=ARM_ACROMION_Y - ARM_ACROMION_RADIALE * 0.5, ankle=ankle_y),
     }
     return out
 
@@ -1804,6 +1846,10 @@ def main():
         "ansur_stature_m": ANSUR_STATURE,
         "girths_m": {k: report[k] for k in ("chest", "waist", "hips", "neck", "thigh", "calf", "biceps", "ankle")},
         "ansur_girths_m": {k: GIRTH[k] for k in ("chest", "waist", "buttock", "neck", "thigh", "calf", "biceps", "ankle")},
+        "girth_notes": {
+            "neck": "plane perpendicular to the neck axis (C7-C3 bodies) just below the laryngeal prominence, as ANSUR II neckcircumference",
+            "biceps": "relaxed hanging arm at mid acromion-radiale (y 1.180); ANSUR II value is bicepscircumferenceflexed (elbow 90 deg, contracted), so not like-for-like",
+        },
         "bbox": {"miny": report["ymin"], "maxy": report["ymax"], "width": report["width"], "depth": report["depth"]},
         "verts": BODY_N,
         "tris": int(len(faces_idx) / 3),
