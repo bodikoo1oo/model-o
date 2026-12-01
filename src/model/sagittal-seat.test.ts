@@ -20,6 +20,8 @@ import {
   TUGRUL_VENTROGLUTEAL_SAT_M,
 } from "./muscle-envelope.ts";
 import { meshQuality, edgeLengthDelta } from "./shape-quality.ts";
+import { seatLegSkeleton, reseatLegMuscles, finishLegMuscles } from "./leg-seat-pipeline.ts";
+import type { FibulaSeat, LegReseat } from "./fibula-seat.ts";
 import { isDefaultMuscleVisible } from "./muscle-layers.ts";
 import {
   DEPTH,
@@ -48,7 +50,17 @@ type ApRow = {
   muscleDefaultMm: number;
   muscleDefaultZminMm: number;
   muscleDefaultZmaxMm: number;
+  /** Default-visible zmin lateral of the sacrum / natal cleft (|x| >= GLUTEAL_SITE_MIN_X_M). */
+  muscleGlutealZminMm: number;
 };
+
+/** Burbridge 2007 measured gluteal SAT at the gluteal (dorsogluteal)
+ *  injection site, i.e. over gluteus maximus / medius, not on the
+ *  sacral midline. The posterior-cap check samples the gluteal region
+ *  lateral of the sacrum's lateral border (BP3D sacrum |x| 45-56 mm at
+ *  this height); the sacral groove (multifidus, shown since it covers the
+ *  bare sacrum) is not a Burbridge site. */
+const GLUTEAL_SITE_MIN_X_M = 0.045;
 
 function apAt(
   pos: Float32Array,
@@ -75,7 +87,17 @@ function isTrunkJoint(joint: string): boolean {
     joint === "neck" ||
     joint === "thoracic" ||
     joint === "lumbar" ||
-    joint === "pelvis"
+    joint === "pelvis" ||
+    // Hip-parented thigh-root muscles (sartorius, TFL, rectus femoris,
+    // adductors, hamstrings, gracilis). The skin slice at the ANSUR
+    // buttock height (833.7 mm, 51 mm above the ANSUR crotch 782.3 mm)
+    // is the whole cross-section: its front extreme is the skin over
+    // the femoral triangle / hip flexors (z +108...119 mm at |x| 60-90
+    // mm vs +75...78 mm at the midline), and those muscles are what lies
+    // under it. A trunk-only muscle set measured the buttock AP against
+    // a skin front that only the thigh-root muscles can fill.
+    joint === "hipL" ||
+    joint === "hipR"
   );
 }
 
@@ -98,17 +120,26 @@ async function loadSeated() {
     mMeta,
   );
   const follow = JSON.parse(readFileSync(join(publicDir, "bones/head-follow.json"), "utf8")) as HeadFollow;
-  const followed = followHeadMuscles(raw, follow);
   const fRaw = readFileSync(join(publicDir, "fat/fat.bin"));
   const fMeta = JSON.parse(readFileSync(join(publicDir, "fat/fat.meta.json"), "utf8")) as OrgansMeta;
   const fat = parseHraOrgans(fRaw.buffer.slice(fRaw.byteOffset, fRaw.byteOffset + fRaw.byteLength), fMeta);
-  const { muscles } = seatMusclesInsideEnvelope(followed, skin, fat);
   const bRaw = readFileSync(join(publicDir, "bones/skeleton.bin"));
   const bMeta = JSON.parse(readFileSync(join(publicDir, "bones/skeleton.meta.json"), "utf8")) as SkeletonMeta;
   const bones = parseBodyPartsSkeleton(
     bRaw.buffer.slice(bRaw.byteOffset, bRaw.byteOffset + bRaw.byteLength),
     bMeta,
   );
+  // The displayed gluteal / leg muscles are the leg pipeline's output
+  // (MannequinView: reseatLegMuscles → … → envelope → finishLegMuscles),
+  // which overwrites what the envelope does to them; measure that.
+  const J = (p: string) => JSON.parse(readFileSync(join(publicDir, p), "utf8"));
+  const legSeated = seatLegSkeleton(
+    skin, bones, J("bones/fibula-seat.json") as FibulaSeat, J("muscles/leg-reseat.json") as LegReseat,
+    J("muscles/calf-chain-seat.json"), J("bones/hip-joint-seat.json"),
+  );
+  const followed = followHeadMuscles(reseatLegMuscles(raw, legSeated.legs), follow);
+  const { muscles } = seatMusclesInsideEnvelope(followed, skin, fat);
+  finishLegMuscles(followed, muscles, skin, legSeated.legs);
   return { skin, raw, followed, muscles, fat, bones };
 }
 
@@ -126,6 +157,7 @@ export function regionalApTable(
     const s = apAt(skin.positions, st.y)!;
     const m = apAt(muscles.positions, st.y)!;
     const d = apAt(muscles.positions, st.y, 0.02, (i) => vis[i] === 1)!;
+    const g = apAt(muscles.positions, st.y, 0.02, (i, x) => vis[i] === 1 && Math.abs(x) >= GLUTEAL_SITE_MIN_X_M)!;
     return {
       name: st.name,
       y: st.y,
@@ -139,6 +171,7 @@ export function regionalApTable(
       muscleDefaultMm: d.depth * 1000,
       muscleDefaultZminMm: d.zmin * 1000,
       muscleDefaultZmaxMm: d.zmax * 1000,
+      muscleGlutealZminMm: g.zmin * 1000,
     };
   });
 }
@@ -466,7 +499,8 @@ describe("sagittal muscle-layer seating", () => {
         `${row.name}: ANSUR ${row.ansurMm.toFixed(1)} mm  skin ${row.skinMm.toFixed(1)} mm  ` +
           `muscle-all ${row.muscleMm.toFixed(1)} mm  muscle-default ${row.muscleDefaultMm.toFixed(1)} mm  ` +
           `skin z[${row.skinZminMm.toFixed(1)}, ${row.skinZmaxMm.toFixed(1)}]  ` +
-          `mus-def z[${row.muscleDefaultZminMm.toFixed(1)}, ${row.muscleDefaultZmaxMm.toFixed(1)}]`,
+          `mus-def z[${row.muscleDefaultZminMm.toFixed(1)}, ${row.muscleDefaultZmaxMm.toFixed(1)}]  ` +
+          `gluteal-site zmin ${row.muscleGlutealZminMm.toFixed(1)}`,
       );
     }
     const waist = table.find((r) => r.name === "waist")!;
@@ -490,7 +524,7 @@ describe("sagittal muscle-layer seating", () => {
     // Buttock pole target is Burbridge 2007 female gluteal SAT (33.2 mm),
     // not the sternal Lemon 13 mm margin. Official HRA has no gluteal fat.
     const buttockSatMm = BURBRIDGE_GLUTEAL_SAT_M * 1000;
-    const buttockBackSlack = buttock.muscleDefaultZminMm - (buttock.skinZminMm + buttockSatMm);
+    const buttockBackSlack = buttock.muscleGlutealZminMm - (buttock.skinZminMm + buttockSatMm);
     assert.ok(
       waistBackSlack <= 20,
       `waist muscle back is still ${waistBackSlack.toFixed(1)} mm short of the skin cap`,

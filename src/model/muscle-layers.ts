@@ -143,7 +143,10 @@ export function isSuperficialDissection(id: string, stem?: string): boolean {
  *  major): floor of the femoral triangle, labelled in OpenStax CNX
  *  fig. 1105's anterior view; without it the groin read as black
  *  triangles. Adductor magnus: the posterior thigh strip between
- *  gracilis and the hamstrings under gluteus maximus. All official
+ *  gracilis and the hamstrings under gluteus maximus. Multifidus: its
+ *  sacral part fills the dorsal sacral groove between the gluteal
+ *  origins (Gray's 42e; BP3D FMA22879); without it the muscle-only back
+ *  view showed the bare sacrum between the glutei. All official
  *  packed meshes; they stay classified as deep. */
 export const DEFAULT_VIEW_DEEP_STEMS = new Set<string>([
   "extraocular",
@@ -157,6 +160,7 @@ export const DEFAULT_VIEW_DEEP_STEMS = new Set<string>([
   "iliacus",
   "psoas_major",
   "adductor_magnus",
+  "multifidus",
 ]);
 
 export function isDefaultMuscleVisible(id: string, stem?: string): boolean {
