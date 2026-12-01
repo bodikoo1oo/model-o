@@ -47,6 +47,7 @@ import {
 import type { OrgansData } from "./hra-organs.ts";
 import { makePointGrid, type PointGrid } from "./point-grid.ts";
 import { reattachGlutealLateral } from "./gluteal-reattach.ts";
+import { flexCoccyx } from "./coccyx-flex.ts";
 import { fitLegHips, legSkinIndices, seatLegBonesUnderSkin, type LegBoneSeatLog } from "./leg-bone-seat.ts";
 
 export type LegPipeline = {
@@ -90,7 +91,9 @@ export function seatLegSkeleton(
   const hipDeg = fitLegHips(fixed, seat, indices);
   const posed = applyLegPoseSeatToSkeleton(fixed, seat);
   const seated = seatLegBonesUnderSkin(posed, skin, indices, hipDeg);
-  return { skeleton: seated.skeleton, legs: { seat, fibula, reseat, bones: seated.log, chain, hip, anchors: boneAnchors(seated.skeleton) } };
+  // coccyx to the Woon 2013 female curvature (coccyx-flex.ts); below S1 only
+  const skeleton = flexCoccyx(seated.skeleton).skeleton;
+  return { skeleton, legs: { seat, fibula, reseat, bones: seated.log, chain, hip, anchors: boneAnchors(skeleton) } };
 }
 
 export async function loadLegSidecars(): Promise<{
