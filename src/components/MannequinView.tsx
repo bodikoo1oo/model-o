@@ -1267,7 +1267,7 @@ export function MannequinView() {
         if (mhSkinData) {
           try {
             const side = await loadLegSidecars();
-            const legSeated = seatLegSkeleton(mhSkinData, skel, side.fibula, side.reseat);
+            const legSeated = seatLegSkeleton(mhSkinData, skel, side.fibula, side.reseat, side.chain);
             skel = legSeated.skeleton;
             legPipeline = legSeated.legs;
           } catch (err) {

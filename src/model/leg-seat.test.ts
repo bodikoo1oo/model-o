@@ -26,6 +26,7 @@ import {
 import { BURBRIDGE_GLUTEAL_SAT_M } from "./derived-sat.ts";
 import { CRANIUM_OCCLUDER_FMA, FEMUR_OCCLUDER_FMA, STERNUM_OCCLUDER_FMA } from "./depth-occluders.ts";
 import { createLegInteriorOccluderMaterial, isLegInteriorOccluderFma } from "./leg-occluder.ts";
+import { decodeCalfChainPositions, type CalfChainSeat } from "./calf-chain-seat.ts";
 import { finishLegMuscles, reseatLegMuscles, seatLegSkeleton, type LegPipeline } from "./leg-seat-pipeline.ts";
 import { AMATO_PRETIBIAL_M, AMATO_SUPRAMALLEOLAR_M, BONE_MIN_CLEARANCE_M } from "./leg-bone-seat.ts";
 import { legBonePiece, poseLegPoint, sideSkinIndex, HIP_BLEND_M } from "./leg-pose-seat.ts";
@@ -73,6 +74,7 @@ let reseated: MusclesData;
 let out: MusclesData;
 let log: LegSeatLog;
 let seatMs = 0;
+let chain: CalfChainSeat;
 
 before(async () => {
   skin = parseMakeHumanSkin(readFileSync(join(publicDir, "skin/female-ansur.bin")).buffer);
@@ -80,7 +82,8 @@ before(async () => {
   packed = await decodeBodyPartsMuscles(ab(readFileSync(join(publicDir, "muscles/muscles.bin"))), json<MusclesMeta>("muscles/muscles.meta.json"));
   fibula = json<FibulaSeat>("bones/fibula-seat.json");
   reseat = json<LegReseat>("muscles/leg-reseat.json");
-  const s = seatLegSkeleton(skin, raw, fibula, reseat);
+  chain = json<CalfChainSeat>("muscles/calf-chain-seat.json");
+  const s = seatLegSkeleton(skin, raw, fibula, reseat, chain);
   seatedSkel = s.skeleton;
   legs = s.legs;
   reseated = reseatLegMuscles(packed, legs);
@@ -367,4 +370,88 @@ describe("leg muscle-view interior (no see-through femur windows)", () => {
     assert.ok(peak(m.emissive) >= 40, `emissive ${m.emissive.getHexString()}`);
     assert.ok(peak(m.color) >= 80, `colour ${m.color.getHexString()}`);
   });
+});
+
+/** Unsigned distance from p to a bone's triangle surface. */
+function boneSurfaceDistance(skel: SkeletonData, english: string, p: readonly number[]): number {
+  const b = bone(skel, english);
+  const P = skel.positions, I = skel.indices;
+  const v = (k: number) => { const o = (b.v0 + I[b.i0 + k]!) * 3; return new THREE.Vector3(P[o]!, P[o + 1]!, P[o + 2]!); };
+  const tri = new THREE.Triangle(), q = new THREE.Vector3(), pt = new THREE.Vector3(p[0], p[1], p[2]);
+  let best = Infinity;
+  for (let k = 0; k < b.indices; k += 3) {
+    tri.set(v(k), v(k + 1), v(k + 2));
+    tri.closestPointToPoint(pt, q);
+    best = Math.min(best, q.distanceTo(pt));
+  }
+  return best;
+}
+function musclePoints(m: MusclesData, id: string): number[][] {
+  const e = m.catalog.find((c) => c.id === id);
+  assert.ok(e, id);
+  const r: number[][] = [];
+  for (let i = 0; i < e.verts; i++) { const o = (e.v0 + i) * 3; r.push([m.positions[o]!, m.positions[o + 1]!, m.positions[o + 2]!]); }
+  return r;
+}
+const pct = (a: number[], q: number) => [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * q)]!;
+
+describe("calf chain seat (gastrocnemius / soleus / calcaneal tendon follow the bones)", () => {
+  const CALF = ["gastrocnemius_medial", "gastrocnemius_lateral", "soleus", "plantaris", "popliteus", "calcaneal_tendon"];
+
+  it("sidecar covers every calf muscle with the packed vertex count, positions decode inside their bbox", () => {
+    for (const side of ["l", "r"]) for (const stem of CALF) {
+      const id = `${stem}_${side}`;
+      const c = chain.muscles[id];
+      assert.ok(c, id);
+      assert.equal(c.verts, packed.catalog.find((e) => e.id === id)!.verts, id);
+      const p = decodeCalfChainPositions(c);
+      assert.equal(p.length, c.verts * 3);
+      for (let k = 0; k < p.length; k++) assert.ok(p[k]! >= c.min[k % 3]! - 1e-6 && p[k]! <= c.max[k % 3]! + 1e-6);
+    }
+  });
+
+  for (const [name, side] of [["left", "l"], ["right", "r"]] as const) {
+    it(`${name} gastrocnemius heads originate on the femoral condyles (origin end ≤ 3 mm)`, () => {
+      for (const head of ["medial", "lateral"]) {
+        const v = musclePoints(out, `gastrocnemius_${head}_${side}`);
+        const ymax = Math.max(...v.map((p) => p[1]!));
+        const top = v.filter((p) => p[1]! > ymax - 0.012);
+        const d = top.map((p) => boneSurfaceDistance(seatedSkel, `${name} femur`, p));
+        // the bone-facing side of the origin end: closest quarter of the top 12 mm
+        assert.ok(pct(d, 0.25) <= 0.003, `${head}: p25 ${(pct(d, 0.25) * 1000).toFixed(1)} mm`);
+        assert.ok(Math.min(...d) <= 0.001, `${head}: min ${(Math.min(...d) * 1000).toFixed(1)} mm`);
+        // the heads reach up over the condyles, not below the joint line
+        const femurBottom = bbox(seatedSkel.positions, bone(seatedSkel, `${name} femur`).v0, bone(seatedSkel, `${name} femur`).verts).min[1]!;
+        assert.ok(ymax > femurBottom + 0.03, `${head}: top ${(ymax * 1000).toFixed(0)} vs femur bottom ${(femurBottom * 1000).toFixed(0)} mm`);
+      }
+    });
+
+    it(`${name} calcaneal tendon inserts on the calcaneus (≤ 3 mm)`, () => {
+      const v = musclePoints(out, `calcaneal_tendon_${side}`);
+      const ymin = Math.min(...v.map((p) => p[1]!));
+      const bot = v.filter((p) => p[1]! < ymin + 0.01);
+      const d = bot.map((p) => boneSurfaceDistance(seatedSkel, `${name} calcaneus`, p));
+      assert.ok(pct(d, 0.5) <= 0.003, `median ${(pct(d, 0.5) * 1000).toFixed(1)} mm`);
+    });
+
+    it(`${name} soleus origin end lies on the tibia / fibula (≤ 3 mm)`, () => {
+      const v = musclePoints(out, `soleus_${side}`);
+      const ymax = Math.max(...v.map((p) => p[1]!));
+      const top = v.filter((p) => p[1]! > ymax - 0.03);
+      const d = top.map((p) => Math.min(boneSurfaceDistance(seatedSkel, `${name} tibia`, p), boneSurfaceDistance(seatedSkel, `${name} fibula`, p)));
+      assert.ok(pct(d, 0.5) <= 0.003, `median ${(pct(d, 0.5) * 1000).toFixed(1)} mm`);
+    });
+
+    it(`${name} calf muscles stay ≥ 1 mm inside the leg skin`, () => {
+      const index = sideSkinIndex(skin, side === "l" ? "L" : "R");
+      for (const stem of CALF) {
+        let worst = -Infinity;
+        for (const p of musclePoints(out, `${stem}_${side}`)) {
+          const h = signedSkinDistance(index, p[0]!, p[1]!, p[2]!, 4);
+          if (h) worst = Math.max(worst, h.d);
+        }
+        assert.ok(worst <= -0.001, `${stem}_${side}: ${(worst * 1000).toFixed(1)} mm`);
+      }
+    });
+  }
 });
