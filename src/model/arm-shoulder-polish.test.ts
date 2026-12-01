@@ -42,15 +42,18 @@ import { seatGluteusOnCrest } from "./gluteal-crest-seat.ts";
 import { seatSternocleidomastoid } from "./scm-seat.ts";
 import { makeMeshSdf } from "./mesh-sdf.ts";
 import { seatArmFlexors, reattachPecInsertion, insideSkinByParity, PEC_BAND_M, type FlexorReport } from "./arm-flexor-seat.ts";
-import { smoothShoulderContour, meshVolume, CONTOUR_RE, type ContourReport } from "./shoulder-contour.ts";
+import { smoothShoulderContour, meshVolume, flippedFaces, CONTOUR_RE, type ContourReport } from "./shoulder-contour.ts";
+import { seatDeltoid, DELTOID_CLAV_BAND_M, type DeltoidReport } from "./deltoid-seat.ts";
+import { makePointGrid } from "./point-grid.ts";
 
 const PUB = join(dirname(fileURLToPath(import.meta.url)), "../../public");
 const realFetch = globalThis.fetch;
 
 let skin: MakeHumanSkinData, raw: MusclesData, wrapped: MusclesData, scm: MusclesData, flexed: MusclesData, contoured: MusclesData;
-let arm: ArmChainSeat, bones: SkeletonData;
+let arm: ArmChainSeat, bones: SkeletonData, bonesPacked: SkeletonData, deltoidSeated: MusclesData;
 const flexRep: FlexorReport = {};
 const contourRep: ContourReport = {};
+const deltRep: DeltoidReport = {};
 
 before(async () => {
   globalThis.fetch = (async (u: string | URL) => {
@@ -61,6 +64,7 @@ before(async () => {
     const fat = await loadHraFat();
     skin = softenPelvicNormals(fairHipStep(wrapSkinOverOfficialBreast(await loadMakeHumanSkin(), fat).skin).skin);
     const skelRaw = await loadBodyPartsSkeleton();
+    bonesPacked = skelRaw;
     const side = await loadLegSidecars();
     const legSeated = seatLegSkeleton(skin, skelRaw, side.fibula, side.reseat, side.chain, side.hip);
     const withHands = withOfficialHandBones(legSeated.skeleton, await loadOfficialHandBones());
@@ -102,7 +106,8 @@ before(async () => {
     const latSeated = seatGluteusOnCrest(seatLatissimusBehindCrest(seatIliopsoasOnSpine(raw, sheeted, skelRaw, bones), bones, skin), bones);
     const chestSeated = seatPectoralsOnChestWall(applyWallFieldsToMuscles(latSeated, fit.fields), bones, fit.costal, skin);
     scm = seatSternocleidomastoid(chestSeated, bones, skin);
-    flexed = reattachPecInsertion(seatArmFlexors(scm, wrapped, bones, arm, skin, flexRep), wrapped, arm);
+    deltoidSeated = seatDeltoid(scm, wrapped, skelRaw, bones, skin, deltRep);
+    flexed = reattachPecInsertion(seatArmFlexors(deltoidSeated, wrapped, bones, arm, skin, flexRep), wrapped, arm);
     contoured = smoothShoulderContour(flexed, skin, contourRep);
   } finally {
     globalThis.fetch = realFetch;
@@ -135,6 +140,43 @@ function outsideSkin(id: string, P: ArrayLike<number>) {
 }
 
 describe("arm and shoulder polish on the integrated chain", () => {
+  it("deltoid keeps >= 85 % of the official volume (female MRI 243.2 ± 47.2 cm³, Vidt 2012), inside the skin, no torn edges", () => {
+    for (const s of ["l", "r"] as const) {
+      const id = `deltoid_${s}`, e = entry(id);
+      const v0 = meshVolume(raw, e, wrapped.positions), v = meshVolume(raw, e, contoured.positions);
+      assert.ok(v >= 0.85 * v0, `${id} ${(v * 1e6).toFixed(1)} of ${(v0 * 1e6).toFixed(1)} cm³`);
+      assert.ok(v * 1e6 >= 243.2 - 47.2 && v * 1e6 <= 243.2 + 47.2, `${id} ${(v * 1e6).toFixed(1)} cm³ vs female 243.2 ± 47.2`);
+      assert.equal(outsideSkin(id, contoured.positions), 0, `${id} outside the skin`);
+      const f = over2(id, raw.positions, contoured.positions);
+      assert.ok(f <= 0.01, `${id} >2x vs pack ${(f * 100).toFixed(2)} %`);
+      const fl = flippedFaces(raw, e, wrapped.positions, contoured.positions).length / (e.indices / 3);
+      assert.ok(fl <= 0.015, `${id} faces turned over vs the pack ${(fl * 100).toFixed(2)} %`);
+    }
+  });
+  it("deltoid origin: clavicular band back on the seated clavicle, acromial part on the seated scapula", () => {
+    for (const [s, side] of [["l", "left"], ["r", "right"]] as const) {
+      const e = entry(`deltoid_${s}`);
+      const pts = (S: SkeletonData, n: string) => { const b = S.catalog.find((x) => x.english === `${side} ${n}`)!; const o: number[] = []; for (let i = 0; i < b.verts; i++) o.push(S.positions[(b.v0 + i) * 3]!, S.positions[(b.v0 + i) * 3 + 1]!, S.positions[(b.v0 + i) * 3 + 2]!); return o; };
+      const cP = makePointGrid(pts(bonesPacked, "clavicle")), cF = makePointGrid(pts(bones, "clavicle"));
+      const sP = makePointGrid(pts(bonesPacked, "scapula")), sF = makePointGrid(pts(bones, "scapula"));
+      const dc: number[] = [], ds: number[] = [];
+      for (let i = 0; i < e.verts; i++) {
+        const k = (e.v0 + i) * 3, W = wrapped.positions, X = deltoidSeated.positions;
+        if (cP.nearest(W[k]!, W[k + 1]!, W[k + 2]!, 0.05) <= DELTOID_CLAV_BAND_M) dc.push(cF.nearest(X[k]!, X[k + 1]!, X[k + 2]!, 0.2));
+        if (sP.nearest(W[k]!, W[k + 1]!, W[k + 2]!, 0.05) <= 0.004) ds.push(sF.nearest(X[k]!, X[k + 1]!, X[k + 2]!, 0.2));
+      }
+      dc.sort((a, b) => a - b); ds.sort((a, b) => a - b);
+      assert.ok(dc.length > 50 && dc[dc.length >> 1]! < 0.008, `${side} clavicular origin median ${(dc[dc.length >> 1]! * 1e3).toFixed(1)} mm`);
+      assert.ok(ds.length > 50 && ds[ds.length >> 1]! < 0.006, `${side} scapular origin median ${(ds[ds.length >> 1]! * 1e3).toFixed(1)} mm`);
+    }
+  });
+  it("coracobrachialis within 10 % of the official volume", () => {
+    for (const s of ["l", "r"]) {
+      const e = entry(`coracobrachialis_${s}`);
+      const dv = meshVolume(raw, e, contoured.positions) / meshVolume(raw, e, raw.positions) - 1;
+      assert.ok(Math.abs(dv) <= 0.1, `coracobrachialis_${s} ${(dv * 100).toFixed(1)} %`);
+    }
+  });
   it("biceps / coracobrachialis origins within 5 mm of the coracoid apex / supraglenoid tubercle", () => {
     const keys = Object.keys(flexRep);
     assert.ok(keys.length >= 6, `heads seated: ${keys.join(", ")}`);
@@ -177,6 +219,10 @@ describe("arm and shoulder polish on the integrated chain", () => {
       assert.ok(r.rmsAfter < r.rmsBefore * 0.95, `${id} depth residual ${(r.rmsBefore * 1e3).toFixed(2)} -> ${(r.rmsAfter * 1e3).toFixed(2)} mm`);
       const f = over2(id, flexed.positions, contoured.positions);
       assert.ok(f <= 0.005, `${id} added >2x ${(f * 100).toFixed(2)} %`);
+      if (!/^infraspinatus/.test(id)) {
+        const fl = flippedFaces(raw, entry(id), flexed.positions, contoured.positions).length / (entry(id).indices / 3);
+        assert.ok(fl <= 0.003, `${id} faces turned over by the contour ${(fl * 100).toFixed(2)} %`);
+      }
       assert.ok(over2(id, raw.positions, contoured.positions) <= 0.01, `${id} >2x vs pack`);
       assert.equal(outsideSkin(id, contoured.positions), 0, `${id} outside the skin`);
     }
