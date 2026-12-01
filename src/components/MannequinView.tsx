@@ -105,6 +105,7 @@ import { bareSkinWeights, isFatInnerId, viewLook } from "@/model/view-look.ts";
 import { wrapSkinOverOfficialBreast } from "@/model/breast-envelope.ts";
 import { softenPelvicNormals } from "@/model/skin-shading.ts";
 import { fairHipStep } from "@/model/hip-fairing.ts";
+import { applyDisplayVerticalRemap, type RemapMesh } from "@/model/vertical-remap.ts";
 import { createFloorGrid } from "@/components/floor-grid.ts";
 import {
   applySurfaceLook,
@@ -1475,11 +1476,13 @@ export function MannequinView() {
       } catch (err) {
         console.warn("head-follow sidecar failed, muscles stay on the packed field", err);
       }
+      let fatDisplay: OrgansData | null = null;
       try {
         const fatData = await loadHraFat();
         if (!skinCancelled) {
           fatDataForSeat = fatData;
-          realFat = attachHraFat(skinJoints, fatData, realOrganHi);
+          fatDisplay = { ...fatData, positions: fatData.positions.slice() };
+          realFat = attachHraFat(skinJoints, fatDisplay, realOrganHi);
           assignFatMaterial(realFat.meshes, fatMat);
           hasRealFat = true;
         }
@@ -1489,7 +1492,12 @@ export function MannequinView() {
       let seatedCartilageRest: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;
       let seatedCartilageEarly: Awaited<ReturnType<typeof loadBp3dCartilage>> | null = null;
       let followedMuscles: Awaited<ReturnType<typeof loadBodyPartsMuscles>> | null = null;
-      try {
+      let seatedOrgansRef: Awaited<ReturnType<typeof loadHraOrgans>> | null = null;
+      let seatedVisceraRef: Awaited<ReturnType<typeof loadBp3dViscera>> | null = null;
+      let seatedLineaRef: Awaited<ReturnType<typeof loadBp3dLineaAlba>> | null = null;
+      let seatedHandsRef: Awaited<ReturnType<typeof loadBp3dHandIntrinsics>> | null = null;
+      let seatedAirwayRef: Awaited<ReturnType<typeof loadNeckAirway>> | null = null;
+            try {
         const muscleData = mergeIliotibialTracts(await loadBodyPartsMuscles(), await loadBp3dIliotibial());
         if (!skinCancelled) {
           const legPacked = reseatLegMuscles(muscleData, legPipeline);
@@ -1611,6 +1619,7 @@ export function MannequinView() {
           const legOrgans = followLegPipelineOrgans(organsData, legPipeline);
           // Kidneys onto the seated psoas / quadratus lumborum bed, poles at T12–L3.
           const seatedOrgans = spineSeat && skeletonData && followedMuscles ? seatRetroperitoneum(seatKidneys(legOrgans, followedMuscles, skeletonData), followedMuscles, skeletonData) : legOrgans;
+          seatedOrgansRef = seatedOrgans;
           realOrgans = attachHraOrgans(skinJoints, seatedOrgans, realOrganHi, skeletonData
             ? { eyeSeat: { bones: skeletonData, skin: mhSkinData ?? undefined, muscles: followedMuscles ?? undefined } }
             : {});
@@ -1628,6 +1637,7 @@ export function MannequinView() {
           const seatedViscera = spineSeat && skeletonData && followedMuscles && seatedCartilageEarly
             ? seatCervicalEsophagus(spineViscera, skeletonData, followedMuscles, larynxBackSampler(seatedCartilageEarly)).data
             : spineViscera;
+          seatedVisceraRef = seatedViscera;
           const extra = attachHraOrgans(skinJoints, seatedViscera, realOrganHi, {
             groupName: "bp3d-viscera",
           });
@@ -1650,6 +1660,7 @@ export function MannequinView() {
         const lineaData = await loadBp3dLineaAlba();
         if (!skinCancelled) {
           const seatedLinea = followedMuscles ? seatLineaAlbaOnRectus(lineaData, followedMuscles) : lineaData;
+          seatedLineaRef = seatedLinea;
           realLineaAlba = attachBp3dLineaAlba(skinJoints, seatedLinea, realMuscleHi);
         }
       } catch (err) {
@@ -1663,6 +1674,7 @@ export function MannequinView() {
           const seatedHands = handSeat
             ? (fingerSeat ? applyFingerSeatToOrgans(applyArmChainSeatToOrgans(handData, handSeat), fingerSeat, handSeat) : applyArmChainSeatToOrgans(handData, handSeat))
             : handData;
+          seatedHandsRef = seatedHands;
           realHandIntrinsics = attachBp3dHandIntrinsics(skinJoints, seatedHands, realMuscleHi);
         }
       } catch (err) {
@@ -1708,14 +1720,125 @@ export function MannequinView() {
         if (!skinCancelled) {
           if (mhSkinData && spineSeat && seatedCartilageRest) {
             const t = seatTracheaOnSpine(airway, seatedCartilageRest, mhSkinData, spineSeat);
+            seatedAirwayRef = t.data;
             neckAirway = attachNeckAirway(skinJoints.neck, t.data);
           } else {
             const cricoid = realCartilage?.meshes.find((m) => m.name === "cricoid_cartilage") ?? null;
+            seatedAirwayRef = airway;
             neckAirway = attachNeckAirway(skinJoints.neck, airway, { cricoid });
           }
         }
       } catch (err) {
         console.warn("BodyParts3D neck airway failed", err);
+      }
+      // Map-last: every seat and the breast wrap ran in the unmapped frame.
+      // Apply the shared vertical field once to every displayed mesh, then
+      // refresh GPU buffers (attach copies world positions at attach time).
+      if (!skinCancelled && mhSkinData) {
+        const meshes: RemapMesh[] = [];
+        const add = (d: { positions: Float32Array; catalog?: readonly { v0: number; verts: number; english?: string; id?: string; i0?: number; indices?: number }[]; ymin?: number; ymax?: number; indices?: ArrayLike<number> } | null, kind: "muscles" | "generic" = "generic", extra: { cinch?: boolean; keepInside?: boolean } = {}) => {
+          if (d) meshes.push({ positions: d.positions, catalog: d.catalog, ymin: d.ymin, ymax: d.ymax, kind, indices: d.indices, cinch: extra.cinch, keepInside: extra.keepInside });
+        };
+        add(followedMuscles, "muscles", { keepInside: true });
+        add(fatDisplay, "generic", { cinch: true });
+        add(seatedOrgansRef);
+        add(seatedVisceraRef);
+        add(seatedLineaRef);
+        add(seatedHandsRef);
+        add(seatedCartilageRest);
+        add(chestWall?.costal ?? null);
+        add(seatedAirwayRef);
+        applyDisplayVerticalRemap({
+          skin: mhSkinData,
+          skeleton: skeletonData ? { positions: skeletonData.positions, catalog: skeletonData.catalog, ymin: skeletonData.ymin, ymax: skeletonData.ymax, kind: "skeleton" } : undefined,
+          meshes,
+        });
+        bodySkin?.syncFromData?.(mhSkinData);
+        if (realBones && skeletonData) {
+          realBones.dispose();
+          realBones = attachBodyPartsSkeleton(skinJoints, skeletonData, realBoneMat, realBoneHi);
+        }
+        if (realMuscles && followedMuscles) {
+          realMuscles.dispose();
+          realMuscles = attachBodyPartsMuscles(skinJoints, followedMuscles, realMuscleHi);
+          biasLegTendons(realMuscles.meshes);
+        }
+        if (realFat && fatDisplay) {
+          realFat.dispose();
+          realFat = attachHraFat(skinJoints, fatDisplay, realOrganHi);
+          assignFatMaterial(realFat.meshes, fatMat);
+          hasRealFat = true;
+        }
+        if (followedMuscles && skeletonData && bodySkin) {
+          try {
+            const derived = buildDerivedSat({
+              skin: mhSkinData,
+              muscles: followedMuscles,
+              bones: skeletonData,
+              officialFat: fatDisplay ?? fatDataForSeat,
+            });
+            const derivedHandle = attachDerivedSat(scene, skinJoints, derived, realOrganHi);
+            setBareSkin(bodySkin.mesh.geometry, bareSkinWeights(derived.regions, mhSkinData.indices));
+            assignFatMaterial(derivedHandle.meshes, fatMat);
+            const legBacking = attachLegSkinBacking(scene, skinJoints, buildLegSkinBacking(mhSkinData, derived.cover.map((c) => (c >= 0.5 ? 1 : 0))));
+            const derivedDispose = derivedHandle.dispose;
+            derivedHandle.dispose = () => { derivedDispose(); legBacking.dispose(); };
+            if (realFat) {
+              const prev = realFat.dispose;
+              realFat.meshes.push(...derivedHandle.meshes);
+              realFat.dispose = () => { prev(); derivedHandle.dispose(); };
+            } else {
+              realFat = {
+                group: derivedHandle.meshes[0] as unknown as RealOrganHandle["group"],
+                meshes: derivedHandle.meshes,
+                dispose: derivedHandle.dispose,
+              };
+              hasRealFat = true;
+            }
+          } catch (err) {
+            console.warn("derived SAT layer failed", err);
+          }
+        }
+        if (realOrgans && seatedOrgansRef) {
+          realOrgans.dispose();
+          realOrgans = attachHraOrgans(skinJoints, seatedOrgansRef, realOrganHi, skeletonData
+            ? { eyeSeat: { bones: skeletonData, skin: mhSkinData, muscles: followedMuscles ?? undefined } }
+            : {});
+          if (seatedVisceraRef) {
+            const extra = attachHraOrgans(skinJoints, seatedVisceraRef, realOrganHi, { groupName: "bp3d-viscera" });
+            realOrgans.meshes.push(...extra.meshes);
+            const prev = realOrgans.dispose;
+            realOrgans.dispose = () => { extra.dispose(); prev(); };
+          }
+        }
+        if (realLineaAlba && seatedLineaRef) {
+          realLineaAlba.dispose();
+          realLineaAlba = attachBp3dLineaAlba(skinJoints, seatedLineaRef, realMuscleHi);
+        }
+        if (realHandIntrinsics && seatedHandsRef) {
+          realHandIntrinsics.dispose();
+          realHandIntrinsics = attachBp3dHandIntrinsics(skinJoints, seatedHandsRef, realMuscleHi);
+        }
+        if (realCartilage) {
+          realCartilage.dispose();
+          const cart = seatedCartilageRest;
+          const costal = chestWall?.costal ?? null;
+          if (cart) {
+            realCartilage = attachBp3dCartilage(skinJoints, costal ? concatOrgans(cart, costal) : cart, realMuscleHi);
+            const costalMeshes = realCartilage.meshes.filter((m) => isCostalCartilageId(m.name));
+            if (costalMeshes.length) {
+              const biased = (costalMeshes[0]!.material as THREE.Material).clone();
+              biased.polygonOffset = true;
+              biased.polygonOffsetFactor = COSTAL_POLYGON_OFFSET.factor;
+              biased.polygonOffsetUnits = COSTAL_POLYGON_OFFSET.units;
+              for (const m of costalMeshes) { m.material = biased; m.userData.baseMaterial = biased; }
+            }
+          }
+        }
+        if (neckAirway && seatedAirwayRef) {
+          neckAirway.dispose();
+          neckAirway = attachNeckAirway(skinJoints.neck, seatedAirwayRef);
+        }
       }
       if (skinCancelled) {
         bodySkin?.dispose();

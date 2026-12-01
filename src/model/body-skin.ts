@@ -1023,6 +1023,8 @@ export type BodySkinHandle = {
   mesh: THREE.SkinnedMesh;
   setBreastScale: (scale: number) => void;
   dispose: () => void;
+  /** Copy remapped positions/normals into the live mesh (and breast-scale rest). */
+  syncFromData?: (data: { positions: Float32Array; normals: Float32Array }) => void;
 };
 
 export function createSkinnedBody(

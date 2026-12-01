@@ -137,5 +137,17 @@ export function createMakeHumanSkin(
     for (const bone of bones) bone.parent?.remove(bone);
   };
 
-  return { mesh, setBreastScale, dispose };
+  const syncFromData = (data: { positions: Float32Array; normals: Float32Array }) => {
+    const pos = geo.getAttribute("position") as THREE.BufferAttribute;
+    const nrm = geo.getAttribute("normal") as THREE.BufferAttribute;
+    pos.array.set(data.positions);
+    nrm.array.set(data.normals);
+    restPos.set(data.positions);
+    restNrm.set(data.normals);
+    pos.needsUpdate = true;
+    nrm.needsUpdate = true;
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+  };
+  return { mesh, setBreastScale, dispose, syncFromData };
 }
