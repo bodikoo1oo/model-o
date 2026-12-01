@@ -42,7 +42,7 @@ import type { OrgansData } from "./hra-organs.ts";
 import type { MakeHumanSkinData } from "./mh-skin.ts";
 import { pitchNeckAirway, seatNeckAirway, type NeckAirwayData } from "./neck-airway.ts";
 import { midSlice, rigid, s1Endplate, solveSpineChain, SPINE_CHAIN_NAMES, type ChainPose, type SpineChain } from "./spine-chain.ts";
-import { seatNeckMusclesUnderSkin } from "./neck-girth-field.ts";
+import { seatNeckMusclesUnderSkin, seatPlatysmaUnderSkin } from "./neck-girth-field.ts";
 
 /** Skin/fat/ligament over the spinous tips (Little 2019: 13.5 − 4 mm). */
 export const SPINE_SEAT_POSTERIOR_M = 0.0095;
@@ -538,7 +538,7 @@ export function applySpineSeatToMuscles(muscles: MusclesData, seat: SpineSeat): 
     }
   }
   const out = { ...muscles, positions };
-  return seat.neckSkin ? seatNeckMusclesUnderSkin(out, seat.neckSkin) : out;
+  return seat.neckSkin ? seatPlatysmaUnderSkin(seatNeckMusclesUnderSkin(out, seat.neckSkin), seat.neckSkin) : out;
 }
 
 export function applySpineSeatToOrgans(data: OrgansData, seat: SpineSeat, pred: (id: string) => boolean): OrgansData {
