@@ -48,6 +48,7 @@ import type { OrgansData } from "./hra-organs.ts";
 import { makePointGrid, type PointGrid } from "./point-grid.ts";
 import { reattachGlutealLateral } from "./gluteal-reattach.ts";
 import { flexCoccyx } from "./coccyx-flex.ts";
+import { findAsis } from "./sartorius-origin.ts";
 import { fitLegHips, legSkinIndices, seatLegBonesUnderSkin, type LegBoneSeatLog } from "./leg-bone-seat.ts";
 
 export type LegPipeline = {
@@ -59,6 +60,8 @@ export type LegPipeline = {
   hip: { seat: HipJointSeat; field: HipTissueField } | null;
   /** Seated pelvis + femur vertices: gluteal fill keeps attachments on bone. */
   anchors: PointGrid | null;
+  /** Seated ASIS per side (sartorius origin). */
+  asis?: { L: [number, number, number] | null; R: [number, number, number] | null };
 };
 
 const ANCHOR_BONES = new Set(["left hip bone", "right hip bone", "sacrum", "left femur", "right femur"]);
@@ -93,7 +96,12 @@ export function seatLegSkeleton(
   const seated = seatLegBonesUnderSkin(posed, skin, indices, hipDeg);
   // coccyx to the Woon 2013 female curvature (coccyx-flex.ts); below S1 only
   const skeleton = flexCoccyx(seated.skeleton).skeleton;
-  return { skeleton, legs: { seat, fibula, reseat, bones: seated.log, chain, hip, anchors: boneAnchors(skeleton) } };
+  const hipBone = (name: string) => {
+    const b = skeleton.catalog.find((e) => e.english === name);
+    return b ? findAsis(skeleton.positions, b.v0, b.verts) : null;
+  };
+  const asis = { L: hipBone("left hip bone"), R: hipBone("right hip bone") };
+  return { skeleton, legs: { seat, fibula, reseat, bones: seated.log, chain, hip, anchors: boneAnchors(skeleton), asis } };
 }
 
 export async function loadLegSidecars(): Promise<{
@@ -137,7 +145,7 @@ export function finishLegMuscles(
   legs: LegPipeline | null,
 ): LegSeatLog | null {
   if (!legs) return null;
-  return seatLegMusclesUnderSkin(packed, seated.positions, skin, legs.seat, legs.anchors ?? null);
+  return seatLegMusclesUnderSkin(packed, seated.positions, skin, legs.seat, legs.anchors ?? null, legs.asis ?? null);
 }
 
 /** Pelvic organs follow the hip joint seat's bone field (pelvis shift). */

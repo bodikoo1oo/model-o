@@ -42,6 +42,7 @@
 import type { MakeHumanSkinData } from "./mh-skin.ts";
 import type { MusclesData, MuscleCatalogEntry } from "./bp3d-muscles.ts";
 import type { PointGrid } from "./point-grid.ts";
+import { reachSartoriusOrigin } from "./sartorius-origin.ts";
 import { fillGlutealPole, GLUTEAL_FILL_BAND_M } from "./gluteal-fill.ts";
 import type { SkeletonData } from "./bp3d-bones.ts";
 import { SKIN_BONES } from "./body-skin.ts";
@@ -475,6 +476,7 @@ export function seatLegMusclesUnderSkin(
   skin: MakeHumanSkinData,
   seat: LegPoseSeat,
   anchors: PointGrid | null = null,
+  asis: { L: readonly [number, number, number] | null; R: readonly [number, number, number] | null } | null = null,
 ): LegSeatLog {
   const log: LegSeatLog = { seat, outside_after: { L: 0, R: 0 }, max_push_mm: { L: 0, R: 0 }, snapped: { L: 0, R: 0 } };
   for (const side of ["L", "R"] as const) {
@@ -532,6 +534,11 @@ export function seatLegMusclesUnderSkin(
       let k0 = 0;
       for (const m of packed.catalog) {
         if (!isLegSeatMuscle(m, side)) continue;
+        if (/^sartorius_[lr]$/.test(m.id) && asis?.[side]) {
+          const verts: number[] = [];
+          for (let i = 0; i < m.verts; i++) verts.push(k0 + i);
+          reachSartoriusOrigin(px, py, pz, verts, asis[side]!);
+        }
         if (/^gluteus_maximus_[lr]$/.test(m.id)) {
           const verts: number[] = [];
           for (let i = 0; i < m.verts; i++) verts.push(k0 + i);
