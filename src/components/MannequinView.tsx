@@ -91,6 +91,7 @@ import { hairlineContour, hairlineDepthMaterial, lowerHairFront, patchHairlineFa
 import { attachHeadProxies, loadHeadProxies, type HeadProxyHandle } from "@/model/mh-head-proxies";
 import { createSkinTextureOverlay, loadSkinTexture, type SkinTextureOverlay } from "@/model/mh-skin-texture";
 import { attachNeckAirway, loadNeckAirway, neckAirwayVisible, type NeckAirwayHandle } from "@/model/neck-airway";
+import { larynxBackSampler, seatCervicalEsophagus, seatPrevertebralNeck } from "@/model/pharynx-seat";
 import { applySpineSeatToMuscles, applySpineSeatToOrgans, applySpineSeatToSkeleton, capLarynxInsideSkin, computeSpineSeat, seatTracheaOnSpine, type SpineSeat } from "@/model/spine-seat";
 import { bareSkinWeights, isFatInnerId, viewLook } from "@/model/view-look.ts";
 import { wrapSkinOverOfficialBreast } from "@/model/breast-envelope.ts";
@@ -1422,7 +1423,9 @@ export function MannequinView() {
           }
           skeletonData = fingerSeat ? applyFingerSeatToSkeleton(chained, fingerSeat) : chained;
           // Head/neck: the spine seat runs on the arm-seated skeleton.
-          spineSeat = computeSpineSeat(mhSkinData, skeletonData);
+          // With the packed larynx the C3–C7 fairing leaves room behind it for the pharyngeal wall.
+          const packedCartilage = await loadBp3dCartilage().catch(() => null);
+          spineSeat = computeSpineSeat(mhSkinData, skeletonData, packedCartilage);
           skeletonData = applySpineSeatToSkeleton(skeletonData, spineSeat);
           // Anterior chest wall: rib ends 1–7 move with the sternum, the wall (and the
           // costal cartilages seated on it) stays inside the skin.
@@ -1490,6 +1493,8 @@ export function MannequinView() {
               earlyCartilage,
               mhSkinData ?? undefined,
             );
+            // Longus colli/capitis on the bodies, pharyngeal wall in front of them (PVST, PMC7188264).
+            if (spineSeat && skeletonData) wrapped = seatPrevertebralNeck(wrapped, skeletonData, earlySeatedCartilage);
           } catch (err) {
             console.warn("larynx wrap failed, infrahyoids stay on the cervical follow", err);
           }
@@ -1586,7 +1591,11 @@ export function MannequinView() {
         const visceraData = await loadBp3dViscera();
         if (!skinCancelled) {
           const headViscera = headFollow ? followCervicalEsophagus(visceraData, headFollow) : visceraData;
-          const seatedViscera = spineSeat ? applySpineSeatToOrgans(headViscera, spineSeat, (id) => id === "esophagus") : headViscera;
+          const spineViscera = spineSeat ? applySpineSeatToOrgans(headViscera, spineSeat, (id) => id === "esophagus") : headViscera;
+          // Cervical oesophagus in front of C6–C7 (PVST), behind the cricoid.
+          const seatedViscera = spineSeat && skeletonData && followedMuscles && seatedCartilageEarly
+            ? seatCervicalEsophagus(spineViscera, skeletonData, followedMuscles, larynxBackSampler(seatedCartilageEarly)).data
+            : spineViscera;
           const extra = attachHraOrgans(skinJoints, seatedViscera, realOrganHi, {
             groupName: "bp3d-viscera",
           });

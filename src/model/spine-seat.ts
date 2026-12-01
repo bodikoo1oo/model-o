@@ -260,7 +260,52 @@ export function fadeCraniocervicalStep(raw: SpineStation[], bones: SkeletonData)
  *  the barycentric test can miss both neighbouring triangles. */
 const RAY_X = 0.0013;
 
-export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): SpineSeat {
+/** Room kept behind the larynx at every height of its posterior face for
+ *  the posterior pharyngeal wall (constrictor sheet + mucosa), m. */
+export const PHARYNX_WALL_ROOM_M = 0.0025;
+
+/**
+ * Larynx where the throat-skin cap will put it (the cap is a pure z shift
+ * that leaves the most protruding cartilage vertex LARYNX_SKIN_CLEARANCE_M
+ * behind the skin, capLarynxInsideSkin): per 1 mm height on the midline
+ * (|x| < 3 mm) the posterior face (min z) and the lumen side of that
+ * posterior cartilage (cricoid lamina / arytenoids: end of the first z
+ * cluster), which bounds the air column the prevertebral soft tissue is
+ * measured to.
+ */
+export function cappedLarynxBack(cartilage: OrgansData, skin: MakeHumanSkinData): { back: (y: number) => number | null; lumen: (y: number) => number | null } | null {
+  const organs = cartilage.catalog.filter((c) => LARYNX_IDS.includes(c.id) && c.id !== "epiglottis");
+  if (!organs.length) return null;
+  const ix = skinRayIndex(skin, 0.05, 1.3, 1.5);
+  const all = cartilage.catalog.filter((c) => LARYNX_IDS.includes(c.id));
+  const prot = throatProtrusion(ix, cartilage.positions, all, 2);
+  const dz = prot > -LARYNX_SKIN_CLEARANCE_M ? -(prot + LARYNX_SKIN_CLEARANCE_M) : 0;
+  const bins = new Map<number, number[]>();
+  for (const o of organs) for (let i = 0; i < o.verts; i++) {
+    const s = (o.v0 + i) * 3;
+    if (Math.abs(cartilage.positions[s]) >= 0.003) continue;
+    const k = Math.round(cartilage.positions[s + 1] * 1000);
+    const v = bins.get(k);
+    if (v) v.push(cartilage.positions[s + 2] + dz); else bins.set(k, [cartilage.positions[s + 2] + dz]);
+  }
+  const at = (y: number) => {
+    const k = Math.round(y * 1000), z: number[] = [];
+    for (let d = -1; d <= 1; d++) z.push(...(bins.get(k + d) ?? []));
+    return z.sort((a, b) => a - b);
+  };
+  return {
+    back: (y) => { const z = at(y); return z.length ? z[0] : null; },
+    lumen: (y) => {
+      const z = at(y);
+      if (!z.length) return null;
+      let e = z[0];
+      for (let i = 1; i < z.length && z[i] - z[i - 1] < 0.002; i++) e = z[i];
+      return e;
+    },
+  };
+}
+
+export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData, cartilage?: OrgansData | null): SpineSeat {
   const ix = skinRayIndex(skin, 0.004, 0.8, 1.56);
   const raw: SpineStation[] = [];
   for (const name of SPINE_STATIONS) {
@@ -295,10 +340,26 @@ export function computeSpineSeat(skin: MakeHumanSkinData, bones: SkeletonData): 
   raw.forEach((s, k) => (s.dz = sm[k] + 0));
   fadeCraniocervicalStep(raw, bones);
   // C3–C7: continuous posterior body line, lordosis in the cited range.
+  // With the packed larynx given, the bodies leave room for the
+  // posterior pharyngeal wall behind the capped larynx (it stood inside
+  // the C4–C6 bodies). The cited prevertebral thickness at C5 (12.8 ±
+  // 3.6 mm, female CT) does not fit as well: the BodyParts3D larynx is a
+  // male one (29 mm AP at C5) under the MakeHuman female throat skin, and
+  // the bodies cannot go further back without > 3.5 mm steps or spinous
+  // tips < 7 mm under the skin.
+  const larBack = cartilage ? cappedLarynxBack(cartilage, skin) : null;
+  const dzFair = CERVICAL_FAIR_NAMES.map((n) => raw.find((r) => r.name === n)?.dz ?? 0);
   const cervical = fairCervicalChain(
     bones,
-    CERVICAL_FAIR_NAMES.map((n) => raw.find((r) => r.name === n)?.dz ?? 0),
+    dzFair,
     (y) => skinFrontBehind(ix, RAY_X, y).back,
+    larBack
+      ? (y) => {
+          const b = larBack.back(y);
+          if (b == null) return null;
+          return b - PHARYNX_WALL_ROOM_M;
+        }
+      : undefined,
   );
   // Soft-tissue field keeps the faired dz (stations untouched): the poses
   // only re-align the bones inside the prevertebral space.

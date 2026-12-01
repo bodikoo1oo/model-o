@@ -34,11 +34,31 @@ export const CERVICAL_LAMINA_MRI_M: Record<string, readonly [number, number]> = 
   "seventh cervical vertebra": [0.0482, 0.0076],
 };
 export const CERVICAL_LORDOSIS_TARGET_DEG = 18.55;
+/**
+ * Prevertebral soft tissue (anterior body cortex at mid-body → posterior
+ * wall of the air column), female control patients, CT (n = 46): mean, SD
+ * (m). JAAOS Glob Res Rev 2020;4(4):e19.00093, Table 3 (PMC7188264).
+ */
+export const PREVERTEBRAL_F_M: Record<string, readonly [number, number]> = {
+  axis: [0.0039, 0.0018],
+  "third cervical vertebra": [0.0046, 0.002],
+  "fourth cervical vertebra": [0.0089, 0.004],
+  "fifth cervical vertebra": [0.0128, 0.0036],
+  "sixth cervical vertebra": [0.0133, 0.0029],
+  "seventh cervical vertebra": [0.0109, 0.0033],
+};
 const TIP_DEPTH_M = 0.0095;
 const W_ANGLE = 0.01, W_LORD = 0.03, W_TIP = 1;
+/** One-sided limits (prevertebral room, 7 mm tip floor): stiff hinges. */
+const W_ROOM = 30;
+const TIP_FLOOR_M = 0.0075;
+/** C2–C3 hinge tighter: the body-back step measured on the seated mesh
+ *  (bodyBackAtEnd) reads up to 0.3 mm more than the frame step here. */
+const STEP_C2C3_M = 0.001;
+const STEP_UPPER_M = 0.0012, STEP_MAX_M = 0.0032, ROT_MAX = (14.3 * Math.PI) / 180;
 
 type V2 = [number, number];
-export type CervicalFrame = { name: string; top: V2; bottom: V2; pivot: V2; tip: V2 };
+export type CervicalFrame = { name: string; top: V2; bottom: V2; pivot: V2; tip: V2; front: V2[] };
 
 /** Midline frame of a vertebra in the pack: posterior body wall at the
  *  top / bottom end plate, lamina (canal back) at the slice mid height,
@@ -61,7 +81,13 @@ export function cervicalFrame(bones: SkeletonData, name: string): CervicalFrame 
   };
   const yc = S.reduce((s, p) => s + p[0], 0) / S.length;
   const tip = S.reduce((a, p) => (p[1] < a[1] ? p : a), S[0]);
-  return { name, top: wall(y1 - 0.004, y1), bottom: wall(y0, y0 + 0.004), pivot: [yc, lo], tip: [tip[0], tip[1]] };
+  // Anterior body wall, 2 mm bands from end plate to end plate.
+  const front: V2[] = [];
+  for (let a = y0; a < y1; a += 0.002) {
+    const q = body.filter((p) => p[0] >= a && p[0] < a + 0.002);
+    if (q.length) front.push(q.reduce((m, p) => (p[1] > m[1] ? p : m), q[0]));
+  }
+  return { name, top: wall(y1 - 0.004, y1), bottom: wall(y0, y0 + 0.004), pivot: [yc, lo], tip: [tip[0], tip[1]], front };
 }
 
 export function poseOf(f: CervicalFrame, rot: number, dz: number): ChainPose {
@@ -99,7 +125,12 @@ export type CervicalFairing = {
  * @param dz0 station z shifts of axis … T1 (axis and T1 stay)
  * @param skinBack midline back-skin z at a height
  */
-export function fairCervicalChain(bones: SkeletonData, dz0: number[], skinBack: (y: number) => number | null): CervicalFairing | null {
+export function fairCervicalChain(
+  bones: SkeletonData,
+  dz0: number[],
+  skinBack: (y: number) => number | null,
+  room?: (y: number) => number | null,
+): CervicalFairing | null {
   const F = CERVICAL_FAIR_NAMES.map((n) => cervicalFrame(bones, n));
   if (F.some((f) => !f) || dz0.length !== F.length) return null;
   const fr = F as CervicalFrame[];
@@ -124,11 +155,24 @@ export function fairCervicalChain(bones: SkeletonData, dz0: number[], skinBack: 
     for (const k of [4, 5]) {
       const t = apply(P[k], fr[k].tip), b = tipSb(t[0]);
       if (b != null) r.push(W_TIP * (t[1] - b - TIP_DEPTH_M));
+      // Never shallower than the 7 mm floor (one-sided).
+      if (b != null) r.push(W_ROOM * Math.min(0, t[1] - b - TIP_FLOOR_M));
     }
+    // Prevertebral room (one-sided): the anterior body wall stays behind
+    // the limit the larynx / pharynx leave at its height.
+    if (room) for (const k of FREE) for (const p of fr[k].front) {
+      const q = apply(P[k], p);
+      const lim = room(q[0]);
+      if (lim != null) r.push(W_ROOM * Math.max(0, q[1] - lim));
+    }
+    // Hard-ish limits of the tests' cited bounds (one-sided): steps (White
+    // & Panjabi 3.5 mm; 1.5 mm through C2–C5), tilts ≤ 15°.
+    cervicalSteps(fr, P).forEach((s, k) => r.push(W_ROOM * Math.max(0, Math.abs(s) - (k === 0 ? STEP_C2C3_M : k <= 2 ? STEP_UPPER_M : STEP_MAX_M))));
+    for (const k of FREE) r.push(W_ROOM * 0.1 * Math.max(0, Math.abs(P[k].rot) - ROT_MAX));
     return r;
   };
   let x = [...FREE.map(() => 0), ...FREE.map((k) => dz0[k])];
-  for (let it = 0; it < 25; it++) {
+  for (let it = 0; it < 80; it++) {
     const r = resid(x), n = x.length;
     const J = r.map(() => new Array(n).fill(0));
     for (let j = 0; j < n; j++) {
@@ -150,8 +194,14 @@ export function fairCervicalChain(bones: SkeletonData, dz0: number[], skinBack: 
     }
     const d = new Array(n).fill(0);
     for (let c = n - 1; c >= 0; c--) { let s = b[c]; for (let k = c + 1; k < n; k++) s -= A[c][k] * d[k]; d[c] = s / A[c][c]; }
-    x = x.map((v, i) => v + d[i]);
-    if (Math.max(...d.map(Math.abs)) < 1e-8) break;
+    // Backtracking: the one-sided hinges make the cost piecewise.
+    const cost = (v: number[]) => resid(v).reduce((a, e) => a + e * e, 0);
+    const c0 = cost(x);
+    let t = 1, xn = x.map((v, i) => v + d[i]);
+    while (t > 1 / 64 && cost(xn) > c0) { t /= 2; xn = x.map((v, i) => v + t * d[i]); }
+    if (cost(xn) > c0) break;
+    x = xn;
+    if (Math.max(...d.map(Math.abs)) * t < 1e-8) break;
   }
   const poses = unpack(x);
   const wa = fr.map((f, k) => wallAngleDeg(f, poses[k]));

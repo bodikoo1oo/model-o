@@ -22,12 +22,18 @@ import { seatLegSkeleton, loadLegSidecars, reseatLegMuscles } from "./leg-seat-p
 import { computeArmChainSeat, applyArmChainSeatToSkeleton } from "./arm-chain-seat.ts";
 import { computeFingerSeat, applyFingerSeatToSkeleton } from "./finger-seat.ts";
 import {
-  computeSpineSeat, applySpineSeatToSkeleton, applySpineSeatToMuscles, capLarynxInsideSkin,
+  computeSpineSeat, applySpineSeatToSkeleton, applySpineSeatToMuscles, applySpineSeatToOrgans, capLarynxInsideSkin,
   bodyBackAtEnd, skinRayIndex, skinFrontBehind, type SpineSeat,
 } from "./spine-seat.ts";
 import { midSlice } from "./spine-chain.ts";
 import { CERVICAL_FAIR_NAMES, CERVICAL_LAMINA_MRI_M } from "./cervical-fairing.ts";
-import { loadHeadFollow, followHeadMuscles, followLaryngealCartilage, wrapLarynxWithInfrahyoids, INTRINSIC_LARYNX_RE } from "./head-follow.ts";
+import { loadHeadFollow, followHeadMuscles, followLaryngealCartilage, wrapLarynxWithInfrahyoids, followCervicalEsophagus, INTRINSIC_LARYNX_RE } from "./head-follow.ts";
+import { loadBp3dViscera } from "./bp3d-viscera.ts";
+import {
+  seatPrevertebralNeck, seatCervicalEsophagus, larynxBackSampler, larynxColumnLimit, midlineFront, boneFrontSampler, bodySpans,
+  prevertebralThickness, PHARYNX_RE, CONSTRICTOR_RE, LONGUS_RE, PHARYNX_MUCOSA_M,
+} from "./pharynx-seat.ts";
+import { PREVERTEBRAL_F_M } from "./cervical-fairing.ts";
 import { INTRINSIC_LARYNX_SEAT } from "./larynx-intrinsic-seat.ts";
 import { loadBp3dCartilage } from "./bp3d-cartilage.ts";
 import { loadBodyPartsMuscles, type MusclesData } from "./bp3d-muscles.ts";
@@ -47,7 +53,7 @@ function each(d: MusclesData | OrgansData, re: RegExp, f: (x: number, y: number,
 
 describe("larynx and neck layers after the neck shell seat", () => {
   const realFetch = globalThis.fetch;
-  let skin: MakeHumanSkinData, raw: MusclesData, muscles: MusclesData, cart: OrgansData, packedCart: OrgansData;
+  let skin: MakeHumanSkinData, raw: MusclesData, muscles: MusclesData, wrapped: MusclesData, cart: OrgansData, packedCart: OrgansData, viscera: OrgansData;
   let bones0: SkeletonData, bones: SkeletonData, shown: SkeletonData, seat: SpineSeat, scm: MusclesData;
   before(async () => {
     globalThis.fetch = (async (u: string | URL) => {
@@ -63,15 +69,20 @@ describe("larynx and neck layers after the neck shell seat", () => {
       const arm = computeArmChainSeat(skin, withHands);
       const chained = applyArmChainSeatToSkeleton(withHands, arm);
       bones0 = applyFingerSeatToSkeleton(chained, computeFingerSeat(skin, chained, arm));
-      seat = computeSpineSeat(skin, bones0);
+      packedCart = await loadBp3dCartilage();
+      seat = computeSpineSeat(skin, bones0, packedCart);
       bones = applySpineSeatToSkeleton(bones0, seat);
       const follow = await loadHeadFollow();
       raw = await loadBodyPartsMuscles();
       const legPacked = reseatLegMuscles(raw, legSeated.legs);
       const followed = applySpineSeatToMuscles(followHeadMuscles(legPacked, follow), seat, legPacked);
-      packedCart = await loadBp3dCartilage();
       cart = capLarynxInsideSkin(followLaryngealCartilage(packedCart, bones, follow, skin), skin, seat).data;
-      muscles = wrapLarynxWithInfrahyoids(followed, cart, raw, packedCart, skin);
+      wrapped = wrapLarynxWithInfrahyoids(followed, cart, raw, packedCart, skin);
+      muscles = seatPrevertebralNeck(wrapped, bones, cart);
+      viscera = seatCervicalEsophagus(
+        applySpineSeatToOrgans(followCervicalEsophagus(await loadBp3dViscera(), follow), seat, (id) => id === "esophagus"),
+        bones, muscles, larynxBackSampler(cart),
+      ).data;
       shown = applyScapulaSeatToSkeleton(bones, computeScapulaSeat(skin, bones, arm));
       scm = seatSternocleidomastoid(muscles, shown, skin);
     } finally { globalThis.fetch = realFetch; }
@@ -300,5 +311,88 @@ describe("larynx and neck layers after the neck shell seat", () => {
       }
       assert.ok(flip / tris < 0.005, `${m.id}: ${flip}/${tris} triangles flipped by the seat`);
     }
+  });
+
+  it("pharynx in front of C2–C7: 0 pharyngeal vertices behind the body front plane, longus between bone and wall, prevertebral thickness from female CT (PMC7188264 Table 3) where the larynx leaves room", () => {
+    const F = midlineFront(bones), bf = boneFrontSampler(bones), spans = bodySpans(bones);
+    const span = (n: string) => spans.find((s) => s.name === n)!;
+    const yLo = span("seventh cervical vertebra").y0, yHi = span("axis").y1;
+    // 1. Nothing pharyngeal behind the front plane of the bodies (|x| < 12 mm,
+    //    the body width) nor behind the anterior bone surface under it.
+    let n = 0, behindPlane = 0, behindBone = 0, worst = 0;
+    each(muscles, PHARYNX_RE, (x, y, z) => {
+      if (y < yLo || y > yHi) return;
+      n++;
+      const f = F.at(y), b = bf(x, y);
+      if (Math.abs(x) < 0.012 && f != null && z < f) { behindPlane++; worst = Math.max(worst, f - z); }
+      // 0.5 mm: the 1 mm raster of the bone surface.
+      if (b != null && z < b - 0.0005) { behindBone++; worst = Math.max(worst, b - z); }
+    });
+    assert.ok(n > 20000, `pharyngeal verts at C2–C7 ${n}`);
+    assert.equal(behindPlane, 0, `${behindPlane} pharyngeal verts behind the C2–C7 front plane (worst ${(worst * 1000).toFixed(1)} mm)`);
+    assert.equal(behindBone, 0, `${behindBone} pharyngeal verts behind the anterior bone surface (worst ${(worst * 1000).toFixed(1)} mm)`);
+    // Before the seat the wall stood inside the bodies (regression guard).
+    let before = 0;
+    each(wrapped, CONSTRICTOR_RE, (x, y, z) => { const f = F.at(y); if (Math.abs(x) < 0.012 && y >= yLo && y <= yHi && f != null && z < f) before++; });
+    assert.ok(before > 1000, `pack constrictors behind the front plane before the seat: ${before}`);
+    // 2. Longus colli / capitis on the bone, the wall in front of it.
+    let lIn = 0, lFront = 0, lShared = 0;
+    const wo = new Map<string, number>();
+    each(muscles, CONSTRICTOR_RE, (x, y, z) => { const k = `${Math.round(x / 0.004)},${Math.round(y * 1000)}`; wo.set(k, Math.min(wo.get(k) ?? Infinity, z)); });
+    each(muscles, LONGUS_RE, (x, y, z) => {
+      const b = bf(x, y);
+      if (b != null && z < b - 0.001) lIn++;
+      const o = wo.get(`${Math.round(x / 0.004)},${Math.round(y * 1000)}`);
+      if (o != null) { lShared++; if (z > o) lFront++; }
+    });
+    assert.ok(lShared > 1000, `longus verts under the wall ${lShared}`);
+    assert.ok(lIn <= 5, `${lIn} longus verts > 1 mm inside the bone`);
+    assert.equal(lFront, 0, `${lFront} longus verts in front of the pharyngeal wall`);
+    // 3. Prevertebral thickness (mid-anterior body → closest lumen side of
+    //    the wall; C6/C7 the oesophagus anterior face) vs female mean ± SD.
+    //    Where the larynx stands closer to the body than mean − SD (C4/C5:
+    //    male BP3D larynx under the female throat skin) the wall must fill
+    //    the room up to the larynx instead.
+    const LB = larynxBackSampler(cart);
+    const report: string[] = [];
+    for (const name of ["axis", "third cervical vertebra", "fourth cervical vertebra", "fifth cervical vertebra"]) {
+      const s = span(name), [mean, sd] = PREVERTEBRAL_F_M[name];
+      const t = prevertebralThickness(muscles, bones, s.mid);
+      assert.ok(t != null, `${name}: no wall at mid-body`);
+      let room = Infinity;
+      for (let d = -1.5; d <= 1.5; d += 0.5) { const l = LB(s.mid + d / 1000), f = F.at(s.mid + d / 1000); if (l != null && f != null) room = Math.min(room, l - f); }
+      report.push(`${name} ${(t! * 1000).toFixed(1)} (lit ${(mean * 1000).toFixed(1)} ± ${(sd * 1000).toFixed(1)}, room ${Number.isFinite(room) ? (room * 1000).toFixed(1) : "-"})`);
+      if (room >= mean - sd) assert.ok(Math.abs(t! - mean) <= sd, report.at(-1));
+      else assert.ok(t! >= room - PHARYNX_MUCOSA_M - 0.0015 && t! <= room + 0.001, `larynx-limited: ${report.at(-1)}`);
+    }
+    const eso = viscera.catalog.find((c) => c.id === "esophagus")!;
+    for (const name of ["sixth cervical vertebra", "seventh cervical vertebra"]) {
+      const s = span(name), [mean, sd] = PREVERTEBRAL_F_M[name];
+      let front = -Infinity, back = Infinity;
+      for (let i = 0; i < eso.verts; i++) {
+        const k = (eso.v0 + i) * 3;
+        if (Math.abs(viscera.positions[k]) > 0.012 || Math.abs(viscera.positions[k + 1] - s.mid) > 0.004) continue;
+        front = Math.max(front, viscera.positions[k + 2]); back = Math.min(back, viscera.positions[k + 2]);
+      }
+      const f = F.at(s.mid)!;
+      assert.ok(Number.isFinite(front), `${name}: no oesophagus`);
+      assert.ok(back >= f, `${name}: oesophagus back ${((back - f) * 1000).toFixed(1)} mm behind the body front`);
+      assert.ok(Math.abs(front - f - mean) <= sd, `${name}: oesophagus anterior face ${((front - f) * 1000).toFixed(1)} mm in front of the body (lit ${(mean * 1000).toFixed(1)} ± ${(sd * 1000).toFixed(1)})`);
+    }
+    // 4. The posterior wall (|x| < 8 mm) presses into the larynx surface by
+    //    ≤ 1.5 mm, ≤ 0.5 % of its verts by > 1 mm (C5: room 1.9 mm, less than
+    //    the wall squeezed to 0.3 of its pack thickness plus the material
+    //    in front of it at 0.15).
+    const lim = larynxColumnLimit(cart);
+    let into = 0, wall = 0, deepest = 0;
+    each(muscles, CONSTRICTOR_RE, (x, y, z) => {
+      if (Math.abs(x) >= 0.008) return;
+      const l = lim(x, y);
+      if (!Number.isFinite(l)) return;
+      wall++;
+      if (z > l + 0.001) into++;
+      deepest = Math.max(deepest, z - l);
+    });
+    assert.ok(deepest <= 0.0015 && into <= wall * 0.005, `posterior wall into the larynx: ${into}/${wall} verts > 1 mm, deepest ${(deepest * 1000).toFixed(1)} mm`);
   });
 });
