@@ -164,5 +164,76 @@ export function smoothLumbarSheet(pre: MusclesData, seated: MusclesData, sacralB
       }
     }
   }
+  tuckUnderLumbarSheet(seated, out, sacralBaseY);
   return { ...seated, positions: out };
+}
+
+/** Deep-muscle vertices kept this far in front of the latissimus' inner face (m). */
+export const LUMBAR_SHEET_TUCK_M = 0.001;
+/** Only pokes up to this depth are tucked (deeper overlaps are not this artefact). */
+export const LUMBAR_SHEET_TUCK_MAX_M = 0.006;
+const PSOAS_RE = /^psoas_major_[lr]$/;
+/** Psoas tips are set this far in front of the sheet's inner face, from up to this deep (m). */
+export const LUMBAR_SHEET_PSOAS_CLEAR_M = 0.006;
+export const LUMBAR_SHEET_PSOAS_MAX_M = 0.03;
+/** Muscles that lie over the latissimus somewhere (trapezius above, gluteus maximus below the crest). */
+const OVER_LATISSIMUS_RE = /^(latissimus_dorsi|trapezius|gluteus_maximus)_[lr]$/;
+
+/**
+ * Over the lumbar sheet everything but skin and fat lies deep to the
+ * latissimus / thoracolumbar fascia (Gray's Anatomy 20th ed., "The Deep
+ * Muscles of the Back": the lumbodorsal fascia covers the Sacrospinalis,
+ * Quadratus lumborum and Psoas lie deeper still). After the seats a few tips of
+ * the psoas major and multifidus sat 0.1–5 mm behind the sheet's inner
+ * face and showed as pale dots in the back view (picked by raycast). Each
+ * such vertex is set just in front of the inner face; nothing else moves.
+ */
+export function tuckUnderLumbarSheet(seated: MusclesData, out: Float32Array, sacralBaseY: number): number {
+  const y0 = sacralBaseY + LUMBAR_SHEET_ZONE_M[0] - LUMBAR_SHEET_FADE_M, y1 = sacralBaseY + LUMBAR_SHEET_ZONE_M[1] + LUMBAR_SHEET_FADE_M;
+  const cell = 0.01, g = new Map<number, number[]>(), I = seated.indices;
+  for (const e of seated.catalog) {
+    if (!LUMBAR_SHEET_RE.test(e.id)) continue;
+    for (let t = e.i0; t < e.i0 + e.indices; t += 3) {
+      const a = (e.v0 + I[t]!) * 3, b = (e.v0 + I[t + 1]!) * 3, c = (e.v0 + I[t + 2]!) * 3;
+      const ymn = Math.min(out[a + 1]!, out[b + 1]!, out[c + 1]!), ymx = Math.max(out[a + 1]!, out[b + 1]!, out[c + 1]!);
+      if (ymx < y0 || ymn > y1) continue;
+      const xmn = Math.min(out[a]!, out[b]!, out[c]!), xmx = Math.max(out[a]!, out[b]!, out[c]!);
+      for (let i = Math.floor(xmn / cell); i <= Math.floor(xmx / cell); i++) for (let j = Math.floor(ymn / cell); j <= Math.floor(ymx / cell); j++) {
+        const k = (i + 512) * 4096 + j; let l = g.get(k); if (!l) g.set(k, (l = [])); l.push(a, b, c);
+      }
+    }
+  }
+  const crossings = (x: number, y: number) => {
+    const l = g.get((Math.floor(x / cell) + 512) * 4096 + Math.floor(y / cell)), zs: number[] = [];
+    if (!l) return zs;
+    for (let t = 0; t < l.length; t += 3) {
+      const a = l[t]!, b = l[t + 1]!, c = l[t + 2]!;
+      const d = (out[b + 1]! - out[c + 1]!) * (out[a]! - out[c]!) + (out[c]! - out[b]!) * (out[a + 1]! - out[c + 1]!);
+      if (Math.abs(d) < 1e-14) continue;
+      const w0 = ((out[b + 1]! - out[c + 1]!) * (x - out[c]!) + (out[c]! - out[b]!) * (y - out[c + 1]!)) / d;
+      const w1 = ((out[c + 1]! - out[a + 1]!) * (x - out[c]!) + (out[a]! - out[c]!) * (y - out[c + 1]!)) / d;
+      const w2 = 1 - w0 - w1;
+      if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+      zs.push(w0 * out[a + 2]! + w1 * out[b + 2]! + w2 * out[c + 2]!);
+    }
+    return zs.sort((p, q) => p - q);
+  };
+  let moved = 0;
+  for (const e of seated.catalog) {
+    if (OVER_LATISSIMUS_RE.test(e.id)) continue;
+    for (let i = 0; i < e.verts; i++) {
+      const o = (e.v0 + i) * 3, y = out[o + 1]!, z = out[o + 2]!;
+      if (y < y0 || y > y1 || z > 0) continue;
+      const zs = crossings(out[o]!, y);
+      if (zs.length < 2) continue;
+      // Posterior face zs[0], inner face zs[1] (the back is −z).
+      const inner = zs[1]! + LUMBAR_SHEET_TUCK_M;
+      // Visible only where it reaches the posterior face (between the faces it is hidden).
+      // The psoas lies in front of the transverse processes; its upper
+      // tips the seats left 1–20 mm under the sheet go in front of it.
+      const psoas = PSOAS_RE.test(e.id);
+      if ((psoas ? z < inner + LUMBAR_SHEET_PSOAS_CLEAR_M : z < zs[0]! + 0.0003) && inner - z <= (psoas ? LUMBAR_SHEET_PSOAS_MAX_M : LUMBAR_SHEET_TUCK_MAX_M)) { out[o + 2] = Math.max(z, inner + (psoas ? LUMBAR_SHEET_PSOAS_CLEAR_M : 0)); moved++; }
+    }
+  }
+  return moved;
 }
