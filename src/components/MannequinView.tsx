@@ -60,6 +60,7 @@ import { attachBp3dLineaAlba, loadBp3dLineaAlba, seatLineaAlbaOnRectus } from "@
 import { attachBp3dCartilage, loadBp3dCartilage } from "@/model/bp3d-cartilage";
 import { concatOrgans, loadCostalCartilage, seatCostalCartilage } from "@/model/costal-cartilage-seat";
 import { seatKidneys } from "@/model/kidney-seat";
+import { seatLatissimusBehindCrest } from "@/model/lat-crest-seat";
 import { attachBp3dHandIntrinsics, loadBp3dHandIntrinsics } from "@/model/bp3d-hand-intrinsics";
 import { attachHraFat, loadHraFat } from "@/model/hra-fat";
 import { attachDerivedSat, buildDerivedSat } from "@/model/derived-sat";
@@ -1499,7 +1500,9 @@ export function MannequinView() {
           const sacralBase = spineSeat?.chain ? spineSeat.stations.find((s) => s.name === "sacral base")?.y ?? NaN : NaN;
           const sheeted = smoothLumbarSheet(headFollowed, ribSeated, sacralBase, mhSkinData ?? undefined);
           // Psoas major and quadratus lumborum: official meshes carried onto the seated T12–L5, pelvis and femur.
-          const seated = spineSeat && skeletonData ? seatIliopsoasOnSpine(muscleData, sheeted, await skeletonPromise, skeletonData) : sheeted;
+          const iliopsoas = spineSeat && skeletonData ? seatIliopsoasOnSpine(muscleData, sheeted, await skeletonPromise, skeletonData) : sheeted;
+          // Latissimus lumbar part back behind the seated posterior iliac crest (was in front of it, over the psoas).
+          const seated = spineSeat && skeletonData ? seatLatissimusBehindCrest(iliopsoas, skeletonData, mhSkinData ?? undefined) : iliopsoas;
           if (earlySeatedCartilage) seatedCartilageEarly = earlySeatedCartilage;
           followedMuscles = seated;
           realMuscles = attachBodyPartsMuscles(skinJoints, seated, realMuscleHi);
