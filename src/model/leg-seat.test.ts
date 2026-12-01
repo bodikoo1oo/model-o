@@ -700,6 +700,28 @@ describe("iliotibial tract (official BP3D FJ1423M / FJ1423) over the greater tro
     for (const id of ["vastus_lateralis_l", "tensor_fasciae_latae_l"]) assert.ok(createMuscleMaterial(id, id).polygonOffsetUnits >= 1, id);
   });
 
+  it("front-back field over the trochanter: no bare trochanter, no kink (field / triangle sigma_min > 0.3)", () => {
+    for (const [s, name, sgn] of [["l", "left", 1], ["r", "right", -1]] as const) {
+      const l = itbLog.itb![`iliotibial_tract_${s}`]!;
+      assert.ok(l.apShiftMm > 0 && l.apMinSigma > 0.3, `${s}: shift ${l.apShiftMm.toFixed(1)} mm, sigma ${l.apMinSigma.toFixed(2)}`);
+      const head = legs.hip!.seat[s === "l" ? "L" : "R"].target;
+      const fb = bone(seatedSkel, `${name} femur`);
+      const cover: number[][] = [];
+      for (const st of ["iliotibial_tract", "gluteus_maximus", "gluteus_medius", "vastus_lateralis"]) {
+        const e = itbOut.catalog.find((c) => c.id === `${st}_${s}`)!;
+        for (let i = 0; i < e.verts; i++) { const o = (e.v0 + i) * 3; cover.push([itbOut.positions[o]!, itbOut.positions[o + 1]!, itbOut.positions[o + 2]!]); }
+      }
+      let bare = 0;
+      for (let i = 0; i < fb.verts; i++) {
+        const o = (fb.v0 + i) * 3;
+        const p = [seatedSkel.positions[o]!, seatedSkel.positions[o + 1]!, seatedSkel.positions[o + 2]!];
+        if ((p[0]! - head[0]!) * sgn < 0.04 || p[1]! > head[1]! || p[1]! < head[1]! - 0.045) continue;
+        if (!cover.some((q) => Math.abs(q[1]! - p[1]!) < 0.006 && Math.abs(q[2]! - p[2]!) < 0.006 && (q[0]! - p[0]!) * sgn > 0.002)) bare++;
+      }
+      assert.ok(bare <= 10, `${s}: ${bare} bare greater-trochanter vertices`);
+    }
+  });
+
   it("TFL and tract tops are back on the ilium (official top-band median 3.7 / 4.7 mm, BP3D 4.0)", () => {
     for (const [s, name] of [["l", "left"], ["r", "right"]] as const) {
       const hb = bone(seatedSkel, `${name} hip bone`);

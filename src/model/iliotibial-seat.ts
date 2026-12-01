@@ -32,7 +32,7 @@ const DY = 0.01;
 /** Gaussian sigma of the shift profile along the thigh. */
 const SIGMA_M = 0.02;
 
-export type ItbSeatLog = Record<string, { maxShiftMm: number; backedOffBands: number; localMaxMm: number }>;
+export type ItbSeatLog = Record<string, { maxShiftMm: number; backedOffBands: number; localMaxMm: number; apShiftMm: number; apMinSigma: number }>;
 
 export function seatIliotibialTracts(
   m: MusclesData,
@@ -40,6 +40,7 @@ export function seatIliotibialTracts(
   skin: MakeHumanSkinData,
   femurs: { L: Float32Array; R: Float32Array },
   seat: LegPoseSeat,
+  heads?: { L: readonly number[]; R: readonly number[] } | null,
 ): ItbSeatLog {
   const log: ItbSeatLog = {};
   for (const itb of m.catalog) {
@@ -47,6 +48,10 @@ export function seatIliotibialTracts(
     const side = itb.side === "l" ? "L" : "R";
     const sgn = side === "L" ? 1 : -1;
     const fem = side === "L" ? femurs.L : femurs.R;
+    const head = heads ? (side === "L" ? heads.L : heads.R) : null;
+    const ap = head
+      ? trochanterApField(itb, pos, sgn, fem, head, m.indices.subarray(itb.i0, itb.i0 + itb.indices))
+      : { amp: 0, minSigma: 1, fieldSigma: 1 };
     let y0 = Infinity, y1 = -Infinity;
     for (let i = 0; i < itb.verts; i++) { const y = pos[(itb.v0 + i) * 3 + 1]!; y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     const nb = Math.max(1, Math.ceil((y1 - y0) / DY) + 1);
@@ -139,7 +144,7 @@ export function seatIliotibialTracts(
       const lim = -legClearance(y, z, h.ny, seat[side], h.nz);
       return h.d <= Math.max(lim, before ? before.d : lim) + 1e-4;
     });
-    log[itb.id] = { maxShiftMm: maxShift * 1000, backedOffBands: backed, localMaxMm: local * 1000 };
+    log[itb.id] = { maxShiftMm: maxShift * 1000, backedOffBands: backed, localMaxMm: local * 1000, apShiftMm: ap.amp * 1000, apMinSigma: ap.minSigma };
   }
   return log;
 }
@@ -228,4 +233,111 @@ function localLift(
     maxLift = Math.max(maxLift, s);
   }
   return maxLift;
+}
+
+/** Official posterior overhang of the tract's lateral face beyond the
+ *  greater trochanter (BP3D 4.0, 5-35 mm below the head: 17, 10, 9.5,
+ *  3.2 mm; median ~10 mm). */
+export const ITB_TROCHANTER_POSTERIOR_M = 0.010;
+/** Trochanter band below the head centre (BP3D 4.0: 10-40 mm). */
+const TROCH_TOP_M = 0.005, TROCH_BOT_M = 0.045;
+/** Gaussian profile of the front-back field along the tract's height. */
+export const AP_SIGMA_M = 0.06;
+/** Ends held: crest attachment above, Gerdy's tubercle below. */
+const END_HOLD_M = 0.03;
+
+function smooth01(t: number) { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); }
+
+/**
+ * First pass, front-back. On the official meshes the tract's lateral face
+ * spans the greater trochanter front to back (FJ1423M covers every FJ3259
+ * trochanter vertex), but after the hip seat it lay 35-40 mm in front of
+ * it and the trochanter's posterior face showed. A rigid shift of the
+ * upper sheet kinked it (r2 review). Here the posterior shift is a smooth
+ * field along the height: a Gaussian (sigma AP_SIGMA_M) centred on the
+ * trochanter band, times a hold that is exactly zero at the crest end and
+ * at the knee end (Gerdy's tubercle) and rises over END_HOLD_M. It is a
+ * pure shear in (y, z), so the volume Jacobian is 1 everywhere; the
+ * per-triangle stretch is checked by the tests.
+ */
+function trochanterApField(
+  itb: MusclesData["catalog"][number], pos: Float32Array, sgn: number, fem: Float32Array, head: readonly number[],
+  idx: ArrayLike<number>,
+): { amp: number; minSigma: number; fieldSigma: number } {
+  let ylo = Infinity, yhi = -Infinity;
+  for (let i = 0; i < itb.verts; i++) { const y = pos[(itb.v0 + i) * 3 + 1]!; ylo = Math.min(ylo, y); yhi = Math.max(yhi, y); }
+  const yc = head[1]! - (TROCH_TOP_M + TROCH_BOT_M) / 2;
+  const prof = (y: number) =>
+    Math.exp(-0.5 * ((y - yc) / AP_SIGMA_M) ** 2) * smooth01((y - ylo) / END_HOLD_M) * smooth01((yhi - y) / END_HOLD_M);
+  // amplitude: the largest per-band posterior need (profile-normalised),
+  // but no more than keeps the sheet's front edge over the trochanter's
+  // front; if the two conflict (sheet narrower than the trochanter plus
+  // overhang) split the difference
+  let amp = 0, lim = Infinity;
+  for (let dy = TROCH_TOP_M; dy <= TROCH_BOT_M + 1e-9; dy += 0.01) {
+    const y = head[1]! - dy;
+    let tPost = -Infinity, tAnt = -Infinity, iPost = -Infinity, iAnt = -Infinity, iLat = -Infinity;
+    for (let i = 0; i < itb.verts; i++) {
+      const o = (itb.v0 + i) * 3;
+      if (Math.abs(pos[o + 1]! - y) < 0.005) iLat = Math.max(iLat, pos[o]! * sgn);
+    }
+    for (let k = 0; k < fem.length; k += 3) {
+      if (Math.abs(fem[k + 1]! - y) < 0.005 && (fem[k]! - head[0]!) * sgn > 0.04) {
+        tPost = Math.max(tPost, -fem[k + 2]!); tAnt = Math.max(tAnt, fem[k + 2]!);
+      }
+    }
+    for (let i = 0; i < itb.verts; i++) {
+      const o = (itb.v0 + i) * 3;
+      if (Math.abs(pos[o + 1]! - y) < 0.005 && pos[o]! * sgn > iLat - 0.015) {
+        iPost = Math.max(iPost, -pos[o + 2]!); iAnt = Math.max(iAnt, pos[o + 2]!);
+      }
+    }
+    if (!Number.isFinite(tPost) || !Number.isFinite(iPost)) continue;
+    const p = Math.max(0.2, prof(y));
+    amp = Math.max(amp, (tPost + ITB_TROCHANTER_POSTERIOR_M - iPost) / p);
+    lim = Math.min(lim, (iAnt - tAnt) / p);
+  }
+  if (amp > lim) amp = Math.max(0, (amp + lim) / 2);
+  if (amp <= 0) return { amp: 0, minSigma: 1, fieldSigma: 1 };
+  const before = pos.slice(itb.v0 * 3, (itb.v0 + itb.verts) * 3);
+  for (let i = 0; i < itb.verts; i++) {
+    const o = (itb.v0 + i) * 3;
+    pos[o + 2] = pos[o + 2]! - amp * prof(pos[o + 1]!);
+  }
+  // the field's own Jacobian: a shear dz = -amp * prof'(y) dy; smallest
+  // singular value of [[1, 0], [g, 1]] is (sqrt(g^2 + 4) - |g|) / 2
+  let g = 0;
+  for (let i = 0; i < itb.verts; i++) {
+    const y = before[i * 3 + 1]!, h = 5e-4;
+    g = Math.max(g, Math.abs(amp * (prof(y + h) - prof(y - h)) / (2 * h)));
+  }
+  const fieldSigma = (Math.sqrt(g * g + 4) - g) / 2;
+  return { amp, minSigma: Math.min(fieldSigma, minTriangleSigma(before, pos.subarray(itb.v0 * 3, (itb.v0 + itb.verts) * 3), idx)), fieldSigma };
+}
+
+/** Triangles thinner than this are slivers of the 99% reduction. */
+const SLIVER_ALTITUDE_M = 0.002;
+
+/** Smallest in-plane singular value of the per-triangle map a -> b (1 = rigid, 0 = collapsed). */
+export function minTriangleSigma(a: ArrayLike<number>, b: ArrayLike<number>, idx: ArrayLike<number>): number {
+  let min = Infinity;
+  const d = (p: ArrayLike<number>, i: number, j: number) => [p[j * 3]! - p[i * 3]!, p[j * 3 + 1]! - p[i * 3 + 1]!, p[j * 3 + 2]! - p[i * 3 + 2]!];
+  const dot = (u: number[], v: number[]) => u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!;
+  for (let t = 0; t < idx.length; t += 3) {
+    const i = idx[t]!, j = idx[t + 1]!, k = idx[t + 2]!;
+    const u1 = d(a, i, j), v1 = d(a, i, k), u2 = d(b, i, j), v2 = d(b, i, k);
+    const g1 = [dot(u1, u1), dot(u1, v1), dot(v1, v1)], g2 = [dot(u2, u2), dot(u2, v2), dot(v2, v2)];
+    const det = g1[0]! * g1[2]! - g1[1]! ** 2;
+    // official slivers (altitude < SLIVER_ALTITUDE_M, up to 40 mm long)
+    // carry no visible shape; the field's own Jacobian is reported apart
+    const w = d(a, j, k), longest = Math.max(g1[0]!, g1[2]!, dot(w, w));
+    if (det <= 0 || Math.sqrt(det / longest) < SLIVER_ALTITUDE_M) continue;
+    const q = [g1[2]! / det, -g1[1]! / det, g1[0]! / det];
+    const m = [q[0]! * g2[0]! + q[1]! * g2[1]!, q[0]! * g2[1]! + q[1]! * g2[2]!, q[1]! * g2[0]! + q[2]! * g2[1]!, q[1]! * g2[1]! + q[2]! * g2[2]!];
+    const tr = m[0]! + m[3]!, de = m[0]! * m[3]! - m[1]! * m[2]!;
+    const disc = Math.sqrt(Math.max(0, tr * tr / 4 - de));
+    const sg = Math.sqrt(Math.max(0, tr / 2 - disc));
+    min = Math.min(min, sg);
+  }
+  return min;
 }

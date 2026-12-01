@@ -182,7 +182,8 @@ export function finishLegMuscles(
     legs.hip ? { L: legs.hip.seat.L.target, R: legs.hip.seat.R.target } : null);
   if (legs.hipBones) log.origins = reattachOriginsToIlium(seated, seated.positions, legs.hipBones, /^tensor_fasciae_latae_[lr]$/);
   if (legs.femurs) {
-    log.itb = seatIliotibialTracts(seated, seated.positions, skin, legs.femurs, legs.seat);
+    log.itb = seatIliotibialTracts(seated, seated.positions, skin, legs.femurs, legs.seat,
+      legs.hip ? { L: legs.hip.seat.L.target, R: legs.hip.seat.R.target } : null);
   }
   if (legs.hipBones) log.origins = { ...log.origins, ...reattachOriginsToIlium(seated, seated.positions, legs.hipBones, /^iliotibial_tract_[lr]$/) };
   if (legs.anchors) seated.displayHold = { ...(seated.displayHold ?? {}), ...refineHolds(seated, legs.anchors) };

@@ -401,7 +401,7 @@ export type LegSeatLog = {
   /** Iliotibial tract lift over the thigh (iliotibial-seat.ts). */
   /** TFL / tract tops back on the ilium (origin-reattach.ts). */
   origins?: Record<string, { beforeMm: number; afterMm: number }>;
-  itb?: Record<string, { maxShiftMm: number; backedOffBands: number; localMaxMm: number }>;
+  itb?: Record<string, { maxShiftMm: number; backedOffBands: number; localMaxMm: number; apShiftMm: number; apMinSigma: number }>;
 };
 
 /** Side skin index plus a whole-body (no arms, no head) index used to
