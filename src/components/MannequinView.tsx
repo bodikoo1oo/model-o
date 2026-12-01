@@ -69,9 +69,10 @@ import { followCervicalEsophagus, followHeadMuscles, followLaryngealCartilage,
 import type { MakeHumanSkinData } from "@/model/mh-skin";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
-import { createHeadBackdropMaterial, createHeadCoat, headBackdropActive, headCoatActive, headCoatClipUniform, headCraniumHiddenByCoat, prepareHeadCoatClip, headProxiesVisible, headSkinOverlayVisible, shadeCoatHairline, type HeadCoatHandle } from "@/model/head-neck-display";
+import { bodySkinTextureVisible, createHeadBackdropMaterial, createHeadCoat, headBackdropActive, headCoatActive, headCoatClipUniform, headCoatOverlayVisible, headCraniumHiddenByCoat, prepareHeadCoatClip, headProxiesVisible, shadeCoatHairline, type HeadCoatHandle } from "@/model/head-neck-display";
+import { hairlineEdgeSamples, lowerHairFront, patchHairlineFade } from "@/model/hairline";
 import { attachHeadProxies, loadHeadProxies, type HeadProxyHandle } from "@/model/mh-head-proxies";
-import { loadSkinTexture } from "@/model/mh-skin-texture";
+import { createSkinTextureOverlay, loadSkinTexture, type SkinTextureOverlay } from "@/model/mh-skin-texture";
 import { attachNeckAirway, loadNeckAirway, neckAirwayVisible, type NeckAirwayHandle } from "@/model/neck-airway";
 import { applySpineSeatToMuscles, applySpineSeatToOrgans, applySpineSeatToSkeleton, capLarynxInsideSkin, computeSpineSeat, seatTracheaOnSpine, type SpineSeat } from "@/model/spine-seat";
 import { bareSkinWeights, isFatInnerId, viewLook } from "@/model/view-look.ts";
@@ -898,6 +899,7 @@ export function MannequinView() {
     let realHandIntrinsics: RealOrganHandle | null = null;
     let realCartilage: RealOrganHandle | null = null;
     let headCoat: HeadCoatHandle | null = null;
+    let bodyTexture: SkinTextureOverlay | null = null;
     let headProxies: HeadProxyHandle | null = null;
     let neckAirway: NeckAirwayHandle | null = null;
     const headBackdropMat = createHeadBackdropMaterial();
@@ -1102,7 +1104,8 @@ export function MannequinView() {
       setGhostBare(skinGhost, look.bareSkinGhost);
       if (bodySkin) applySurfaceLook(bodySkin.mesh, look.skin, skinMat, skinGhost, 3);
       const headL = { ...state.layers, internals: look.skin === "ghost" };
-      if (headCoat) headCoat.mesh.visible = headSkinOverlayVisible(headL);
+      if (bodyTexture) bodyTexture.mesh.visible = bodySkinTextureVisible(look.skin);
+      if (headCoat) headCoat.mesh.visible = headCoatOverlayVisible(headL, Boolean(bodyTexture));
       headProxies?.setVisible(headProxiesVisible(headL));
       if (neckAirway) neckAirway.mesh.visible = neckAirwayVisible(headL, headCoatActive(headL));
 
@@ -1324,14 +1327,28 @@ export function MannequinView() {
               if (skinCancelled) return;
               headCoat?.dispose();
               headCoat = createHeadCoat(skinned, skinMat, tex);
-              shadeCoatHairline(headCoat, skinned, headProxies?.meshes.find((m) => m.name === "mh-hair"));
+              // The whole body carries the same CC0 texture (one skin, no
+              // face/body seam); the head coat stays for the coat view.
+              bodyTexture = createSkinTextureOverlay(skinned, tex, skinMat, { mask: null, name: "skin-texture" });
+              const hair = headProxies?.meshes.find((m) => m.name === "mh-hair");
+              shadeCoatHairline(headCoat, skinned, hair);
+              shadeCoatHairline(bodyTexture, skinned, hair);
             })
             .catch((err) => console.warn("MakeHuman skin texture failed", err));
           loadHeadProxies()
             .then((proxies) => {
               if (skinCancelled) return;
-              headProxies = attachHeadProxies(skinned, proxies);
-              shadeCoatHairline(headCoat, skinned, headProxies.meshes.find((m) => m.name === "mh-hair"));
+              // Lower the cap front to a natural hairline (hairline.ts).
+              const fitted = proxies.map((p) => (p.id === "hair" ? { ...p, position: lowerHairFront(p.position, data) } : p));
+              headProxies = attachHeadProxies(skinned, fitted);
+              const hair = headProxies.meshes.find((m) => m.name === "mh-hair");
+              const hairRest = fitted.find((p) => p.id === "hair")?.position;
+              if (hairRest) {
+                const edge = hairlineEdgeSamples(hairRest);
+                for (const m of headProxies.meshes) if (m.name.startsWith("mh-hair")) patchHairlineFade(m.material as THREE.MeshStandardMaterial, edge);
+              }
+              shadeCoatHairline(headCoat, skinned, hair);
+              shadeCoatHairline(bodyTexture, skinned, hair);
             })
             .catch((err) => console.warn("MakeHuman head proxies failed", err));
         }
@@ -1540,6 +1557,7 @@ export function MannequinView() {
         realHandIntrinsics?.dispose();
         realCartilage?.dispose();
         headCoat?.dispose();
+        bodyTexture?.dispose();
         headProxies?.dispose();
         neckAirway?.dispose();
         return;
@@ -1654,6 +1672,7 @@ export function MannequinView() {
       realHandIntrinsics?.dispose();
       realCartilage?.dispose();
       headCoat?.dispose();
+      bodyTexture?.dispose();
       headProxies?.dispose();
       neckAirway?.dispose();
       headBackdropMat.dispose();

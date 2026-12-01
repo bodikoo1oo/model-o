@@ -114,3 +114,34 @@ describe("hairline and eyes", () => {
     assert.equal(fringe.alphaTest, HAIR_FRINGE_ALPHA);
   });
 });
+
+describe("whole-body skin texture (one skin, no face/body seam)", () => {
+  it("carries a below-the-neck tone reference, a darker / redder skin mean than the neck", async () => {
+    const { SKIN_TEXTURE_DETAIL } = await import("./mh-skin-texture.ts");
+    assert.ok(file.tone_ref_body_linear, "sidecar has tone_ref_body_linear");
+    const body = tex.toneRefBody;
+    assert.ok(body[0] > body[1] && body[1] > body[2], "skin tone");
+    for (let k = 0; k < 3; k++) assert.ok(body[k] < tex.toneRef[k] && body[k] > 0.7 * tex.toneRef[k]);
+    // Whole-body mean maps onto the plain skin colour.
+    const base = new THREE.Color(0xc7a08f);
+    const c = toneMatchedColor(base, body);
+    assert.ok(Math.abs(c.g * body[1] - base.g) < 1e-6);
+    assert.ok(SKIN_TEXTURE_DETAIL > 0.5 && SKIN_TEXTURE_DETAIL < 1);
+  });
+  it("the null mask draws every hm08 face with no fade", () => {
+    assert.equal(overlayIndex(tex, null).length, skin.indices.length);
+  });
+  it("shows only on the trunk's opaque skin look; the coat steps aside there once it exists", async () => {
+    const { bodySkinTextureVisible, headCoatOverlayVisible, HEAD_COAT_RENDER_ORDER } = await import("./head-neck-display.ts");
+    assert.equal(bodySkinTextureVisible("opaque"), true);
+    assert.equal(bodySkinTextureVisible("ghost"), false);
+    assert.equal(bodySkinTextureVisible("hidden"), false);
+    const plain = { skin: true, fat: false, muscles: false, bones: false, organs: false, internals: false };
+    const coatView = { skin: true, fat: true, muscles: false, bones: false, organs: false, internals: true };
+    assert.equal(headCoatOverlayVisible(plain, true), false, "body texture covers the head");
+    assert.equal(headCoatOverlayVisible(plain, false), true, "coat until the body texture loads");
+    assert.equal(headCoatOverlayVisible(coatView, true), true, "coat view keeps the soft-edged head coat");
+    // Blended after the fat ghost (2) and skin ghost (3), under brows/lashes (3.6) and the hair fringe (4).
+    assert.ok(HEAD_COAT_RENDER_ORDER > 3 && HEAD_COAT_RENDER_ORDER < 3.6);
+  });
+});

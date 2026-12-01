@@ -17,6 +17,10 @@ invented; the texture is only downsampled (Lanczos) and WebP-encoded.
 `tone_ref_linear` is the mean linear RGB of the texture over the neck
 band (skin y 1.36–1.40 m), used to scale the map so the textured neck
 matches the plain skin material colour at the overlay fade.
+`tone_ref_body_linear` is the area-weighted mean linear RGB below the neck
+(all three vertices at skin y < 1.335 m), sampled at triangle centroids: the
+whole-body overlay (mask = null) divides by it so the textured body keeps the
+plain skin material's mean colour and brightness.
 
 Usage: python3 scripts/build-mh-skin-texture.py [/tmp/mhsys] [base.obj]
 """
@@ -88,6 +92,19 @@ def main():
     W, H = img.size
     samples = np.array([arr[min(H - 1, int((1 - uv[i, 1]) * H)), min(W - 1, int(uv[i, 0] * W))] for i in sel])
     tone = srgb_to_linear(samples).mean(0)
+    # Whole-body reference: area-weighted, below the neck.
+    acc, wsum = np.zeros(3), 0.0
+    for t in tris:
+        vs = vmap[t]
+        if (pos[vs, 1] >= 1.335).any():
+            continue
+        p0, p1, p2 = pos[vs]
+        area = 0.5 * np.linalg.norm(np.cross(p1 - p0, p2 - p0))
+        c = uv[t].mean(0)
+        px = arr[min(H - 1, int((1 - c[1]) * H)), min(W - 1, int(c[0] * W))]
+        acc += area * srgb_to_linear(px)
+        wsum += area
+    tone_body = acc / wsum
     bio = io.BytesIO()
     small.save(bio, "WEBP", quality=86, method=6)
     enc = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
@@ -99,6 +116,7 @@ def main():
         "texture_px": PX,
         "tone_ref_linear": [round(float(v), 5) for v in tone],
         "tone_ref_samples": len(sel),
+        "tone_ref_body_linear": [round(float(v), 5) for v in tone_body],
         "verts": int(len(vmap)),
         "tris": int(len(tris)),
         "textureData": "data:image/webp;base64," + base64.b64encode(bio.getvalue()).decode(),
@@ -107,7 +125,7 @@ def main():
         "index": enc(tris),
     }
     OUT.write_text(json.dumps(out))
-    print("verts", len(vmap), "tris", len(tris), "tone", out["tone_ref_linear"], "bytes", OUT.stat().st_size)
+    print("verts", len(vmap), "tris", len(tris), "tone", out["tone_ref_linear"], "body", out["tone_ref_body_linear"], "bytes", OUT.stat().st_size)
 
 
 if __name__ == "__main__":

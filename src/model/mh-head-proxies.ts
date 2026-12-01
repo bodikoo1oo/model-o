@@ -158,7 +158,8 @@ export function attachHeadProxies(
     mesh.frustumCulled = false;
     mesh.castShadow = p.id === "hair";
     mesh.receiveShadow = true;
-    mesh.renderOrder = p.id === "eyebrows" || p.id === "eyelashes" ? 3 : 0;
+    // After the textured head coat (HEAD_COAT_RENDER_ORDER 3.5), before the hair fringe.
+    mesh.renderOrder = p.id === "eyebrows" || p.id === "eyelashes" ? 3.6 : 0;
     mesh.normalizeSkinWeights();
     mesh.bind(body.skeleton, body.bindMatrix);
     body.parent?.add(mesh);

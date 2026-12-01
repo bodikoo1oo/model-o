@@ -45,6 +45,25 @@ export function headSkinOverlayVisible(l: HeadLayers): boolean {
   return headProxiesVisible(l);
 }
 
+/** The whole-body MakeHuman skin texture (mask = null) is the opaque skin:
+ *  shown whenever the trunk's look draws the skin opaque. */
+export function bodySkinTextureVisible(skinLook: string): boolean {
+  return skinLook === "opaque";
+}
+
+/** The head/neck coat overlay: only where the whole-body texture is not
+ *  already drawn (the coat view, or before the body texture is loaded). */
+export function headCoatOverlayVisible(l: HeadLayers, bodyTextured: boolean): boolean {
+  return headSkinOverlayVisible(l) && !(bodyTextured && !l.internals);
+}
+
+/** The textured coat is blended after the trunk's fat ghost (renderOrder 2)
+ *  and skin ghost (3): drawn before them, its fade band wrote depth over a
+ *  not-yet-drawn fat, so the fat vanished under the whole drawn area and its
+ *  triangle outline read as a jagged star at the root of the neck
+ *  (int3-def-hfront). Eyebrows / lashes (3.6) and the hair fringe (4) stay on top. */
+export const HEAD_COAT_RENDER_ORDER = 3.5;
+
 /** Fade band of the overlay edge (m): soft instead of the stair-stepped
  *  face outline at the neck / shoulders (shot int-def-h34). */
 export const COAT_FADE_M = 0.05;
@@ -158,7 +177,7 @@ export function headCoatIndex(indices: ArrayLike<number>, mask: Uint8Array): Uin
  * the hair instead of meeting it at a cut edge.
  */
 export const HAIR_COVER_M = 0.01;
-export const HAIR_SHADE_BAND_M = 0.014;
+export const HAIR_SHADE_BAND_M = 0.022;
 export const HAIR_SHADE_MAX = 0.42;
 export const HAIR_SHADE_MIN_Y = 1.46;
 
@@ -222,6 +241,7 @@ export function createHeadCoat(
   const mask = headCoatMask(pos.array as ArrayLike<number>);
   if (texture) {
     const ov = createSkinTextureOverlay(body, texture, skinMat, { mask, fadeM: COAT_FADE_M, name: "head-coat" });
+    ov.mesh.renderOrder = HEAD_COAT_RENDER_ORDER;
     return {
       mesh: ov.mesh,
       material: ov.material,
@@ -374,7 +394,7 @@ function patchCoatClip(mat: THREE.Material) {
 }
 
 /** Apply the hairline shade once both the textured coat and the hair exist. */
-export function shadeCoatHairline(coat: HeadCoatHandle | null, body: THREE.SkinnedMesh | null, hair: THREE.Mesh | null | undefined): boolean {
+export function shadeCoatHairline(coat: Pick<HeadCoatHandle, "setShade"> | null, body: THREE.SkinnedMesh | null, hair: THREE.Mesh | null | undefined): boolean {
   if (!coat?.setShade || !body || !hair) return false;
   const skin = (body.geometry.getAttribute("position") as THREE.BufferAttribute).array as ArrayLike<number>;
   const hp = (hair.geometry.getAttribute("position") as THREE.BufferAttribute).array as ArrayLike<number>;

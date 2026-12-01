@@ -172,7 +172,7 @@ least-squares affine on nearby fitted body vertices (eyes: 120 nearest,
 All proxies are skinned rigidly to the skin `head` bone. Textures are only
 downsampled (Lanczos); no geometry is added.
 
-## Skin texture (head/neck overlay)
+## Skin texture (whole body, and the head/neck coat)
 
 `public/skin/mh-skin-texture.json` is built by `scripts/build-mh-skin-texture.py`
 from the same CC0 asset pack (`skins/young_caucasian_female/young_lightskinned_female_diffuse.png`,
@@ -181,12 +181,23 @@ hm08 UV layout of `makehuman/data/3dobjs/base.obj` (CC0, same release). The
 texture is downsampled to 2048² (Lanczos) and embedded as a WebP data URI;
 nothing is painted or fitted. The shipped skin has no UV seams, so the
 sidecar lists the hm08 body faces split by (vertex, uv) with a `vmap` back to
-the skin vertex. `src/model/mh-skin-texture.ts` draws it as an overlay on the
-head and neck (same vertices, skeleton and bind as the skin; reusable for the
-whole body with `mask = null`). The map is scaled by the texture's own mean
-neck colour (`tone_ref_linear`) so the textured neck equals the plain skin
-colour where the overlay fades out (50 mm band just outside the head/neck region, over the body skin or the fat coat). The asset pack has no CC0
-skin normal map, so no micro-normal is added.
+the skin vertex. `src/model/mh-skin-texture.ts` draws it as a second pass of
+the skin (same vertices, skeleton and bind, and the trunk skin material's own
+wrap-light / SSS shader patch):
+
+- Whole body (`mask = null`), whenever the trunk's view look draws the skin
+  opaque: one texture over face and body, so there is no face/body seam. The
+  map is scaled by the texture's own area-weighted mean colour below the neck
+  (`tone_ref_body_linear`, skin y < 1.335 m), so the textured body keeps the
+  trunk skin material's mean colour and brightness.
+- Head/neck coat (skin + fat view, trunk ghost skin): the head/neck region
+  only, scaled by the neck mean (`tone_ref_linear`, y 1.36–1.40 m), fading out
+  over a 50 mm band just outside the region, over the fat. Blended after the
+  trunk's fat and skin ghosts (renderOrder 3.5) so the fade lies on the fat.
+
+`SKIN_TEXTURE_DETAIL` = 0.7 keeps 70 % of the painted local variation (the rest
+mixes toward the mean); the full blotching read mottled at studio light. The
+asset pack has no CC0 skin normal map, so no micro-normal is added.
 
 Display-only adjustments (documented, not tissue):
 
@@ -200,8 +211,17 @@ Display-only adjustments (documented, not tissue):
   blended fringe (alpha ≥ 0.03) of the official alpha map.
 - Hairline shade: the pack has no separate scalp texture and the painted
   stubble lies under the hair cap, so skin within 10 mm of a hair vertex is
-  tinted toward `#3b2a20` (42 %) with a 14 mm smoothstep fall-off onto the
+  tinted toward `#3b2a20` (42 %) with a 22 mm smoothstep fall-off onto the
   uncovered forehead, temples and nape.
+- Front hairline (`src/model/hairline.ts`): the fitted cap's dense hair began
+  ≈ 73 mm of forehead arc above the brow ridge with an ≈ 8 mm fringe, a high
+  bald-looking edge. Its front rows slide down the scalp (up to 20 mm + a 3 mm
+  widow's peak at the midline, even across the forehead, 0 at the temples,
+  0 at 55 mm above the edge; each vertex keeps its own height over the skin,
+  ≥ 1.5 mm), so dense hair starts ≈ 52 mm above the brow ridge (the fringe from ≈ 38 mm); the
+  official strand alpha is multiplied per fragment by a 12 mm smoothstep above
+  the new edge (a density gradient, no new strands or texels). Display
+  target, not a measurement.
 
 ## Display-time changes to the fitted skin (polish-trunk)
 

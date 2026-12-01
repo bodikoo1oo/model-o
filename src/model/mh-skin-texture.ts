@@ -12,7 +12,11 @@
  * scaled by `tone_ref_linear` so its neck matches the plain skin colour,
  * and fades to transparent just outside the chosen region.
  *
- * Reusable by the trunk: pass `mask = null` for the whole body (no fade).
+ * Whole body: pass `mask = null` (opaque, no fade, `tone: "body"`): the map is
+ * then scaled by the texture's own mean colour below the neck, so the body
+ * keeps the plain skin material's mean colour and the face and body are one
+ * texture with no seam. `detail` (0…1) mixes the texture's local variation
+ * back toward that mean (1 = the official texture as painted).
  * Source and license: LICENSES/MAKEHUMAN-ASSETS.md (CC0 1.0).
  */
 import * as THREE from "three";
@@ -24,6 +28,7 @@ export type SkinTextureFile = {
   source: string;
   texture_px: number;
   tone_ref_linear: [number, number, number];
+  tone_ref_body_linear?: [number, number, number];
   verts: number;
   tris: number;
   textureData: string;
@@ -38,6 +43,8 @@ export type SkinTextureData = {
   index: Uint16Array;
   textureUrl: string;
   toneRef: [number, number, number];
+  /** Mean below the neck (whole-body overlay); falls back to toneRef. */
+  toneRefBody: [number, number, number];
 };
 
 function b64(s: string): ArrayBuffer {
@@ -59,6 +66,7 @@ export function parseSkinTexture(file: SkinTextureFile): SkinTextureData {
     index: new Uint16Array(b64(file.index)),
     textureUrl: file.textureData,
     toneRef: file.tone_ref_linear,
+    toneRefBody: file.tone_ref_body_linear ?? file.tone_ref_linear,
   };
 }
 
@@ -134,6 +142,10 @@ export function overlayIndex(data: SkinTextureData, mask: Uint8Array | null): Ui
   return Uint16Array.from(out);
 }
 
+/** Share of the texture's local variation kept (1 = as painted). The full
+ *  painted blotching read as mottled next to the plain trunk (int3-body-h34). */
+export const SKIN_TEXTURE_DETAIL = 0.7;
+
 export type SkinTextureOverlay = {
   mesh: THREE.SkinnedMesh;
   material: THREE.MeshPhysicalMaterial;
@@ -150,7 +162,7 @@ export function createSkinTextureOverlay(
   body: THREE.SkinnedMesh,
   data: SkinTextureData,
   base: THREE.MeshPhysicalMaterial | THREE.MeshStandardMaterial,
-  opts: { mask?: Uint8Array | null; fadeM?: number; name?: string } = {},
+  opts: { mask?: Uint8Array | null; fadeM?: number; name?: string; tone?: "neck" | "body"; detail?: number } = {},
 ): SkinTextureOverlay {
   const src = body.geometry;
   const mask = opts.mask ?? null;
@@ -188,13 +200,19 @@ export function createSkinTextureOverlay(
   texture.anisotropy = 8;
   const material = new THREE.MeshPhysicalMaterial().copy(base as THREE.MeshPhysicalMaterial);
   material.map = texture;
-  material.color = toneMatchedColor(base.color, data.toneRef);
-  material.transparent = true;
+  const tone = opts.tone ?? (mask ? "neck" : "body");
+  material.color = toneMatchedColor(base.color, tone === "body" ? data.toneRefBody : data.toneRef);
+  const detail = { value: opts.detail ?? SKIN_TEXTURE_DETAIL };
+  const baseColor = { value: base.color.clone() };
+  // Whole body: an opaque second draw over the skin; region: soft-edged.
+  material.transparent = Boolean(mask);
   material.opacity = 1;
   material.depthWrite = true;
   material.polygonOffset = true;
   material.polygonOffsetFactor = -1;
-  material.polygonOffsetUnits = -4;
+  // Same vertices as the skin, so its depth is equal: a minimal offset wins,
+  // and hair a millimetre over the scalp is never overdrawn.
+  material.polygonOffsetUnits = -1;
   const baseCompile = base.onBeforeCompile;
   const baseKey = base.customProgramCacheKey?.bind(base);
   material.onBeforeCompile = (shader, renderer) => {
@@ -204,8 +222,11 @@ export function createSkinTextureOverlay(
       .replace("#include <common>", "#include <common>\nattribute float aSkinFade;\nattribute float aSkinShade;\nvarying float vSkinFade;\nvarying float vSkinShade;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSkinFade = aSkinFade;\nvSkinShade = aSkinShade;");
     shader.uniforms.uSkinShadeColor = shadeColor;
+    shader.uniforms.uSkinDetail = detail;
+    shader.uniforms.uSkinBase = baseColor;
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vSkinFade;\nvarying float vSkinShade;\nuniform vec3 uSkinShadeColor;")
+      .replace("#include <common>", "#include <common>\nvarying float vSkinFade;\nvarying float vSkinShade;\nuniform vec3 uSkinShadeColor;\nuniform float uSkinDetail;\nuniform vec3 uSkinBase;")
+      .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = mix(uSkinBase, diffuseColor.rgb, uSkinDetail);")
       .replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\ndiffuseColor.a *= vSkinFade;\ndiffuseColor.rgb = mix(diffuseColor.rgb, uSkinShadeColor, vSkinShade);");
   };
   material.customProgramCacheKey = () => `mh-skin-texture-overlay|${baseKey ? baseKey() : ""}`;
