@@ -820,6 +820,129 @@ def fair_posterior_profile(verts, faces, *, y0=0.84, y1=1.02, n=BODY_N):
     return snapped + pushed
 
 
+# Soft tissue over the sacrum, skin to bone: 13.8 ± 5.0 mm by B-mode
+# ultrasound (Tam, Cheung et al., RESNA 2003, "Relationship between body
+# weight and tissue thickness over the ischial tuberosity and the sacrum",
+# 10 healthy adults). The MakeHuman natal cleft is cut so deep over the
+# lower sacrum that the display-seated sacrum (scripts/sacrum-seated.json,
+# dumped by scripts/dump-seated-sacrum.ts) lay at or through its floor.
+SACRAL_COVER_M = 0.0138
+SACRAL_COVER_SIGMA_M = 0.010
+SACRAL_COVER_SD_M = 0.005
+SACRAL_APEX_TAPER_M = 0.035
+# Geometric (not tissue): fall-off of the cleft field across the midline.
+SACRAL_COVER_XFALL_M = 0.006
+
+
+def cover_sacrum(verts, faces, sacrum_path: Path, *, cover=SACRAL_COVER_M, n=BODY_N):
+    """Make the natal cleft shallower only over the seated sacrum.
+
+    A smooth ceiling S(x, y) = (dorsal sacral surface) - cover is built on a
+    2 mm (x, y) grid (Gaussian, SACRAL_COVER_SIGMA_M). The posterior skin
+    in front of the ceiling is translated back per (x, y) column by one
+    smooth field (the slit keeps its shape, no triangle folds), falling off
+    across the midline so the buttock cheeks keep their shape and depth; towards the sacral apex the cover tapers to
+    the study's mean - 1 SD and the field fades out below it, so the cleft
+    keeps its depth over the coccyx and perineum."""
+    if not sacrum_path.is_file():
+        print(f"sacral cover skipped: {sacrum_path} missing")
+        return 0
+    P = np.asarray(json.loads(sacrum_path.read_text())["points"], dtype=np.float64)
+    body = verts[:n]
+    lo, hi = P.min(axis=0), P.max(axis=0)
+    cz = 0.5 * (lo[2] + hi[2])
+    g = 0.002
+    gx = np.arange(-0.07, 0.07 + g / 2, g)
+    gy = np.arange(lo[1] - 0.02, hi[1] + 0.02 + g / 2, g)
+    dors = np.full((len(gy), len(gx)), np.nan)
+    post = P[P[:, 2] < cz]
+    for iy, y in enumerate(gy):
+        sel = post[np.abs(post[:, 1] - y) < 0.004]
+        for ix, x in enumerate(gx):
+            m = sel[np.abs(sel[:, 0] - x) < 0.004]
+            if len(m):
+                dors[iy, ix] = m[:, 2].min()
+    have = np.isfinite(dors)
+    # Taper towards the apex (y) and a smooth normalized Gaussian over the grid.
+    ta = np.clip((gy - lo[1]) / SACRAL_APEX_TAPER_M, 0.0, 1.0)[:, None]
+    ceil = np.where(have, dors - (cover - SACRAL_COVER_SD_M * (1.0 - ta)), 0.0)
+    r = int(round(2.5 * SACRAL_COVER_SIGMA_M / g))
+    kern = np.exp(-0.5 * (np.arange(-r, r + 1) * g / SACRAL_COVER_SIGMA_M) ** 2)
+    def blur(a):
+        a = np.apply_along_axis(lambda v: np.convolve(v, kern, mode="same"), 0, a)
+        return np.apply_along_axis(lambda v: np.convolve(v, kern, mode="same"), 1, a)
+    wsum = blur(have.astype(float))
+    S = np.where(wsum > 1e-6, blur(ceil) / np.maximum(wsum, 1e-9), np.nan)
+    # Field weight: where the bone is (smoothed coverage), faded out below the apex.
+    fy = np.clip((gy - (lo[1] - 0.012)) / 0.012, 0.0, 1.0)[:, None]
+    W = np.clip(wsum / wsum.max() * 3.0, 0.0, 1.0) * (fy * fy * (3 - 2 * fy))
+    def at(F, x, y):
+        fx, fyy = (x - gx[0]) / g, (y - gy[0]) / g
+        jx, jy = int(np.clip(fx, 0, len(gx) - 2)), int(np.clip(fyy, 0, len(gy) - 2))
+        tx, ty = fx - jx, fyy - jy
+        return (F[jy, jx] * (1 - tx) + F[jy, jx + 1] * tx) * (1 - ty) + (F[jy + 1, jx] * (1 - tx) + F[jy + 1, jx + 1] * tx) * ty
+    # Only the cleft moves: Gaussian fall-off across the midline (the
+    # buttock cheeks keep their shape and depth).
+    def mxw(x):
+        return math.exp(-0.5 * (x / SACRAL_COVER_XFALL_M) ** 2)
+    idx = [i for i in range(n) if body[i, 2] < cz and gx[0] <= body[i, 0] <= gx[-1] and gy[0] <= body[i, 1] <= gy[-1]]
+    idx = [i for i in idx if np.isfinite(at(S, body[i, 0], body[i, 1]))]
+    orig = body[idx].copy()
+    total = np.zeros(len(idx))
+    # The slit (its floor and the walls right beside it) is translated back
+    # per (x, y) column by one smooth field until no skin lies in front of S:
+    # the slit keeps its own shape (no fold, no doubled surface), and the
+    # field falls off across the midline (mxw) so the inner cheeks do not
+    # bulge past the outer ones. Iterated, as the blur spreads each need.
+    pos_of = {i: q for q, i in enumerate(idx)}
+    ring = [[] for _ in idx]
+    for f in faces:
+        f = [int(i) for i in f if int(i) < n]
+        for a_ in f:
+            if a_ in pos_of:
+                ring[pos_of[a_]].extend(b_ for b_ in f if b_ != a_)
+    ring = [sorted(set(r)) for r in ring]
+
+    def fair_total(t, iters=10):
+        # Laplacian fairing of the z move over the mesh (outside the region
+        # the move is 0), so neighbours never tilt a triangle over.
+        for _ in range(iters):
+            t2 = t.copy()
+            for q in range(len(idx)):
+                if ring[q]:
+                    nb = [t[pos_of[j]] if j in pos_of else 0.0 for j in ring[q]]
+                    t2[q] = t[q] + 0.5 * (float(np.mean(nb)) - t[q])
+            t = np.maximum(t2, 0.0)
+        return t
+
+    for it in range(16):
+        if it == 8:
+            total = fair_total(total)
+        need = np.zeros((len(gy), len(gx)))
+        cnt = np.zeros((len(gy), len(gx)))
+        worst_need = 0.0
+        for q, i in enumerate(idx):
+            x, y = orig[q, 0], orig[q, 1]
+            z = orig[q, 2] - total[q]
+            e = max(0.0, z - at(S, x, y)) * at(W, x, y)
+            worst_need = max(worst_need, e)
+            jx, jy = int(round((x - gx[0]) / g)), int(round((y - gy[0]) / g))
+            need[jy, jx] = max(need[jy, jx], e)
+            cnt[jy, jx] = 1.0
+        if worst_need < 3e-4:
+            break
+        bc = blur(cnt)
+        f = np.where(bc > 1e-6, blur(need) / np.maximum(bc, 1e-9), 0.0)
+        for q, i in enumerate(idx):
+            total[q] += 1.6 * at(f, orig[q, 0], orig[q, 1]) * mxw(orig[q, 0])
+    for q, i in enumerate(idx):
+        body[i, 2] = orig[q, 2] - total[q]
+    moved = int((total > 1e-4).sum())
+    worst = float(total.max()) if len(total) else 0.0
+    print(f"sacral cover: moved {moved} verts, max {worst*1000:.1f} mm")
+    return moved
+
+
 def repose_arms_hanging(verts, skel, raw_weights, faces, *, n_body=BODY_N):
     """Bake A-pose → hanging arms with the full default MH rig and DQ skinning.
 
@@ -1461,6 +1584,7 @@ def main():
     verts[:, 1] *= ANSUR_STATURE / h
     place_on_ground(verts)
     fair_posterior_profile(verts, body_faces, n=BODY_N)
+    cover_sacrum(verts, body_faces, Path(__file__).with_name("sacrum-seated.json"))
     # Recompute A-pose marker: should now be near 0 (hanging).
     sh = J("joint-l-shoulder")
     el = J("joint-l-elbow")
