@@ -49,6 +49,7 @@ import { makePointGrid, type PointGrid } from "./point-grid.ts";
 import { reattachGlutealLateral } from "./gluteal-reattach.ts";
 import { flexCoccyx } from "./coccyx-flex.ts";
 import { seatIliotibialTracts } from "./iliotibial-seat.ts";
+import { reattachOriginsToIlium } from "./origin-reattach.ts";
 import { findAsis } from "./sartorius-origin.ts";
 import { fitLegHips, legSkinIndices, seatLegBonesUnderSkin, type LegBoneSeatLog } from "./leg-bone-seat.ts";
 
@@ -63,6 +64,8 @@ export type LegPipeline = {
   anchors: PointGrid | null;
   /** Seated femur vertices per side (iliotibial tract over the trochanter). */
   femurs?: { L: Float32Array; R: Float32Array };
+  /** Seated hip bones per side (TFL / iliotibial tract origins). */
+  hipBones?: { L: Float32Array; R: Float32Array };
   /** Seated ASIS per side (sartorius origin). */
   asis?: { L: [number, number, number] | null; R: [number, number, number] | null };
 };
@@ -109,7 +112,8 @@ export function seatLegSkeleton(
     return b ? skeleton.positions.slice(b.v0 * 3, (b.v0 + b.verts) * 3) : new Float32Array(0);
   };
   const femurs = { L: femur("left femur"), R: femur("right femur") };
-  return { skeleton, legs: { seat, fibula, reseat, bones: seated.log, chain, hip, anchors: boneAnchors(skeleton), asis, femurs } };
+  const hipBones = { L: femur("left hip bone"), R: femur("right hip bone") };
+  return { skeleton, legs: { seat, fibula, reseat, bones: seated.log, chain, hip, anchors: boneAnchors(skeleton), asis, femurs, hipBones } };
 }
 
 export async function loadLegSidecars(): Promise<{
@@ -176,9 +180,11 @@ export function finishLegMuscles(
   if (!legs) return null;
   const log = seatLegMusclesUnderSkin(packed, seated.positions, skin, legs.seat, legs.anchors ?? null, legs.asis ?? null,
     legs.hip ? { L: legs.hip.seat.L.target, R: legs.hip.seat.R.target } : null);
+  if (legs.hipBones) log.origins = reattachOriginsToIlium(seated, seated.positions, legs.hipBones, /^tensor_fasciae_latae_[lr]$/);
   if (legs.femurs) {
     log.itb = seatIliotibialTracts(seated, seated.positions, skin, legs.femurs, legs.seat);
   }
+  if (legs.hipBones) log.origins = { ...log.origins, ...reattachOriginsToIlium(seated, seated.positions, legs.hipBones, /^iliotibial_tract_[lr]$/) };
   if (legs.anchors) seated.displayHold = { ...(seated.displayHold ?? {}), ...refineHolds(seated, legs.anchors) };
   return log;
 }

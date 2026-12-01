@@ -399,6 +399,8 @@ export type LegSeatLog = {
   /** Verts still at the skin after the smooth passes, moved individually. */
   snapped: Record<Side, number>;
   /** Iliotibial tract lift over the thigh (iliotibial-seat.ts). */
+  /** TFL / tract tops back on the ilium (origin-reattach.ts). */
+  origins?: Record<string, { beforeMm: number; afterMm: number }>;
   itb?: Record<string, { maxShiftMm: number; backedOffBands: number; localMaxMm: number }>;
 };
 

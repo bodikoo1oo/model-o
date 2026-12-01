@@ -700,6 +700,29 @@ describe("iliotibial tract (official BP3D FJ1423M / FJ1423) over the greater tro
     for (const id of ["vastus_lateralis_l", "tensor_fasciae_latae_l"]) assert.ok(createMuscleMaterial(id, id).polygonOffsetUnits >= 1, id);
   });
 
+  it("TFL and tract tops are back on the ilium (official top-band median 3.7 / 4.7 mm, BP3D 4.0)", () => {
+    for (const [s, name] of [["l", "left"], ["r", "right"]] as const) {
+      const hb = bone(seatedSkel, `${name} hip bone`);
+      const hv = seatedSkel.positions.slice(hb.v0 * 3, (hb.v0 + hb.verts) * 3);
+      for (const [stem, official] of [["tensor_fasciae_latae", 3.7], ["iliotibial_tract", 4.7]] as const) {
+        const e = itbOut.catalog.find((c) => c.id === `${stem}_${s}`)!;
+        let ytop = -Infinity;
+        for (let i = 0; i < e.verts; i++) ytop = Math.max(ytop, itbOut.positions[(e.v0 + i) * 3 + 1]!);
+        const d: number[] = [];
+        for (let i = 0; i < e.verts; i++) {
+          const o = (e.v0 + i) * 3;
+          if (itbOut.positions[o + 1]! < ytop - 0.015) continue;
+          let b = Infinity;
+          for (let k = 0; k < hv.length; k += 3) b = Math.min(b, (hv[k]! - itbOut.positions[o]!) ** 2 + (hv[k + 1]! - itbOut.positions[o + 1]!) ** 2 + (hv[k + 2]! - itbOut.positions[o + 2]!) ** 2);
+          d.push(Math.sqrt(b) * 1000);
+        }
+        d.sort((a, b) => a - b);
+        const med = d[d.length >> 1]!;
+        assert.ok(med <= official + 3, `${e.id}: top-band median ${med.toFixed(1)} mm from the hip bone`);
+      }
+    }
+  });
+
   for (const [side, name, sgn] of [["L", "left", 1], ["R", "right", -1]] as const) {
     it(`${name}: covers the trochanter by the official >= 8 mm, lateral reach in the official 70-74 mm`, () => {
       const head = legs.hip!.seat[side].target;
