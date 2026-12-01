@@ -405,9 +405,10 @@ export const UNTANGLE_MOVED_M = 1e-4;
 /**
  * Relax the fold-overs the seat made in one sheet, as for the breast fold (1ca0c32): only faces
  * inverted now and touching a vertex the seat moved; their vertices plus one ring take the mean of
- * their neighbours (half step) a few times per round, re-checked each round; never past the skin.
+ * their neighbours (half step) a few times per round, re-checked each round; never past the skin,
+ * and (with `floor`) never back behind the wall the lift cleared.
  */
-export function untangleSheet(positions: Float32Array, d: MusclesData, e: MusclesData["catalog"][number], input: ArrayLike<number>, front: (x: number, y: number) => number): [number, number] {
+export function untangleSheet(positions: Float32Array, d: MusclesData, e: MusclesData["catalog"][number], input: ArrayLike<number>, front: (x: number, y: number) => number, floor?: (x: number, y: number) => number): [number, number] {
   const I = d.indices, n = e.verts, nb: number[][] = Array.from({ length: n }, () => []);
   for (let f = 0; f < e.indices / 3; f++) for (let k = 0; k < 3; k++) {
     const a = I[e.i0 + f * 3 + k]!, b = I[e.i0 + f * 3 + (k + 1) % 3]!;
@@ -433,7 +434,8 @@ export function untangleSheet(positions: Float32Array, d: MusclesData, e: Muscle
       pv.forEach((v, j) => {
         const g = (e.v0 + v) * 3;
         for (let c = 0; c < 3; c++) positions[g + c] = 0.5 * positions[g + c]! + 0.5 * mean[j * 3 + c]!;
-        const f = front(positions[g]!, positions[g + 1]!);
+        const f = front(positions[g]!, positions[g + 1]!), w = floor ? floor(positions[g]!, positions[g + 1]!) : NaN;
+        if (Number.isFinite(w) && positions[g + 2]! < w) positions[g + 2] = w;
         if (Number.isFinite(f) && positions[g + 2]! > f - SKIN_CLEARANCE_M) positions[g + 2] = f - SKIN_CLEARANCE_M;
       });
     }
@@ -517,7 +519,16 @@ export function seatPectoralsOnChestWall(input: MusclesData, bones: SkeletonData
   // Fold-overs the lift and thinning made, relaxed; then the clearance pass again (it only adds
   // where a relaxed line fell short) and a last relaxation of what that pass turned over.
   const folds: Record<string, [number, number]> = {};
-  const untangle = (ids: string[]) => { for (const id of ids) { const e = muscles.catalog.find((m) => m.id === id); if (e) { const r = untangleSheet(positions, cur, e, input.positions, frontSmooth); folds[id] = [folds[id]?.[0] ?? r[0], r[1]]; } } };
+  // Pec major's relaxed vertices stay in front of the wall + minors it was lifted over (front-most
+  // of the nearest line and its 4 neighbours, so the faces between them clear it too).
+  const pecW = frontLines([...wallMeshes, ...minors]);
+  const pecFloor = (x: number, y: number) => {
+    const i = Math.round(x / s), j = Math.round(y / s);
+    let w = -Infinity;
+    for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) { const z = pecW.get(key(i + a, j + b)); if (z !== undefined) w = Math.max(w, z); }
+    return Number.isFinite(w) ? w + PEC_CLEARANCE_M + PEC_MARGIN_M : NaN;
+  };
+  const untangle = (ids: string[]) => { for (const id of ids) { const e = muscles.catalog.find((m) => m.id === id); if (e) { const r = untangleSheet(positions, cur, e, input.positions, frontSmooth, PEC_MAJOR.includes(id) ? pecFloor : undefined); folds[id] = [folds[id]?.[0] ?? r[0], r[1]]; } } };
   untangle([...PEC_MAJOR, ...MARGIN_SHEETS]);
   lift(PEC_MAJOR, minors);
   lift(MARGIN_SHEETS, [], cartSternum, MARGIN_SIGMA_M);
