@@ -18,7 +18,7 @@
  * strand-broken alpha fade over HAIRLINE_SOFT_M (see "contour" below). No
  * strands, texels or alpha values are invented.
  */
-import type * as THREE from "three";
+import * as THREE from "three";
 import type { MakeHumanSkinData } from "./mh-skin.ts";
 
 /** Midline drop of the cap front (m). */
@@ -161,7 +161,11 @@ export function lowerHairFront(hair: Float32Array, skin: MakeHumanSkinData): Flo
  * at HAIRLINE_CONTOUR_N nodes. C is the lower envelope of the (lowered) front
  * hair, made symmetric, smoothed (HAIRLINE_SMOOTH_PASSES × [¼ ½ ¼]) and set
  * HAIRLINE_CONTOUR_DROP_M lower; it runs from the forehead through the
- * temples into the sideburns (max kink 18°, tested ≤ 25°). Per azimuth a
+ * temples, down in front of the ear, over its top and down behind it to
+ * ±120° (r6; was ±80°, which left the raw card step above the ear). On the
+ * sides (past HAIRLINE_SIDE_FROM) the envelope is the cards' common edge
+ * (medians drop lone sideburn tips and gaps) and is smoothed harder; max
+ * kink 17.5°, tested ≤ 25° over the whole loop. Per azimuth a
  * monotone remap packs the card ends between C's raw lower and a smoothed
  * upper envelope into [C, C + HAIRLINE_PACK_M] (within HAIRLINE_SNAP_MAX_M),
  * the rows above follow over HAIRLINE_SNAP_FALLOFF_M, so no card outline sits
@@ -171,9 +175,12 @@ export function lowerHairFront(hair: Float32Array, skin: MakeHumanSkinData): Flo
  * strand pattern (its luminance, p10–p90 over the front cap), so strands end
  * at different heights. Nothing is added: same texture, same cards.
  */
-export const HAIRLINE_THETA_MAX = (80 * Math.PI) / 180;
-export const HAIRLINE_CONTOUR_N = 49;
+export const HAIRLINE_THETA_MAX = (120 * Math.PI) / 180;
+export const HAIRLINE_CONTOUR_N = 73;
 export const HAIRLINE_SMOOTH_PASSES = 10;
+/** Extra smoothing past this azimuth (rad), weighted in over 20°. */
+export const HAIRLINE_SIDE_FROM = (55 * Math.PI) / 180;
+export const HAIRLINE_SIDE_PASSES = 12;
 export const HAIRLINE_CONTOUR_DROP_M = 0.002;
 export const HAIRLINE_SNAP_MAX_M = 0.025;
 export const HAIRLINE_SNAP_FALLOFF_M = 0.05;
@@ -225,18 +232,39 @@ export function contourPhi(c: HairlineContour, theta: number): number {
 export function hairlineContour(hair: ArrayLike<number>, skin: MakeHumanSkinData): HairlineContour {
   const centre = headCentre(skin);
   const N = HAIRLINE_CONTOUR_N, TH = HAIRLINE_THETA_MAX, D = (2 * TH) / (N - 1);
-  const env = new Array<number>(N).fill(Infinity);
+  // Lower envelope per node: over ±1 node (forehead, as accepted in dc19926)
+  // and over the node's own bin only (sides).
+  const envWide = new Array<number>(N).fill(Infinity);
+  const envOwn = new Array<number>(N).fill(Infinity);
   let rSum = 0, rN = 0;
   for (let i = 0; i < hair.length; i += 3) {
     const [th, ph, r] = scalpAngles(centre, hair[i], hair[i + 1], hair[i + 2]);
     if (Math.abs(th) > TH + D || r > 0.13) continue;
     const k0 = (th + TH) / D;
-    for (let k = Math.floor(k0 - 1); k <= Math.ceil(k0 + 1); k++) if (k >= 0 && k < N && ph < env[k]) env[k] = ph;
+    for (let k = Math.floor(k0 - 1); k <= Math.ceil(k0 + 1); k++) if (k >= 0 && k < N && ph < envWide[k]) envWide[k] = ph;
+    const ko = Math.round(k0);
+    if (ko >= 0 && ko < N && ph < envOwn[ko]) envOwn[ko] = ph;
     rSum += r; rN++;
   }
-  for (let k = 0; k < N; k++) if (!Number.isFinite(env[k])) env[k] = env[N - 1 - k];
+  const fill = (a: number[]) => { for (let k = 0; k < N; k++) if (!Number.isFinite(a[k])) a[k] = a[N - 1 - k]; };
+  fill(envWide); fill(envOwn);
+  const wSide = (k: number) => ss(HAIRLINE_SIDE_FROM, HAIRLINE_SIDE_FROM + 0.35, Math.abs(-TH + k * D));
+  // Sides: a median of 3 (then of 5) drops single cards that hang lower
+  // (sideburn tips) or gaps between cards, so the line runs along the cards'
+  // common edge: in front of the ear, over it, behind it.
+  const med = (a: number[], h: number) => a.map((_, k) => {
+    const w: number[] = [];
+    for (let j = k - h; j <= k + h; j++) w.push(a[Math.min(N - 1, Math.max(0, j))]);
+    w.sort((x, y) => x - y);
+    return w[h];
+  });
+  const side = med(med(envOwn, 1), 2);
+  const env = envWide.map((v, k) => v + wSide(k) * (side[k] - v));
   let e = env.map((v, k) => (v + env[N - 1 - k]) / 2);
   for (let p = 0; p < HAIRLINE_SMOOTH_PASSES; p++) e = e.map((v, k) => (e[Math.max(0, k - 1)] + 2 * v + e[Math.min(N - 1, k + 1)]) / 4);
+  // Extra smoothing over the temple → ear → nape stretch; ends extrapolate.
+  const at = (a: number[], k: number) => (k < 0 ? 2 * a[0] - a[-k] : k >= N ? 2 * a[N - 1] - a[2 * (N - 1) - k] : a[k]);
+  for (let p = 0; p < HAIRLINE_SIDE_PASSES; p++) e = e.map((v, k) => v + wSide(k) * ((at(e, k - 1) + 2 * v + at(e, k + 1)) / 4 - v));
   const r = rN ? rSum / rN : 0.1;
   return { centre, phi: Float32Array.from(e, (v) => v - HAIRLINE_CONTOUR_DROP_M / r), thetaMax: TH };
 }
@@ -403,4 +431,13 @@ export function patchHairlineFade(mat: THREE.Material, c: HairlineContour): void
   const key = mat.customProgramCacheKey.bind(mat);
   mat.customProgramCacheKey = () => key() + "|hairlineContour";
   mat.needsUpdate = true;
+}
+
+/** Shadow-map depth material for the hair with the same contour fade: three
+ *  copies the hair's map, alphaTest and side onto it per draw, so the shadow
+ *  thins out with the visible hair instead of keeping the cut card edges. */
+export function hairlineDepthMaterial(c: HairlineContour): THREE.MeshDepthMaterial {
+  const m = new THREE.MeshDepthMaterial();
+  patchHairlineFade(m, c);
+  return m;
 }

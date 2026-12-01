@@ -70,7 +70,7 @@ import type { MakeHumanSkinData } from "@/model/mh-skin";
 import type { OrgansData } from "@/model/hra-organs";
 import { isDefaultMuscleVisible } from "@/model/muscle-layers.ts";
 import { bodySkinTextureVisible, createHeadBackdropMaterial, createHeadCoat, headBackdropActive, headCoatActive, headCoatClipUniform, headCoatOverlayVisible, headCraniumHiddenByCoat, prepareHeadCoatClip, headProxiesVisible, shadeCoatHairline, type HeadCoatHandle } from "@/model/head-neck-display";
-import { hairlineContour, lowerHairFront, patchHairlineFade, snapCardsToContour, type HairlineContour } from "@/model/hairline";
+import { hairlineContour, hairlineDepthMaterial, lowerHairFront, patchHairlineFade, snapCardsToContour, type HairlineContour } from "@/model/hairline";
 import { attachHeadProxies, loadHeadProxies, type HeadProxyHandle } from "@/model/mh-head-proxies";
 import { createSkinTextureOverlay, loadSkinTexture, type SkinTextureOverlay } from "@/model/mh-skin-texture";
 import { attachNeckAirway, loadNeckAirway, neckAirwayVisible, type NeckAirwayHandle } from "@/model/neck-airway";
@@ -1349,7 +1349,10 @@ export function MannequinView() {
               });
               headProxies = attachHeadProxies(skinned, fitted);
               const hair = headProxies.meshes.find((m) => m.name === "mh-hair");
-              if (contour) for (const m of headProxies.meshes) if (m.name.startsWith("mh-hair")) patchHairlineFade(m.material as THREE.Material, contour);
+              if (contour) for (const m of headProxies.meshes) if (m.name.startsWith("mh-hair")) {
+                patchHairlineFade(m.material as THREE.Material, contour);
+                if (m.castShadow) m.customDepthMaterial = hairlineDepthMaterial(contour);
+              }
               shadeCoatHairline(headCoat, skinned, hair);
               shadeCoatHairline(bodyTexture, skinned, hair);
             })

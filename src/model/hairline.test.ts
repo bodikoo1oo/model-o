@@ -22,6 +22,7 @@ import {
   contourPhi,
   hairCards,
   hairlineContour,
+  hairlineDepthMaterial,
   hairlineDrop,
   lowerHairFront,
   patchHairlineFade,
@@ -117,17 +118,37 @@ describe("front hairline", () => {
     assert.equal(contour.phi.length % 2, 1);
     for (let i = 0; i < contour.phi.length; i++) assert.ok(Math.abs(contour.phi[i] - contour.phi[contour.phi.length - 1 - i]) < 1e-9, "symmetric");
   });
-  it("the temples run smoothly down into the sideburn (no step)", () => {
-    const n = contour.phi.length, mid = (n - 1) / 2;
-    // Descends from the forehead to the temple ends.
-    assert.ok(contour.phi[0] < contour.phi[mid] - 0.3, `temple ${contour.phi[0]} vs mid ${contour.phi[mid]}`);
-    // No step: the per-node rise changes by < 1.5 mm of scalp arc between
-    // neighbouring segments (a step would be one large jump among small ones).
+  it("the loop runs on past the temples to behind the ear (±120°) with no kink > 25° there either", () => {
+    assert.ok(Math.abs(HAIRLINE_THETA_MAX - (120 * Math.PI) / 180) < 1e-9);
+    const n = contour.phi.length, D = (2 * contour.thetaMax) / (n - 1);
+    // Only the extended zone (|θ| ≥ 74°): temple → in front of the ear → over it → behind it.
+    const pts: [number, number][] = [];
+    for (let k = 0; k < n; k++) {
+      const th = -contour.thetaMax + k * D;
+      if (th >= (74 * Math.PI) / 180) pts.push([0.1 * Math.cos(contour.phi[k]) * th, 0.1 * contour.phi[k]]);
+    }
+    assert.ok(pts.length >= 14, `nodes ${pts.length}`);
+    let worst = 0;
+    for (let k = 1; k < pts.length - 1; k++) {
+      const a1 = Math.atan2(pts[k][1] - pts[k - 1][1], pts[k][0] - pts[k - 1][0]);
+      const a2 = Math.atan2(pts[k + 1][1] - pts[k][1], pts[k + 1][0] - pts[k][0]);
+      worst = Math.max(worst, (Math.abs(a2 - a1) * 180) / Math.PI);
+    }
+    assert.ok(worst <= 25, `extended-zone kink ${worst}°`);
+  });
+  it("temple → ear → nape is one smooth arc: down in front of the ear, over its top, down behind it", () => {
+    const deg = (d: number) => contourPhi(contour, (d * Math.PI) / 180);
+    // Forehead well above the temple; the ear top (skin y ≈ 1.525 m, θ ≈ 88–107°)
+    // is crossed a little higher than in front of / behind the ear.
+    assert.ok(deg(0) - deg(70) > 0.5, `forehead ${deg(0)} temple ${deg(70)}`);
+    assert.ok(deg(95) > deg(72) && deg(95) > deg(118), `over the ear ${deg(95)} vs ${deg(72)} / ${deg(118)}`);
+    assert.ok(contour.centre[1] + 0.1 * Math.sin(deg(95)) < 1.525, "the line meets the hair on top of the ear, not above it");
+    // No step: the per-node rise changes by < 1.5 mm between neighbouring segments.
+    const n = contour.phi.length;
     for (let i = 2; i < n; i++) {
       const d2 = 0.1 * Math.abs(contour.phi[i] - 2 * contour.phi[i - 1] + contour.phi[i - 2]);
       assert.ok(d2 < 0.0015, `step at ${i}: ${d2}`);
     }
-    assert.ok(Math.abs(HAIRLINE_THETA_MAX - (80 * Math.PI) / 180) < 1e-9);
   });
   it("card ends that sat just above the contour are packed onto it (no stepped card outlines in the fade)", () => {
     const was = cardEnds(lowered), now = cardEnds(after);
@@ -152,5 +173,19 @@ describe("front hairline", () => {
     assert.match(shader.fragmentShader, /sampledDiffuseColor/);
     assert.match(shader.vertexShader, /vHairRest = position/);
     assert.equal((shader.uniforms.uHairPhi.value as number[]).length, contour.phi.length);
+    // The whole extended loop fades; at its ends the fade eases out over 0.25 rad (no cliff).
+    assert.match(shader.fragmentShader, new RegExp(`smoothstep\\(${(HAIRLINE_THETA_MAX - 0.25).toFixed(5)}, ${HAIRLINE_THETA_MAX.toFixed(5)}`));
+  });
+  it("the hair shadow uses the same faded alpha (custom depth material)", () => {
+    const m = hairlineDepthMaterial(contour);
+    assert.ok(m instanceof THREE.MeshDepthMaterial);
+    const shader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: THREE.ShaderLib.depth.vertexShader,
+      fragmentShader: THREE.ShaderLib.depth.fragmentShader,
+    };
+    m.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+    assert.match(shader.fragmentShader, /diffuseColor\.a \*= mix\(1\.0, keep, side\)/);
+    assert.match(shader.vertexShader, /vHairRest = position/);
   });
 });

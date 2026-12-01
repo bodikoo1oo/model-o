@@ -221,11 +221,13 @@ Display-only adjustments (documented, not tissue):
   ≥ 1.5 mm). The cap is many overlapping cards, so the lowered edge read as
   a zigzag of card ends; the visible hairline is now one smooth contour on
   the scalp (lower envelope of the front hair, symmetric, smoothed, 2 mm
-  lower; forehead → temples → sideburns, max kink 18°, tested ≤ 25°), with
+  lower; forehead → temples → in front of, over and behind the ear to ±120°,
+  max kink 17.5°, tested ≤ 25°), with
   the card ends packed onto it by a monotone per-azimuth remap. The official
   strand alpha is multiplied per fragment by a 22 mm fade above that contour,
   broken up by the official diffuse texture's own luminance (strand pattern),
-  so strands end at different heights; dense hair from ≈ 5–6 cm of forehead
+  so strands end at different heights, easing out over the last 0.25 rad of
+  the loop; the hair's shadow uses the same alpha; dense hair from ≈ 5–6 cm of forehead
   arc above the brow ridge. No new strands, texels or alpha values. Display
   target, not a measurement.
 
