@@ -1490,7 +1490,7 @@ export function MannequinView() {
             // Ghost skin fades to a faint rim where no subcutis is drawn under it.
             if (bodySkin) setBareSkin(bodySkin.mesh.geometry, bareSkinWeights(derived.regions, mhSkinData.indices));
             assignFatMaterial(derivedHandle.meshes, fatMat);
-            const legBacking = attachLegSkinBacking(scene, skinJoints, buildLegSkinBacking(mhSkinData, derived.thickness));
+            const legBacking = attachLegSkinBacking(scene, skinJoints, buildLegSkinBacking(mhSkinData, derived.cover.map((c) => (c >= 0.5 ? 1 : 0))));
             const derivedDispose = derivedHandle.dispose;
             derivedHandle.dispose = () => {
               derivedDispose();

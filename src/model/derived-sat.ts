@@ -56,6 +56,8 @@ export const LEWANDOWSKI_PECTORAL_SAT_M = 0.0075;
 export const LEWANDOWSKI_MIDAXILLARY_SAT_M = 0.0085;
 
 export const SAT_CLEARANCE_M = 0.002;
+/** Relaxation passes of the coverage field whose 0.5 iso-line clips the sheet edge. */
+export const SAT_EDGE_RELAX_PASSES = 2;
 const OUTER_INSET_M = 0.0006;
 const MIN_THICK_M = 0.0008;
 const HASH_CELL = 0.008;
@@ -444,6 +446,8 @@ export type DerivedSatMesh = {
   caps: Float32Array;
   /** Per source-skin-vertex realized thickness (metres). */
   thickness: Float32Array;
+  /** Per source-skin-vertex relaxed coverage (≥ 0.5: under the drawn outer sheet). */
+  cover: Float32Array;
   /** Source skin vertex count. */
   skinVerts: number;
 };
@@ -712,66 +716,149 @@ function buildShell(
   }
 
   const tris = Math.floor(skin.indices.length / 3);
+  // Coverage: the outer sheet is drawn wherever the skin has a SAT region,
+  // also where the realized thickness is 0 (muscle or bone at the 2 mm
+  // clearance: sternum, clavicles, spinous processes, scapular spine,
+  // iliac crest). It has no thickness there; it only closes the fat
+  // surface, which had shown those spots as black holes into the body.
+  // Where the region ends (head, forearm, hand, foot: no cited SAT), the
+  // sheet is clipped on the 0.5 iso-line of a relaxed coverage field, so
+  // its edge is a smooth curve instead of the ragged triangle fringe.
+  const cov = new Float32Array(n);
+  for (let i = 0; i < n; i++) cov[i] = regions[i] === "none" ? 0 : 1;
+  smoothScalar(cov, skin.indices as Uint16Array, SAT_EDGE_RELAX_PASSES);
+  const inside = (i: number) => cov[i]! >= 0.5;
+  const ownedOnly = (a: number, b: number, c: number) =>
+    thickness[a]! <= 0 && thickness[b]! <= 0 && thickness[c]! <= 0 &&
+    veneer[a] === 2 && veneer[b] === 2 && veneer[c] === 2;
+
+  // Cut points on edges that cross the iso-line (extra vertices after 2n).
+  const cutOf = new Map<string, number>();
+  const cutA: number[] = [], cutB: number[] = [], cutT: number[] = [];
+  const cutKey = (u: number, v: number) => (u < v ? `${u},${v}` : `${v},${u}`);
+  const cut = (u: number, v: number) => {
+    const k = cutKey(u, v);
+    let id = cutOf.get(k);
+    if (id === undefined) {
+      const lo = u < v ? u : v, hi = u < v ? v : u;
+      const cl = cov[lo]!, ch = cov[hi]!;
+      const t = Math.min(1, Math.max(0, (0.5 - cl) / ((ch - cl) || 1e-9)));
+      id = cutA.length;
+      cutA.push(lo); cutB.push(hi); cutT.push(t);
+      cutOf.set(k, id);
+    }
+    return id;
+  };
+  for (let t = 0; t < tris; t++) {
+    const v = [skin.indices[t * 3]!, skin.indices[t * 3 + 1]!, skin.indices[t * 3 + 2]!];
+    const inn = v.map(inside);
+    const k = inn.filter(Boolean).length;
+    if (k === 0 || k === 3) continue;
+    for (let e = 0; e < 3; e++) if (inn[e] !== inn[(e + 1) % 3]) cut(v[e]!, v[(e + 1) % 3]!);
+  }
+  const m = cutA.length;
+  const O = (i: number) => i; // outer skin vert
+  const I = (i: number) => i + n; // inner skin vert
+  const CO = (c: number) => 2 * n + c; // outer cut vert
+  const CI = (c: number) => 2 * n + m + c; // inner cut vert
+
   const faces: number[] = [];
   const edgeUse = new Map<string, number>();
   const mark = (a: number, b: number) => {
-    const k = a < b ? `${a},${b}` : `${b},${a}`;
+    const k = cutKey(a, b);
     edgeUse.set(k, (edgeUse.get(k) ?? 0) + 1);
   };
-  // Veneer verts (blend ring round official breast fat) draw their outer
-  // sheet even at zero thickness, so it reaches the official outline.
-  // (veneer: 1 = blend ring, 2 = column owned by official tissue; a
-  // triangle between the two is drawn so the sheet tucks one ring over
-  // the official shell's edge, 0.6 mm under skin vs ≥ 1.45 mm for it.)
-  const live = (a: number, b: number, c: number) =>
-    thickness[a]! > 0 || thickness[b]! > 0 || thickness[c]! > 0 ||
-    (veneer[a]! > 0 && veneer[b]! > 0 && veneer[c]! > 0 && (veneer[a] === 1 || veneer[b] === 1 || veneer[c] === 1));
+  const rims: [number, number, number, number][] = [];
+  const pushRim = (ao: number, bo: number, ai: number, bi: number) => {
+    faces.push(ao, bo, bi);
+    faces.push(ao, bi, ai);
+  };
 
   for (let t = 0; t < tris; t++) {
     const a = skin.indices[t * 3]!, b = skin.indices[t * 3 + 1]!, c = skin.indices[t * 3 + 2]!;
-    if (!live(a, b, c)) continue;
-    // Outer (same winding as skin).
-    faces.push(a, b, c);
-    // Inner (flipped, indexed from n).
-    faces.push(a + n, c + n, b + n);
-    mark(a, b); mark(b, c); mark(c, a);
+    const v = [a, b, c];
+    const inn = v.map(inside);
+    const k = inn.filter(Boolean).length;
+    if (k === 0) continue;
+    if (k === 3) {
+      if (ownedOnly(a, b, c)) continue;
+      // Outer (same winding as skin), inner (flipped).
+      faces.push(O(a), O(b), O(c));
+      faces.push(I(a), I(c), I(b));
+      mark(a, b); mark(b, c); mark(c, a);
+      continue;
+    }
+    // Clipped triangle: walk the corners in order, keep the inside part.
+    const outerPoly: number[] = [], innerPoly: number[] = [];
+    let cutPair: number[] = [];
+    for (let e = 0; e < 3; e++) {
+      const u = v[e]!, w = v[(e + 1) % 3]!;
+      if (inn[e]) { outerPoly.push(O(u)); innerPoly.push(I(u)); }
+      if (inn[e] !== inn[(e + 1) % 3]) {
+        const cId = cutOf.get(cutKey(u, w))!;
+        outerPoly.push(CO(cId)); innerPoly.push(CI(cId));
+        cutPair.push(cId);
+      }
+      if (inn[e] && inn[(e + 1) % 3]) mark(u, w);
+    }
+    for (let q = 1; q + 1 < outerPoly.length; q++) {
+      faces.push(outerPoly[0]!, outerPoly[q]!, outerPoly[q + 1]!);
+      faces.push(innerPoly[0]!, innerPoly[q + 1]!, innerPoly[q]!);
+    }
+    // Rim along the cut, wound like the polygon's boundary (p → q).
+    const pIdx = outerPoly.indexOf(CO(cutPair[0]!)), qIdx = outerPoly.indexOf(CO(cutPair[1]!));
+    const [p0, q0] = (qIdx === (pIdx + 1) % outerPoly.length) ? [cutPair[0]!, cutPair[1]!] : [cutPair[1]!, cutPair[0]!];
+    rims.push([CO(p0), CO(q0), CI(p0), CI(q0)]);
+    cutPair = [];
   }
 
   // Rim: original mesh boundary (eyes, mouth) and the zero-thickness
   // frontier, so the shell is watertight-ish.
-  const pushRim = (a: number, b: number) => {
-    faces.push(a, b, b + n);
-    faces.push(a, b + n, a + n);
-  };
   for (let t = 0; t < tris; t++) {
     const a = skin.indices[t * 3]!, b = skin.indices[t * 3 + 1]!, c = skin.indices[t * 3 + 2]!;
-    if (!live(a, b, c)) continue;
+    if (!(inside(a) && inside(b) && inside(c)) || ownedOnly(a, b, c)) continue;
     const e = [
       [a, b],
       [b, c],
       [c, a],
     ] as const;
     for (const [u, v] of e) {
-      const k = u < v ? `${u},${v}` : `${v},${u}`;
-      const boundary = (edgeUse.get(k) ?? 0) === 1;
-      const frontier = (thickness[u]! > 0) !== (thickness[v]! > 0) || (thickness[u]! === 0 && thickness[v]! === 0 && (thickness[a]! + thickness[b]! + thickness[c]!) > 0);
-      if (boundary) pushRim(u, v);
-      else if ((thickness[u]! > 0) !== (thickness[v]! > 0)) pushRim(u, v);
-      void frontier;
+      const boundary = (edgeUse.get(cutKey(u, v)) ?? 0) === 1;
+      // Thickness-0 ↔ >0 edges need no wall now: the outer sheet is
+      // continuous over them (a wall there drew dark slivers on the sternum).
+      if (boundary) pushRim(O(u), O(v), I(u), I(v));
     }
   }
+  for (const [ao, bo, ai, bi] of rims) pushRim(ao, bo, ai, bi);
 
-  const positions = new Float32Array(n * 2 * 3);
+  const total = 2 * n + 2 * m;
+  const positions = new Float32Array(total * 3);
   positions.set(outer, 0);
   positions.set(inner, n * 3);
+  const skinIndex = new Uint8Array(total * 4);
+  const skinWeight = new Float32Array(total * 4);
+  skinIndex.set(skin.skinIndex, 0);
+  skinIndex.set(skin.skinIndex, n * 4);
+  skinWeight.set(skin.skinWeight, 0);
+  skinWeight.set(skin.skinWeight, n * 4);
+  for (let c = 0; c < m; c++) {
+    const lo = cutA[c]!, hi = cutB[c]!, t = cutT[c]!;
+    for (let k = 0; k < 3; k++) {
+      positions[CO(c) * 3 + k] = outer[lo * 3 + k]! + (outer[hi * 3 + k]! - outer[lo * 3 + k]!) * t;
+      positions[CI(c) * 3 + k] = inner[lo * 3 + k]! + (inner[hi * 3 + k]! - inner[lo * 3 + k]!) * t;
+    }
+    // Skin weights of the covered end (no 4-influence merge needed).
+    const src = inside(lo) ? lo : hi;
+    for (const dst of [CO(c), CI(c)]) {
+      for (let k = 0; k < 4; k++) {
+        skinIndex[dst * 4 + k] = skin.skinIndex[src * 4 + k]!;
+        skinWeight[dst * 4 + k] = skin.skinWeight[src * 4 + k]!;
+      }
+    }
+  }
   const normals = new Float32Array(positions.length);
-  // Temporary 16-bit-or-32 for normal accumulate: use the final index array.
   const indices = Uint32Array.from(faces);
-  // computeVertexNormals-like, but inner/outer already have intended offset.
-  const tmpIdx = new Uint16Array(0);
-  void tmpIdx;
   const acc = normals;
-  acc.fill(0);
   for (let t = 0; t < faces.length; t += 3) {
     const a = faces[t]!, b = faces[t + 1]!, c = faces[t + 2]!;
     const ax = positions[a * 3]!, ay = positions[a * 3 + 1]!, az = positions[a * 3 + 2]!;
@@ -784,19 +871,21 @@ function buildShell(
     acc[b * 3] += nx; acc[b * 3 + 1] += ny; acc[b * 3 + 2] += nz;
     acc[c * 3] += nx; acc[c * 3 + 1] += ny; acc[c * 3 + 2] += nz;
   }
+  // Outer and cut verts take the skin's own outward normal direction
+  // (smooth shading over the zero-thickness parts, no rim-wall bleed).
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) acc[i * 3 + k] = nrm[i * 3 + k]!;
+  }
+  for (let c = 0; c < m; c++) {
+    const lo = cutA[c]!, hi = cutB[c]!, t = cutT[c]!;
+    for (let k = 0; k < 3; k++) acc[CO(c) * 3 + k] = nrm[lo * 3 + k]! + (nrm[hi * 3 + k]! - nrm[lo * 3 + k]!) * t;
+  }
   const vn = acc.length / 3;
   for (let i = 0; i < vn; i++) {
     const s = i * 3;
     const l = Math.hypot(acc[s]!, acc[s + 1]!, acc[s + 2]!) || 1;
     acc[s]! /= l; acc[s + 1]! /= l; acc[s + 2]! /= l;
   }
-
-  const skinIndex = new Uint8Array(n * 2 * 4);
-  const skinWeight = new Float32Array(n * 2 * 4);
-  skinIndex.set(skin.skinIndex, 0);
-  skinIndex.set(skin.skinIndex, n * 4);
-  skinWeight.set(skin.skinWeight, 0);
-  skinWeight.set(skin.skinWeight, n * 4);
 
   return {
     positions,
@@ -807,6 +896,7 @@ function buildShell(
     regions,
     caps,
     thickness,
+    cover: cov,
     skinVerts: n,
   };
 }
