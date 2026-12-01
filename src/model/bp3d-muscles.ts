@@ -9,6 +9,7 @@ import { SKIN_BONES, type SkinBoneName, type SkinJoints } from "./body-skin.ts";
 import { perryActivation } from "./muscle-activation.ts";
 import { isSuperficialDissection } from "./muscle-layers.ts";
 import { refineMuscleSurface } from "./muscle-refine.ts";
+import { fasciaEdgeColors } from "./fascia-edge.ts";
 
 export const BP3D_MUSCLES_URL = "/muscles/muscles.bin";
 export const BP3D_MUSCLES_META_URL = "/muscles/muscles.meta.json";
@@ -197,9 +198,15 @@ export function isTendonOrAponeurosis(catalogId: string, id = ""): boolean {
   return s.includes("tendon") || s.includes("aponeuros") || s.includes("tendo");
 }
 
-/** Fascial sheets (official BP3D iliotibial tract) in a muted fascia tone, as the linea alba. */
-const FASCIA = 0x9c766c;
-const FASCIA_ACTIVE = 0xac867c;
+/** Fascial sheets (official BP3D iliotibial tract): the linea alba's muted
+ *  tone (0x9c766c, trunk commit 1723457) taken a step toward the muscle so
+ *  it reads as fascia over muscle, not a pale strip. */
+const FASCIA = 0x8f675e;
+const FASCIA_ACTIVE = 0x9c766c;
+export const FASCIA_OPACITY = 0.8;
+export function isFascialSheet(catalogId: string, id = ""): boolean {
+  return `${catalogId} ${id}`.includes("iliotibial");
+}
 
 function hash32(s: string): number {
   let h = 2166136261;
@@ -209,7 +216,7 @@ function hash32(s: string): number {
 
 /** Subtle per-muscle hue/lightness shift (±8°, ±3% L) so neighbouring bellies separate. */
 export function muscleRestHex(catalogId: string, id: string): { rest: number; active: number } {
-  if (`${catalogId} ${id}`.includes("iliotibial")) return { rest: FASCIA, active: FASCIA_ACTIVE };
+  if (isFascialSheet(catalogId, id)) return { rest: FASCIA, active: FASCIA_ACTIVE };
   if (isTendonOrAponeurosis(catalogId, id)) return { rest: TENDON, active: TENDON_ACTIVE };
   const u = hash32(id || catalogId);
   const dHue = ((u % 2101) / 2100 - 0.5) * (8 / 360);
@@ -230,7 +237,8 @@ export function createMuscleMaterial(catalogId = "", id = ""): THREE.MeshPhysica
   const superficial = isSuperficialDissection(id, undefined);
   // the iliotibial tract lies on vastus lateralis / TFL (3 mm official
   // gap): its own offset unit, so near-ties never flicker against them
-  const unit = `${catalogId} ${id}`.includes("iliotibial") ? 0 : 1 + (hash32(id) % 3);
+  const fascia = isFascialSheet(catalogId, id);
+  const unit = fascia ? 0 : 1 + (hash32(id) % 3);
   const mat = new THREE.MeshPhysicalMaterial({
     color: rest,
     roughness: tendon ? 0.35 : 0.5,
@@ -251,6 +259,14 @@ export function createMuscleMaterial(catalogId = "", id = ""): THREE.MeshPhysica
     anisotropy: tendon ? 0.15 : 0.45,
     anisotropyRotation: 0,
   });
+  if (fascia) {
+    // matte, translucent fascia like the linea alba (roughness 0.7,
+    // opacity 0.8, no clearcoat); rim faded to muscle via vertex colours
+    mat.roughness = 0.7; mat.sheen = 0.12; mat.sheenColor.setHex(0xb49a90); mat.sheenRoughness = 0.7;
+    mat.clearcoat = 0; mat.specularIntensity = 0.1; mat.anisotropy = 0;
+    mat.transparent = true; mat.opacity = FASCIA_OPACITY; mat.depthWrite = true;
+    mat.vertexColors = true;
+  }
   mat.userData.restHex = rest;
   mat.userData.activeHex = active;
   return mat;
@@ -414,6 +430,10 @@ export function attachBodyPartsMuscles(
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setIndex(new THREE.BufferAttribute(src ? src.indices : idx.slice(), 1));
     geo.computeVertexNormals();
+    if (isFascialSheet(muscle.catalogId, muscle.id)) {
+      const { colors } = fasciaEdgeColors(pos, geo.index!.array, FASCIA, REST);
+      geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    }
     setFiberAttributes(geo);
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
