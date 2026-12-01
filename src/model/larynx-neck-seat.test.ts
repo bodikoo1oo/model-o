@@ -1,0 +1,221 @@
+/**
+ * Larynx and neck leftovers after the neck shell seat (ANSUR neck girth):
+ *  1. intrinsic laryngeal muscles carried with the thyroid cartilage
+ *     (official BP3D relation restored, larynx-intrinsic-seat.ts);
+ *  2. platysma on its own subcutaneous seat 1.5 mm under the skin;
+ *  3. infrahyoid straps keep their place on the larynx;
+ *  4. the C2–C3 posterior body-line step is faded across C1–C3.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { loadMakeHumanSkin, type MakeHumanSkinData } from "./mh-skin.ts";
+import { loadHraFat } from "./hra-fat.ts";
+import { wrapSkinOverOfficialBreast } from "./breast-envelope.ts";
+import { fairHipStep } from "./hip-fairing.ts";
+import { softenPelvicNormals } from "./skin-shading.ts";
+import { loadBodyPartsSkeleton, type SkeletonData } from "./bp3d-bones.ts";
+import { loadOfficialHandBones, withOfficialHandBones } from "./official-hand-bones.ts";
+import { seatLegSkeleton, loadLegSidecars, reseatLegMuscles } from "./leg-seat-pipeline.ts";
+import { computeArmChainSeat, applyArmChainSeatToSkeleton } from "./arm-chain-seat.ts";
+import { computeFingerSeat, applyFingerSeatToSkeleton } from "./finger-seat.ts";
+import {
+  computeSpineSeat, applySpineSeatToSkeleton, applySpineSeatToMuscles, capLarynxInsideSkin,
+  bodyBackAtEnd, skinRayIndex, skinFrontBehind, type SpineSeat,
+} from "./spine-seat.ts";
+import { midSlice } from "./spine-chain.ts";
+import { loadHeadFollow, followHeadMuscles, followLaryngealCartilage, wrapLarynxWithInfrahyoids, INTRINSIC_LARYNX_RE } from "./head-follow.ts";
+import { INTRINSIC_LARYNX_SEAT } from "./larynx-intrinsic-seat.ts";
+import { loadBp3dCartilage } from "./bp3d-cartilage.ts";
+import { loadBodyPartsMuscles, type MusclesData } from "./bp3d-muscles.ts";
+import type { OrgansData } from "./hra-organs.ts";
+import { PLATYSMA_DEPTH_M, skinDepthSampler } from "./neck-girth-field.ts";
+
+const PUB = join(dirname(fileURLToPath(import.meta.url)), "../../public");
+
+function each(d: MusclesData | OrgansData, re: RegExp, f: (x: number, y: number, z: number, id: string, i: number) => void) {
+  for (const m of d.catalog) {
+    if (!re.test(m.id)) continue;
+    for (let i = 0; i < m.verts; i++) { const s = (m.v0 + i) * 3; f(d.positions[s], d.positions[s + 1], d.positions[s + 2], m.id, i); }
+  }
+}
+
+describe("larynx and neck layers after the neck shell seat", () => {
+  const realFetch = globalThis.fetch;
+  let skin: MakeHumanSkinData, raw: MusclesData, muscles: MusclesData, cart: OrgansData, packedCart: OrgansData;
+  let bones0: SkeletonData, bones: SkeletonData, seat: SpineSeat;
+  before(async () => {
+    globalThis.fetch = (async (u: string | URL) => {
+      const b = readFileSync(PUB + String(u).split("?")[0]);
+      return { ok: true, status: 200, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), json: async () => JSON.parse(b.toString("utf8")), text: async () => b.toString("utf8") };
+    }) as unknown as typeof fetch;
+    try {
+      const fat = await loadHraFat();
+      skin = softenPelvicNormals(fairHipStep(wrapSkinOverOfficialBreast(await loadMakeHumanSkin(), fat).skin).skin);
+      const side = await loadLegSidecars();
+      const legSeated = seatLegSkeleton(skin, await loadBodyPartsSkeleton(), side.fibula, side.reseat, side.chain, side.hip);
+      const withHands = withOfficialHandBones(legSeated.skeleton, await loadOfficialHandBones());
+      const arm = computeArmChainSeat(skin, withHands);
+      const chained = applyArmChainSeatToSkeleton(withHands, arm);
+      bones0 = applyFingerSeatToSkeleton(chained, computeFingerSeat(skin, chained, arm));
+      seat = computeSpineSeat(skin, bones0);
+      bones = applySpineSeatToSkeleton(bones0, seat);
+      const follow = await loadHeadFollow();
+      raw = await loadBodyPartsMuscles();
+      const followed = applySpineSeatToMuscles(followHeadMuscles(reseatLegMuscles(raw, legSeated.legs), follow), seat);
+      packedCart = await loadBp3dCartilage();
+      cart = capLarynxInsideSkin(followLaryngealCartilage(packedCart, bones, follow, skin), skin, seat).data;
+      muscles = wrapLarynxWithInfrahyoids(followed, cart, raw, packedCart, skin);
+    } finally { globalThis.fetch = realFetch; }
+  });
+
+  it("intrinsic laryngeal muscles: official relation to the thyroid cartilage restored (ICP < 1 mm), inside the larynx and the skin", () => {
+    for (const [id, s] of Object.entries(INTRINSIC_LARYNX_SEAT)) {
+      assert.match(id, INTRINSIC_LARYNX_RE);
+      assert.ok(s.icp_mean_mm < 0.5 && s.icp_max_mm < 1, `${id} ICP ${s.icp_mean_mm}/${s.icp_max_mm} mm`);
+    }
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    each(cart, /^(thyroid_cartilage|cricoid_cartilage|arytenoid_cartilage|epiglottis)/, (x, y, z) => {
+      [x, y, z].forEach((v, d) => { lo[d] = Math.min(lo[d], v); hi[d] = Math.max(hi[d], v); });
+    });
+    const ix = skinRayIndex(skin, 0.05, 1.3, 1.52);
+    let n = 0, outBox = 0, outSkin = 0, worst = 0;
+    each(muscles, INTRINSIC_LARYNX_RE, (x, y, z, _id, i) => {
+      n++;
+      if ([x, y, z].some((v, d) => v < lo[d] - 0.003 || v > hi[d] + 0.003)) outBox++;
+      if (i % 3) return;
+      const h = skinFrontBehind(ix, x + 0.0003, y);
+      if (h.front == null || h.back == null) { outSkin++; return; }
+      const o = Math.max(z - h.front, h.back - z);
+      if (o > 0) { outSkin++; worst = Math.max(worst, o); }
+    });
+    assert.ok(n > 1000, `intrinsic verts ${n}`);
+    assert.equal(outBox, 0, `${outBox}/${n} intrinsic verts outside the cartilage box + 3 mm`);
+    assert.equal(outSkin, 0, `${outSkin} intrinsic verts outside the skin (worst ${(worst * 1000).toFixed(1)} mm)`);
+  });
+
+  it("platysma sits 1.5 mm under the skin: nothing outside (≥ 0.5 mm), outer face 1.5 ± 0.5 mm, no folds", () => {
+    const depth = skinDepthSampler(skin, 1.15, 1.62);
+    const d: number[] = [];
+    each(muscles, /^platysma(_|$)/, (x, y, z) => { const v = depth(x, y, z); if (v != null) { d.push(v); } });
+    assert.ok(d.length > 5000, `platysma sampled ${d.length}`);
+    d.sort((a, b) => a - b);
+    assert.ok(d[0] >= 0.0005, `shallowest platysma vertex ${(d[0] * 1000).toFixed(2)} mm under the skin`);
+    // Outer face = shallowest vertex per 6 mm cell (the sheet keeps its
+    // official thickness below that).
+    const cells = new Map<string, number>();
+    each(muscles, /^platysma(_|$)/, (x, y, z) => {
+      const v = depth(x, y, z);
+      if (v == null) return;
+      const k = `${Math.floor(x / 0.006)},${Math.floor(y / 0.006)},${Math.floor(z / 0.006)}`;
+      cells.set(k, Math.min(cells.get(k) ?? Infinity, v));
+    });
+    const outer = [...cells.values()].sort((a, b) => a - b);
+    const med = outer[Math.floor(outer.length / 2)];
+    assert.ok(Math.abs(med - PLATYSMA_DEPTH_M) <= 0.0005, `outer face median ${(med * 1000).toFixed(2)} mm vs ${PLATYSMA_DEPTH_M * 1000}`);
+    assert.ok(d[d.length - 1] <= PLATYSMA_DEPTH_M + 0.0035 + 0.003, `deepest ${(d[d.length - 1] * 1000).toFixed(1)} mm`);
+    // No folds: seated triangles keep the orientation they have in the
+    // pack (0 creases there) and neighbouring triangles do not crease
+    // (normals opposed across a shared edge). Residual ≤ 2 % of either, at
+    // the laryngeal prominence where the skin itself bends sharply.
+    let flip = 0, tris = 0, crease = 0, shared = 0;
+    for (const m of muscles.catalog) {
+      if (!/^platysma(_|$)/.test(m.id)) continue;
+      const r = raw.catalog.find((c) => c.id === m.id)!;
+      const nrm = (P: Float32Array, v0: number, t: number[]) => {
+        const p = t.map((v) => [P[(v0 + v) * 3], P[(v0 + v) * 3 + 1], P[(v0 + v) * 3 + 2]]);
+        const u = [0, 1, 2].map((d) => p[1][d] - p[0][d]), w = [0, 1, 2].map((d) => p[2][d] - p[0][d]);
+        const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+        const l = Math.hypot(n[0], n[1], n[2]);
+        return l > 1e-12 ? n.map((c) => c / l) : null;
+      };
+      const edgeTri = new Map<string, number[]>();
+      const N1: (number[] | null)[] = [];
+      for (let k = 0; k < m.indices; k += 3) {
+        const t = [muscles.indices[m.i0 + k], muscles.indices[m.i0 + k + 1], muscles.indices[m.i0 + k + 2]];
+        const n0 = nrm(raw.positions, r.v0, t), n1 = nrm(muscles.positions, m.v0, t);
+        N1.push(n1);
+        if (n0 && n1) { tris++; if (n0[0] * n1[0] + n0[1] * n1[1] + n0[2] * n1[2] < 0) flip++; }
+        for (let e = 0; e < 3; e++) {
+          const key = [t[e], t[(e + 1) % 3]].sort((a, b) => a - b).join(",");
+          const v = edgeTri.get(key);
+          if (v) v.push(k / 3); else edgeTri.set(key, [k / 3]);
+        }
+      }
+      for (const v of edgeTri.values()) {
+        if (v.length !== 2) continue;
+        const a = N1[v[0]], b = N1[v[1]];
+        if (!a || !b) continue;
+        shared++;
+        if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 0) crease++;
+      }
+    }
+    assert.ok(tris > 10000 && flip / tris < 0.02, `${flip}/${tris} platysma triangles flipped against the pack`);
+    assert.ok(crease / shared < 0.02, `${crease}/${shared} creased platysma edges`);
+  });
+
+  it("straps stay on the larynx: sternohyoid medial edge ≤ 5 mm, thyrohyoid ≤ 8 mm from the midline at the thyroid cartilage, no drift vs the pack, in front of it and inside the skin", () => {
+    let ty0 = Infinity, ty1 = -Infinity;
+    each(cart, /^thyroid_cartilage/, (_x, y) => { ty0 = Math.min(ty0, y); ty1 = Math.max(ty1, y); });
+    const mid = (ty0 + ty1) / 2;
+    let thyFront = -Infinity;
+    each(cart, /^thyroid_cartilage/, (_x, y, z) => { if (Math.abs(y - mid) < 0.002) thyFront = Math.max(thyFront, z); });
+    // Sapin: the medial borders of the sternohyoids leave only a narrow,
+    // superiorly tapering midline gap (linea alba of the neck); the
+    // thyrohyoid covers the thyroid lamina beside it.
+    // The sternothyroid lies deep and lateral (insertion on the oblique line
+    // of the lamina), so it gets the drift check only.
+    const LIMIT: Record<string, number> = { sternohyoid: 0.005, thyrohyoid: 0.008, sternothyroid: Infinity };
+    // Medial edge relative to the thyroid midline, in the pack and seated.
+    const medial = (mu: MusclesData, ca: OrgansData, re: RegExp) => {
+      let a = Infinity, b = -Infinity;
+      each(ca, /^thyroid_cartilage/, (_x, y) => { a = Math.min(a, y); b = Math.max(b, y); });
+      const m = (a + b) / 2;
+      let cx = 0, cn = 0;
+      each(ca, /^thyroid_cartilage/, (x, y) => { if (Math.abs(y - m) < 0.002) { cx += x; cn++; } });
+      cx /= cn;
+      let med = Infinity, front = -Infinity;
+      each(mu, re, (x, y, z) => { if (Math.abs(y - m) <= 0.002) { med = Math.min(med, Math.abs(x - cx)); front = Math.max(front, z); } });
+      return { med, front };
+    };
+    for (const side of ["l", "r"]) for (const [m, lim] of Object.entries(LIMIT)) {
+      const re = new RegExp(`^${m}_${side}$`);
+      const { med, front } = medial(muscles, cart, re);
+      const was = medial(raw, packedCart, re).med;
+      assert.ok(med <= lim, `${m}_${side} medial edge ${(med * 1000).toFixed(1)} mm from the midline (≤ ${lim * 1000})`);
+      assert.ok(Math.abs(med - was) <= 0.002, `${m}_${side} medial edge drifted ${((med - was) * 1000).toFixed(1)} mm vs the pack (${(was * 1000).toFixed(1)})`);
+      if (m === "sternohyoid") assert.ok(front >= thyFront, `${m}_${side} front ${(front * 1000).toFixed(1)} vs thyroid ${(thyFront * 1000).toFixed(1)} mm`);
+    }
+    const ix = skinRayIndex(skin, 0.05, 1.28, 1.47);
+    let out = 0, worst = 0;
+    each(muscles, /^(sternohyoid|sternothyroid|thyrohyoid)_/, (x, y, z, _id, i) => {
+      if (i % 2 || y < 1.29 || y > 1.46) return;
+      const f = skinFrontBehind(ix, x + 0.0003, y).front;
+      if (f != null && z > f) { out++; worst = Math.max(worst, z - f); }
+    });
+    assert.equal(out, 0, `${out} strap verts in front of the throat skin (worst ${(worst * 1000).toFixed(1)} mm)`);
+  });
+
+  it("C1–C3 posterior body line has no step > 1.5 mm; C3/C5/C7 skin → lamina depths unchanged", () => {
+    const back = (n: string, e: "top" | "bottom") => bodyBackAtEnd(bones, n, e);
+    const c2 = back("axis", "bottom"), c3 = back("third cervical vertebra", "top");
+    assert.ok(c2 != null && c3 != null);
+    assert.ok(Math.abs(c3! - c2!) <= 0.0015, `C2–C3 step ${((c3! - c2!) * 1000).toFixed(1)} mm`);
+    const c1 = back("atlas", "bottom"), c2t = back("axis", "top");
+    if (c1 != null && c2t != null) assert.ok(Math.abs(c2t - c1) <= 0.0015 + Math.abs(bodyBackAtEnd(bones0, "axis", "top")! - bodyBackAtEnd(bones0, "atlas", "bottom")!), "C1–C2 not worse than the pack");
+    const ix = skinRayIndex(skin, 0.06, 1.25, 1.56);
+    // Values before the fade (fade moves only C1/C2): 39.7 / 37.1 / 47.0 mm.
+    const WAS: Record<string, number> = { "third cervical vertebra": 0.0397, "fifth cervical vertebra": 0.0371, "seventh cervical vertebra": 0.047 };
+    for (const [n, was] of Object.entries(WAS)) {
+      const S = midSlice(bones, n).sort((a, b) => a[1] - b[1]);
+      let g = 0, lam = 0;
+      for (let i = 1; i < S.length; i++) if (S[i][1] - S[i - 1][1] > g) { g = S[i][1] - S[i - 1][1]; lam = S[i - 1][1]; }
+      const yc = S.reduce((a, p) => a + p[0], 0) / S.length;
+      const sb = skinFrontBehind(ix, 0.0013, yc).back!;
+      assert.ok(Math.abs(lam - sb - was) <= 0.001, `${n} skin → lamina ${((lam - sb) * 1000).toFixed(1)} mm (was ${was * 1000})`);
+    }
+    assert.ok(seat.stations.some((s) => s.name === "atlas"));
+  });
+});
