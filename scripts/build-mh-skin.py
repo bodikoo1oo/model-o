@@ -58,6 +58,15 @@ GIRTH["buttock"] = 1.02122
 # NATICK/TR-15/007): floor to the posterior buttock prominence, where the
 # buttock tape is taken. Same constant as BUTTOCK_HEIGHT_MM in src/model/body.ts.
 BUTTOCK_HEIGHT = 0.83374
+# Tape heights (ANSUR II women, public working data, n=1986; Gordon et al. 2014,
+# NATICK/TR-15/007; same constants as src/model/body.ts): chestcircumference is
+# taped at the bustpoint level (chestheight 1171.6 +- 55.5 mm) and
+# waistcircumference at the omphalion (waistheightomphalion 980.1 +- 50.0 mm).
+# Until 2026-12 the chest tape was put at HIP_Y + pelvis + 0.55 * mid (de Leva
+# segments, y 1.091 m), i.e. on the lower rib cage 8 cm below the bust, so the
+# fit blew the lower thorax up to the bust girth (the "barrel" torso).
+CHEST_HEIGHT = 1.17164
+WAIST_HEIGHT_OMPHALION = 0.98015
 
 SCALE = ANSUR_STATURE / DELEVA_STATURE
 
@@ -548,7 +557,7 @@ def _rbf_eval(y, coef, ys, sigma):
     return 1.0 + np.exp(-(d ** 2)) @ coef
 
 
-def smooth_radial_fit(verts, faces, stations, *, iterations=3, sigma=0.09, strength=0.85):
+def smooth_radial_fit(verts, faces, stations, *, iterations=3, sigma=0.09, strength=0.85, anchor_pad=None, cz_field=None, z_gain=1.0):
     """Low-frequency radial scale field s(y) fitted to tape girths.
 
     Each station is (y, target, vert_mask, x_sign_or_None, name) with two
@@ -559,6 +568,11 @@ def smooth_radial_fit(verts, faces, stations, *, iterations=3, sigma=0.09, stren
     RBF on Y is solved so s(y_i) ≈ target/current, then xz is scaled once
     per iteration around a per-vertex centre. No per-station bump, so no
     horizontal banding.
+
+    `anchor_pad` (m) puts the two s=1 end anchors that far beyond the outer
+    stations (default 0.6 x the station span). `cz_field` is an optional
+    per-vertex z centre (e.g. the back line, so the back stays put) and
+    `z_gain` scales the depth part of the move (x keeps the full scale).
     """
     for it in range(iterations):
         ys, scales, masks, signs, names = [], [], [], [], []
@@ -597,7 +611,8 @@ def smooth_radial_fit(verts, faces, stations, *, iterations=3, sigma=0.09, stren
             ss = list(g["s"])
             y_lo, y_hi = min(yy), max(yy)
             span = max(y_hi - y_lo, 0.08)
-            yy = [y_lo - 0.6 * span, *yy, y_hi + 0.6 * span]
+            pad = 0.6 * span if anchor_pad is None else anchor_pad
+            yy = [y_lo - pad, *yy, y_hi + pad]
             ss = [1.0, *ss, 1.0]
             coef, ys_a, sig = _rbf_weights(yy, ss, sigma)
             scale = _rbf_eval(yv, coef, ys_a, sig)
@@ -623,9 +638,11 @@ def smooth_radial_fit(verts, faces, stations, *, iterations=3, sigma=0.09, stren
                 # about their own thigh axis, so the buttock / thigh grow in
                 # girth without the legs being pushed apart.
                 cx = np.asarray(g["cxf"][:BODY_N], dtype=np.float64)
+            if cz_field is not None:
+                cz = np.asarray(cz_field[:BODY_N], dtype=np.float64)
             s_v = 1.0 + t * (scale - 1.0)
             verts[:BODY_N, 0] = cx + (verts[:BODY_N, 0] - cx) * s_v
-            verts[:BODY_N, 2] = cz + (verts[:BODY_N, 2] - cz) * s_v
+            verts[:BODY_N, 2] = cz + (verts[:BODY_N, 2] - cz) * (1.0 + z_gain * (s_v - 1.0))
         print(f"  smooth-fit iteration {it+1} applied")
 
 
@@ -1529,8 +1546,8 @@ def measure_report(verts, faces, *, torso_mask=None, arm_mask=None, leg_mask=Non
     ymin, ymax = float(body[:, 1].min()), float(body[:, 1].max())
     height = ymax - ymin
     # Y stations as fractions of height, refined by known skeleton
-    waist_y = HIP_Y + LEN["pelvis"]
-    chest_y = HIP_Y + LEN["pelvis"] + LEN["mid"] * 0.55
+    waist_y = WAIST_HEIGHT_OMPHALION
+    chest_y = CHEST_HEIGHT
     non_arm = ~arm_mask if arm_mask is not None else None
     if hip_y is None:
         hip_y = BUTTOCK_HEIGHT
@@ -1557,6 +1574,234 @@ def measure_report(verts, faces, *, torso_mask=None, arm_mask=None, leg_mask=Non
                          thigh=thigh_y, calf=calf_y, biceps=ARM_ACROMION_Y - ARM_ACROMION_RADIALE * 0.5, ankle=ankle_y),
     }
     return out
+
+
+# Natural-waist girth for the ANSUR II mean woman. ANSUR II has no natural-
+# indentation tape, ANSUR 1988 does: women n=2208 (Gordon et al. 1989,
+# NATICK/TR-89/044; public file ansur_women.txt), WAIST_CIRC_NATURAL 725.5 +- 63.0
+# mm at WAIST_HT_NATURAL 1056.5 +- 51.7 mm. A least-squares fit in those women of
+# the natural waist on waist (omphalion), chest and buttock circumference and
+# stature (resid. SD 23.4 mm; natural waist height on the same: resid. SD 22.3
+# mm), evaluated at the ANSUR II female means (860.9, 946.9, 1021.2, 1628.5 mm)
+# gives 773.1 mm at 1058.7 mm. The same 1988 fit predicts the ANSUR II waist and
+# hip breadths within 12 and 7 mm, so the transfer is close.
+NATURAL_WAIST = 0.7731
+NATURAL_WAIST_HEIGHT = 1.0587
+# Underbust (ANSUR 1988 CHEST_CIRC-BELOW_BUST_, women 769.7 +- 51.0 mm), same
+# regression at the ANSUR II means: 800.6 mm (resid. SD 23.8 mm). Taped just
+# below the breasts: the inframammary fold of this skin is at y 1.134-1.146 m
+# (commit 1ca0c32), so the tape is at 1.130 m. Reported, not fitted: a station
+# there steepened the official-breast lift under the fold (breast-envelope
+# slope 0.385 -> 0.421) and moved the 7th costal cartilage off its rib end.
+UNDERBUST = 0.8006
+UNDERBUST_HEIGHT = 1.130
+# Depth share of the correction pass: z is left alone (z_gain 0). The back
+# belongs to the spine chain, the front to the official linea alba / rectus
+# (static BP3D meshes), so the natural waist comes off the flanks only.
+TRUNK_CORR_Z_GAIN = 0.0
+# Lateral floor over the seated rib cage (scripts/rib-profile-seated.json):
+# the official BP3D external oblique over the lower ribs (FMA13335, packed
+# mesh, lateral thickness 4.8-7.9 mm at y 1.04-1.14 m; the thickest, 7.9 mm,
+# so the whole official slab fits: with the median 6.5 mm the envelope seat
+# crushed one more internal-oblique triangle to zero area) plus the
+# project's skin + subcutaneous clearance (Lemon et al. 2021, 12.98 mm skin to
+# anterior sternal cortex in women; MUSCLE_ENVELOPE_MARGIN_M.trunk). Consistent
+# with the ultrasound skin-to-liver-capsule distance through the right lower
+# intercostal window, 16.4 +- 3.0 mm at BMI 22.5 (Qin et al. 2025, QIMS, n=238),
+# which also includes the intercostal layer.
+EXT_OBLIQUE_LATERAL_M = 0.0079
+LEMON_SKIN_SUBCUT_M = 0.01298
+RIB_LATERAL_FLOOR_M = EXT_OBLIQUE_LATERAL_M + LEMON_SKIN_SUBCUT_M
+
+
+def _trunk_edges(faces, torso_mask):
+    e = set()
+    for f in faces:
+        for i0, i1 in zip(f, f[1:] + f[:1]):
+            if i0 < BODY_N and i1 < BODY_N and torso_mask[i0] and torso_mask[i1]:
+                e.add((min(i0, i1), max(i0, i1)))
+    return np.array(sorted(e), dtype=np.int64)
+
+
+def _half_breadths(verts, edges, rib):
+    """Per band and side, the most lateral point of the trunk section (edge
+    crossings of the plane y, so sparse vertex rows do not read as dents)."""
+    a, b = verts[edges[:, 0]], verts[edges[:, 1]]
+    out = {"left": [], "right": []}
+    for y in rib["y"]:
+        da, db = a[:, 1] - y, b[:, 1] - y
+        cross = (da * db <= 0) & (da != db)
+        t = da[cross] / (da[cross] - db[cross])
+        x = a[cross, 0] + t * (b[cross, 0] - a[cross, 0])
+        out["left"].append(float(x.max()) if np.any(x > 0) else 0.0)
+        out["right"].append(float((-x).max()) if np.any(x < 0) else 0.0)
+    return out
+
+
+def _rib_floor_violation(verts, edges, rib, ref_half):
+    """Worst shortfall (m) of the trunk half-breadth below the rib floor.
+
+    Per 5 mm band with ribs, each side's trunk section must reach
+    rib + RIB_LATERAL_FLOOR_M or, where the legacy skin was already closer,
+    its legacy half-breadth (never asks for more than before).
+    """
+    half = _half_breadths(verts, edges, rib)
+    worst = 0.0
+    for side in ("left", "right"):
+        for r, h, h0 in zip(rib[side], half[side], ref_half[side]):
+            if r <= 0:
+                continue
+            worst = max(worst, min(r + RIB_LATERAL_FLOOR_M, h0) - h)
+    return worst
+
+
+def trunk_tape_correction(verts, faces, torso_mask, non_arm, w_trunk, rib_path: Path):
+    """Re-tape the trunk at the ANSUR heights after the legacy pass.
+
+    Stations: the natural waist (ANSUR 1988 regression above) between three
+    pins that keep what already matches ANSUR II: the
+    omphalion waist (ANSUR II value), the chest tape at the bustpoint height
+    (ANSUR II chestheight; legacy girth kept, +0.3 SD after the breast wrap, so
+    the official breast tissue needs no more lift) and the buttock tape
+    (legacy girth kept). Same smooth radial field as the girth fit, band-limited
+    (anchors 8 cm beyond the outer stations), x only about the midline, so the
+    back (spine chain) and the front (linea alba / rectus) stay where they are.
+    The natural-waist tape goes toward NATURAL_WAIST only as far as the flanks
+    keep RIB_LATERAL_FLOOR_M over the seated rib cage (bisection on the tape
+    target); the reached value is printed and goes into the meta.
+    """
+    body = verts[:BODY_N]
+    rj = json.loads(rib_path.read_text())
+    n = len(rj["left"])
+    rib = {"y": [rj["y0"] + k * rj["dy"] for k in range(n)], "left": rj["left"], "right": rj["right"]}
+    keep = [k for k, y in enumerate(rib["y"]) if 1.0 <= y <= 1.16]
+    rib = {key: [v[k] for k in keep] for key, v in rib.items()}
+    edges = _trunk_edges(faces, torso_mask)
+    ref_half = _half_breadths(verts, edges, rib)
+    cz = np.zeros(BODY_N)
+    cx0 = np.zeros(BODY_N)
+    legacy_nw = slice_girth(verts, faces, NATURAL_WAIST_HEIGHT, vert_mask=torso_mask)
+    legacy_ub = slice_girth(verts, faces, UNDERBUST_HEIGHT, vert_mask=torso_mask)
+    legacy_chest = slice_girth(verts, faces, CHEST_HEIGHT, vert_mask=torso_mask)
+    legacy_butt = slice_girth(verts, faces, BUTTOCK_HEIGHT, vert_mask=non_arm, x_min=0.0)
+
+    def run(nw, v):
+        smooth_radial_fit(
+            v, faces,
+            [
+                (BUTTOCK_HEIGHT, legacy_butt, non_arm, None, "buttock (pin)", w_trunk, 0.0, cx0),
+                (WAIST_HEIGHT_OMPHALION, GIRTH["waist"], torso_mask, None, "waist@omphalion", w_trunk, 0.11, cx0),
+                (NATURAL_WAIST_HEIGHT, nw, torso_mask, None, "natural waist", w_trunk, 0.11, cx0),
+                (CHEST_HEIGHT, legacy_chest, torso_mask, None, "chest@bustpoint (pin)", w_trunk, 0.11, cx0),
+            ],
+            iterations=6, sigma=0.06, strength=0.8, anchor_pad=0.08, cz_field=cz, z_gain=TRUNK_CORR_Z_GAIN,
+        )
+
+    import contextlib
+    import io
+
+    def ok(nw):
+        v = verts.copy()
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(nw, v)
+        return _rib_floor_violation(v, edges, rib, ref_half) <= 0.0005
+
+    def bisect(want, legacy, fn):
+        if fn(want):
+            return want
+        lo, hi = want, legacy
+        for _ in range(9):
+            mid = 0.5 * (lo + hi)
+            if fn(mid):
+                hi = mid
+            else:
+                lo = mid
+        return hi
+
+    print(f"trunk tape correction (ANSUR heights, x only); legacy natural waist {legacy_nw * 1000:.1f}, underbust {legacy_ub * 1000:.1f} mm")
+    nw = bisect(NATURAL_WAIST, legacy_nw, ok)
+    run(nw, verts)
+    ub = slice_girth(verts, faces, UNDERBUST_HEIGHT, vert_mask=torso_mask)
+    print(f"  natural-waist tape target {nw * 1000:.1f} mm (ANSUR-derived {NATURAL_WAIST * 1000:.1f}; rib floor {RIB_LATERAL_FLOOR_M * 1000:.1f} mm); underbust {legacy_ub * 1000:.1f} -> {ub * 1000:.1f} mm (ANSUR-derived {UNDERBUST * 1000:.1f}, not a station)")
+    return nw, ub
+
+
+# ANSUR II women (public working data, n=1986; Gordon et al. 2014): breadth
+# and depth at the two trunk tapes, mean and SD in m. waistbreadth /
+# waistdepth are taken at the omphalion, hipbreadth at the lateral buttock
+# landmarks (buttock level), buttockdepth at the posterior buttock point.
+TAPE_SHAPE = {
+    "omphalion": dict(y=WAIST_HEIGHT_OMPHALION, girth=(0.86094, 0.0999), breadth=(0.2999, 0.0330), depth=(0.2130, 0.0314)),
+    "buttock": dict(y=BUTTOCK_HEIGHT, girth=(1.02122, 0.0759), breadth=(0.3538, 0.0267), depth=(0.2329, 0.0243)),
+}
+
+
+def _section_pts(verts, edges, y):
+    a, b = verts[edges[:, 0]], verts[edges[:, 1]]
+    da, db = a[:, 1] - y, b[:, 1] - y
+    cross = (da * db <= 0) & (da != db)
+    t = (da[cross] / (da[cross] - db[cross]))[:, None]
+    p = a[cross] + t * (b[cross] - a[cross])
+    return p[:, [0, 2]]
+
+
+def trunk_shape_balance(verts, faces, non_arm, w_trunk):
+    """Breadth / depth of the omphalion and buttock sections toward ANSUR II.
+
+    The girth fit scales x and z together, so a section keeps the MakeHuman
+    aspect: at the omphalion 323 x 206 mm and at the buttock 374 x 233 mm vs
+    ANSUR II 300 x 213 and 354 x 233 (breadths +0.7 SD). Per station, one x
+    scale (about the midline) and one z scale are chosen on a grid to minimise
+    the summed squared z-scores of breadth and depth against the ANSUR
+    II mean / SD (TAPE_SHAPE) with the fitted girth held within 0.4 %, then spread over y with the same Gaussian RBF as
+    the girth fit (anchors 7 cm beyond the stations, so the natural waist above
+    and the thighs below stay). z scales about the back line at the omphalion
+    (the lumbar back belongs to the spine chain) and about the section's own
+    middle at the buttock.
+    """
+    body = verts[:BODY_N]
+    edges = _trunk_edges(faces, non_arm)
+    names = ["buttock", "omphalion"]
+    best = {}
+    for name in names:
+        st = TAPE_SHAPE[name]
+        P = _section_pts(verts, edges, st["y"])
+        zc = P[:, 1].min() if name == "omphalion" else 0.5 * (P[:, 1].min() + P[:, 1].max())
+        g0 = convex_perimeter(P)
+        scores = []
+        for sx in np.arange(0.90, 1.0001, 0.005):
+            for sz in np.arange(0.97, 1.12, 0.005):
+                Q = np.c_[P[:, 0] * sx, zc + (P[:, 1] - zc) * sz]
+                g = convex_perimeter(Q)
+                br = float(np.ptp(Q[:, 0]))
+                dp = float(np.ptp(Q[:, 1]))
+                z2 = ((br - st["breadth"][0]) / st["breadth"][1]) ** 2 + ((dp - st["depth"][0]) / st["depth"][1]) ** 2
+                if abs(g - g0) > 0.004 * g0 and not (abs(sx - 1.0) < 1e-9 and abs(sz - 1.0) < 1e-9):
+                    continue
+                scores.append((z2, sx, sz, g, br, dp))
+        z0 = [sc for sc in scores if abs(sc[1] - 1.0) < 1e-9 and abs(sc[2] - 1.0) < 1e-9][0]
+        bst = min(scores)
+        best[name] = (bst[1], bst[2], zc)
+        print(f"  {name}: girth/breadth/depth {z0[3]*1000:.0f}/{z0[4]*1000:.0f}/{z0[5]*1000:.0f} -> {bst[3]*1000:.0f}/{bst[4]*1000:.0f}/{bst[5]*1000:.0f} mm (sx {bst[1]:.3f}, sz {bst[2]:.3f}; sum z^2 {z0[0]:.2f} -> {bst[0]:.2f})")
+    # Only the omphalion is applied: at the buttock the best girth-preserving
+    # pair (sx 0.985, sz 1.015: breadth 374 -> 369 mm, depth +3 mm) buys
+    # 0.2 SD and costs the ANSUR buttock girth 0.4 % (hip-fairing keeps it
+    # within 1 %), so the buttock section stays as fitted.
+    ys = [TAPE_SHAPE["omphalion"]["y"]]
+    pad, sigma = 0.07, 0.05
+    yy = [ys[0] - pad, ys[0], ys[0] + pad]
+    y = body[:, 1]
+    t = np.clip(np.asarray(w_trunk[:BODY_N], dtype=np.float64), 0.0, 1.0)
+    fields = []
+    for k in (0, 1):
+        coef, ys_a, sig = _rbf_weights(yy, [1.0, best["omphalion"][k], 1.0], sigma)
+        f = _rbf_eval(y, coef, ys_a, sig)
+        f = np.where((y < yy[0]) | (y > yy[-1]), 1.0, f)
+        fields.append(1.0 + t * (f - 1.0))
+    sx_v, sz_v = fields
+    cz = best["omphalion"][2]
+    verts[:BODY_N, 0] = body[:, 0] * sx_v
+    verts[:BODY_N, 2] = cz + (body[:, 2] - cz) * sz_v
 
 
 def main():
@@ -1685,6 +1930,11 @@ def main():
     # Low-frequency girth fit (no per-station rings), then a light Taubin
     # pass so residual loop-spacing from the hm08 grid is not exaggerated.
     print("smooth low-frequency girth fit")
+    # Legacy pass: the de Leva station heights this skin was fitted with up to
+    # 2026-12 (chest tape on the lower rib cage at 1.091 m, waist 0.985 m). Kept
+    # as the first pass so the back contour (lumbar / sacral / scapular covers,
+    # spine chain and every seat validated on it) does not move; the correction
+    # pass below re-tapes the trunk at the ANSUR II heights.
     chest_y = HIP_Y + LEN["pelvis"] + LEN["mid"] * 0.55
     waist_y = HIP_Y + LEN["pelvis"]
     non_arm = ~arm_mask
@@ -1730,6 +1980,9 @@ def main():
     ]
     # Neck is handled separately with a narrower sigma so shoulders stay put.
     smooth_radial_fit(verts, body_faces, stations, iterations=4, sigma=0.10, strength=0.80)
+    nw_target, ub_target = trunk_tape_correction(verts, body_faces, torso_mask, non_arm, w_trunk, Path(__file__).with_name("rib-profile-seated.json"))
+    print("trunk section shape (breadth / depth toward ANSUR II)")
+    trunk_shape_balance(verts, body_faces, non_arm, w_trunk)
     print("neck (narrow field)")
     smooth_radial_fit(
         verts, body_faces,
@@ -1832,7 +2085,9 @@ def main():
         print(f"  {k:8s} {got*1000:7.1f} mm  want {want*1000:7.1f}  ({err:+.1f}%)")
 
     # Bust vertices: chest front, above the waist, off the midline.
-    chest_y = report["stations"]["chest"]
+    # Same vertex band as before the tape-height fix (centre 1.091 m), so the
+    # runtime bust morph keeps its vertex set semantics.
+    chest_y = HIP_Y + LEN["pelvis"] + LEN["mid"] * 0.55
     bust = []
     for i in range(BODY_N):
         x, y, z = verts[i]
