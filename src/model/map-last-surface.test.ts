@@ -33,9 +33,16 @@ function armKeep(s: MakeHumanSkinData) {
   };
 }
 
-function trunkDihedralP99(pos: Float32Array, skin: MakeHumanSkinData, y0: number, y1: number) {
+function trunkDihedralP99(
+  pos: Float32Array,
+  skin: MakeHumanSkinData,
+  y0: number,
+  y1: number,
+  opts?: { yFrom?: Float32Array; zMax?: number },
+) {
   const keep = armKeep(skin);
   const I = skin.indices;
+  const yPos = opts?.yFrom ?? pos;
   const edges = new Map<string, number[]>();
   for (let t = 0; t < I.length; t += 3) {
     const a = I[t]!, b = I[t + 1]!, c = I[t + 2]!;
@@ -62,8 +69,12 @@ function trunkDihedralP99(pos: Float32Array, skin: MakeHumanSkinData, y0: number
     if (ts.length !== 2) continue;
     const [i, j] = k.split(":").map(Number) as [number, number];
     if (!keep(i) || !keep(j)) continue;
-    const y = 0.5 * (pos[i * 3 + 1]! + pos[j * 3 + 1]!);
+    const y = 0.5 * (yPos[i * 3 + 1]! + yPos[j * 3 + 1]!);
     if (y < y0 || y > y1) continue;
+    if (opts?.zMax != null) {
+      const z = 0.5 * (yPos[i * 3 + 2]! + yPos[j * 3 + 2]!);
+      if (z > opts.zMax) continue;
+    }
     const n1 = fn(ts[0]!), n2 = fn(ts[1]!);
     const dot = Math.min(1, Math.max(-1, n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2]));
     deg.push(Math.acos(dot) * (180 / Math.PI));
@@ -170,6 +181,20 @@ describe("map-last surface (soft tissue, smoothness, breast)", () => {
     const a = trunkDihedralP99(afterSkin.positions, afterSkin, 1.00, 1.20);
     console.log(`abdomen-bust dihedral y 1.00-1.20: before p99=${b.p99.toFixed(2)} p999=${b.p999.toFixed(2)}; after p99=${a.p99.toFixed(2)} p999=${a.p999.toFixed(2)}`);
     assert.ok(a.p99 <= b.p99 + 3, `p99 ${a.p99.toFixed(2)}° > before ${b.p99.toFixed(2)}° + 3`);
+  });
+
+  it("belly (y 0.90–1.10) and buttock dihedral p99 stay within 3° of the unmapped wrap", () => {
+    // Same edges on before/after: select by the mapped (display) y so we
+    // compare the stations the side view actually shows, not a shifted band.
+    const sel = afterSkin.positions;
+    const bBelly = trunkDihedralP99(beforeSkin.positions, beforeSkin, 0.90, 1.10, { yFrom: sel });
+    const aBelly = trunkDihedralP99(afterSkin.positions, afterSkin, 0.90, 1.10);
+    const bButt = trunkDihedralP99(beforeSkin.positions, beforeSkin, 0.80, 0.96, { yFrom: sel, zMax: -0.02 });
+    const aButt = trunkDihedralP99(afterSkin.positions, afterSkin, 0.80, 0.96, { zMax: -0.02 });
+    console.log(`belly y 0.90-1.10 dihedral: before p99=${bBelly.p99.toFixed(2)} p999=${bBelly.p999.toFixed(2)} n=${bBelly.n}; after p99=${aBelly.p99.toFixed(2)} p999=${aBelly.p999.toFixed(2)}`);
+    console.log(`buttock y 0.80-0.96 z<-0.02 dihedral: before p99=${bButt.p99.toFixed(2)} p999=${bButt.p999.toFixed(2)} n=${bButt.n}; after p99=${aButt.p99.toFixed(2)} p999=${aButt.p999.toFixed(2)}`);
+    assert.ok(aBelly.p99 <= bBelly.p99 + 3, `belly p99 ${aBelly.p99.toFixed(2)}° > before ${bBelly.p99.toFixed(2)}° + 3`);
+    assert.ok(aButt.p99 <= bButt.p99 + 3, `buttock p99 ${aButt.p99.toFixed(2)}° > before ${bButt.p99.toFixed(2)}° + 3`);
   });
 
   it("breast projection (bust-point z and nipple protrusion) stays within 3 mm of the unmapped wrap", () => {

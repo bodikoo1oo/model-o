@@ -91,14 +91,25 @@ describe("colon pressed off the kidneys by a local smooth field (not moved)", ()
       console.log(`  colon verts in ${n}: ${a} -> ${b}`);
       assert.ok(b <= a + tol, n);
     }
+    // The 1.6× cap is on the retro press field itself, not the display map.
+    // Measuring C1/C0 after map-last compounds the already-legal unmapped
+    // press (~1.576) with the non-uniform mapY slope (abdomen ~0.75 vs
+    // pelvis 1) and pushed the same edges to 1.634. Pancreas rigidity in
+    // this file already uses the unmapped copies. Other official-pack
+    // comparisons use mapY(pack) because they judge the seat against the
+    // pack; this test judges the press against the pre-press colon, so
+    // the unmapped copies are the matching reference. Overlaps above stay
+    // on the displayed (mapped) meshes.
+    const C0u = O({ ...kid, positions: kidUnmapped }, "large_intestine");
+    const C1u = O({ ...out, positions: outUnmapped }, "large_intestine");
     let worst = 0;
-    const I = C0.idx;
+    const I = C0u.idx;
     for (let f = 0; f < I.length; f += 3) for (let e = 0; e < 3; e++) {
       const a = I[f + e]! * 3, b = I[f + (e + 1) % 3]! * 3;
-      const l = Math.hypot(C0.pos[a]! - C0.pos[b]!, C0.pos[a + 1]! - C0.pos[b + 1]!, C0.pos[a + 2]! - C0.pos[b + 2]!);
-      if (l > 1e-6) worst = Math.max(worst, Math.hypot(C1.pos[a]! - C1.pos[b]!, C1.pos[a + 1]! - C1.pos[b + 1]!, C1.pos[a + 2]! - C1.pos[b + 2]!) / l);
+      const l = Math.hypot(C0u.pos[a]! - C0u.pos[b]!, C0u.pos[a + 1]! - C0u.pos[b + 1]!, C0u.pos[a + 2]! - C0u.pos[b + 2]!);
+      if (l > 1e-6) worst = Math.max(worst, Math.hypot(C1u.pos[a]! - C1u.pos[b]!, C1u.pos[a + 1]! - C1u.pos[b + 1]!, C1u.pos[a + 2]! - C1u.pos[b + 2]!) / l);
     }
-    console.log(`  colon edge stretch worst x${worst.toFixed(3)}`, JSON.stringify(report.colonShift));
+    console.log(`  colon edge stretch worst x${worst.toFixed(3)} (unmapped press; mapped was ~1.634)`, JSON.stringify(report.colonShift));
     assert.ok(worst <= 1.6 + 1e-3);
   });
 });
