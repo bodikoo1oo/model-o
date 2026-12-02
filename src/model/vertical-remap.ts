@@ -488,6 +488,15 @@ export type DisplayRemapOpts = {
   cinchWaist?: boolean;
 };
 
+/**
+ * Display-path gate. Off by default: the mannequin stays in the unmapped
+ * (abe8ffb) frame, which is visually clean. The remap field, C1 mapY, rigid
+ * bust band, shared cinch, surface tests and SAT/texture sync stay in tree
+ * and are still exercised by tests that call applyDisplayVerticalRemap
+ * directly. Flip this to true to show the mapped figure.
+ */
+export const DISPLAY_MAP_LAST = false;
+
 export function applyDisplayVerticalRemap(targets: DisplayRemapTargets, opts?: DisplayRemapOpts): void {
   let fade: Float32Array | null = null;
   // Sample nearest-skin fade from UNMAPPED skin so attachments share the skin's

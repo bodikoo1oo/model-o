@@ -105,7 +105,7 @@ import { bareSkinWeights, isFatInnerId, viewLook } from "@/model/view-look.ts";
 import { wrapSkinOverOfficialBreast } from "@/model/breast-envelope.ts";
 import { softenPelvicNormals } from "@/model/skin-shading.ts";
 import { fairHipStep } from "@/model/hip-fairing.ts";
-import { applyDisplayVerticalRemap, invMapY, type RemapMesh } from "@/model/vertical-remap.ts";
+import { applyDisplayVerticalRemap, DISPLAY_MAP_LAST, invMapY, type RemapMesh } from "@/model/vertical-remap.ts";
 import { createFloorGrid } from "@/components/floor-grid.ts";
 import {
   applySurfaceLook,
@@ -1734,7 +1734,9 @@ export function MannequinView() {
       // Map-last: every seat and the breast wrap ran in the unmapped frame.
       // Apply the shared vertical field once to every displayed mesh, then
       // refresh GPU buffers (attach copies world positions at attach time).
-      if (!skinCancelled && mhSkinData) {
+      // Off by default (DISPLAY_MAP_LAST): skip so the display stays the
+      // clean abe8ffb look. Tests still call applyDisplayVerticalRemap.
+      if (DISPLAY_MAP_LAST && !skinCancelled && mhSkinData) {
         const meshes: RemapMesh[] = [];
         const add = (d: { positions: Float32Array; catalog?: readonly { v0: number; verts: number; english?: string; id?: string; i0?: number; indices?: number }[]; ymin?: number; ymax?: number; indices?: ArrayLike<number> } | null, kind: "muscles" | "generic" = "generic", extra: { cinch?: boolean; keepInside?: boolean } = {}) => {
           if (d) meshes.push({ positions: d.positions, catalog: d.catalog, ymin: d.ymin, ymax: d.ymax, kind, indices: d.indices, cinch: extra.cinch, keepInside: extra.keepInside });
