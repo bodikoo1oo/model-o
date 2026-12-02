@@ -105,7 +105,7 @@ import { bareSkinWeights, isFatInnerId, viewLook } from "@/model/view-look.ts";
 import { wrapSkinOverOfficialBreast } from "@/model/breast-envelope.ts";
 import { softenPelvicNormals } from "@/model/skin-shading.ts";
 import { fairHipStep } from "@/model/hip-fairing.ts";
-import { applyDisplayVerticalRemap, type RemapMesh } from "@/model/vertical-remap.ts";
+import { applyDisplayVerticalRemap, invMapY, type RemapMesh } from "@/model/vertical-remap.ts";
 import { createFloorGrid } from "@/components/floor-grid.ts";
 import {
   applySurfaceLook,
@@ -1754,6 +1754,12 @@ export function MannequinView() {
           meshes,
         });
         bodySkin?.syncFromData?.(mhSkinData);
+        // The textured skin overlay (and head coat) are a second draw
+        // copied at load. Without a post-map sync they stay in the
+        // unmapped frame and z-fight the remapped skin: hard-edged
+        // bands and jagged belly/thigh patches (proportions4b).
+        bodyTexture?.sync();
+        headCoat?.sync?.();
         if (realBones && skeletonData) {
           realBones.dispose();
           realBones = attachBodyPartsSkeleton(skinJoints, skeletonData, realBoneMat, realBoneHi);
@@ -1776,6 +1782,11 @@ export function MannequinView() {
               muscles: followedMuscles,
               bones: skeletonData,
               officialFat: fatDisplay ?? fatDataForSeat,
+              // Skin is already mapped; classify SAT / bare-skin cuts in
+              // the unmapped frame so the under-breast and umbilicus caps
+              // stay on the same vertices as on abe8ffb, then the sheet
+              // sits on the mapped surface.
+              regionY: invMapY,
             });
             const derivedHandle = attachDerivedSat(scene, skinJoints, derived, realOrganHi);
             setBareSkin(bodySkin.mesh.geometry, bareSkinWeights(derived.regions, mhSkinData.indices));

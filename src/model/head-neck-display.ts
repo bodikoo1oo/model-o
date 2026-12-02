@@ -242,6 +242,8 @@ export type HeadCoatHandle = {
   axis: { x: number; z: number };
   /** Tint skin under / along the hair (textured coat only). */
   setShade?: (perSkinVertex: Float32Array, color?: THREE.Color) => void;
+  /** Re-copy positions/normals from the body skin after a shape change. */
+  sync?: () => void;
   /** True for a mesh (rest-frame bbox centre) that lies under the coat. */
   covers: (mesh: THREE.Mesh) => boolean;
   dispose: () => void;
@@ -268,6 +270,7 @@ export function createHeadCoat(
       material: ov.material,
       triangles: ov.triangles,
       setShade: ov.setShade,
+      sync: ov.sync,
       axis,
       covers: (m) => meshUnderCoat(m, axis, body.skeleton),
       dispose: ov.dispose,

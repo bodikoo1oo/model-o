@@ -353,6 +353,8 @@ export type RemapMesh = {
   cinch?: boolean;
   /** Muscle index buffer, required for post-map keepInsideSkin. */
   indices?: ArrayLike<number>;
+  /** Vertex normals, if present, are recomputed after map-last (and after the cinch). */
+  normals?: Float32Array;
   /** After the y-map (and waist cinch), push this muscle mesh 1 mm inside the skin. Not on pack references. */
   keepInside?: boolean;
 };
@@ -521,7 +523,16 @@ export function applyDisplayVerticalRemap(targets: DisplayRemapTargets, opts?: D
   const nSkin = skin ? skin.positions.length / 3 : 0;
   const wantCinch = opts?.cinchWaist ?? nSkin > 1000;
   if (wantCinch && skin) cinchOmphalion(targets, fade);
+  recomputeMappedNormals(targets);
   if (skin) keepDisplayMusclesInsideSkin(targets, skin);
+}
+
+function recomputeMappedNormals(targets: DisplayRemapTargets): void {
+  const one = (m?: RemapMesh) => {
+    if (m?.normals && m.indices) recomputeNormals(m.positions, m.indices, m.normals);
+  };
+  one(targets.skeleton);
+  if (targets.meshes) for (const m of targets.meshes) one(m);
 }
 
 /** Convenience: remap one seated/packed mesh the same way the display pass does. */
@@ -703,6 +714,51 @@ function burbridgePosteriorTopUp(
   }
 }
 
+/**
+ * Residual 1–2 mm x-outward SAT top-up on fully posterior columns only,
+ * for gluteus-max hits still shy of Burbridge 33.2 mm after the wrap-excluded
+ * 5 mm pass. Limited to z < -15 mm and nz < -0.5 so the IT tract is untouched.
+ */
+function burbridgeColumnTopUp(
+  skin: NonNullable<DisplayRemapTargets["skin"]>,
+  glutePts: Float32Array,
+  arm: (i: number) => boolean,
+): void {
+  if (!skin.indices || !skin.normals) return;
+  const index = buildSkinSurfaceIndex(skin as MakeHumanSkinData, (i) => !arm(i));
+  const n = skin.positions.length / 3;
+  const dX = new Float32Array(n);
+  const floor = BURBRIDGE_GLUTEAL_SAT_M;
+  const cap = 0.002;
+  for (let i = 0; i < glutePts.length; i += 3) {
+    const h = signedSkinDistance(index, glutePts[i]!, glutePts[i + 1]!, glutePts[i + 2]!, 4);
+    if (!h || h.d <= -floor) continue;
+    if (!isGlutealSkin(invMapY(h.qy), h.nz)) continue;
+    // Only the near-miss columns (already within 0.5 mm of 31.2). A 2 mm
+    // push on the 3–4 mm-short lateral-hip cluster (x ~ 137 mm) scooped a
+    // trough that put the official IT tract 3.6 mm outside the skin.
+    if (h.qz > -0.010 || h.nz > -0.25) continue;
+    const shortfall = floor + h.d;
+    if (shortfall > 0.0005) continue;
+    const dx = Math.sign(h.qx === 0 ? (h.nx || 1) : h.qx) * Math.min(shortfall / Math.max(Math.abs(h.nx), 0.25), cap);
+    for (let v = 0; v < n; v++) {
+      const z = skin.positions[v * 3 + 2]!;
+      if (z > -0.010) continue;
+      if (skin.normals[v * 3 + 2]! >= -0.25) continue;
+      const d2 = (skin.positions[v * 3]! - h.qx) ** 2 + (skin.positions[v * 3 + 1]! - h.qy) ** 2 + (z - h.qz) ** 2;
+      if (d2 > 0.02 * 0.02) continue;
+      const x = skin.positions[v * 3]!;
+      if (x * dx <= 0) continue;
+      const w = 1 - Math.sqrt(d2) / 0.02;
+      const ww = w * w * (3 - 2 * w);
+      if (Math.abs(dx * ww) > Math.abs(dX[v]!)) dX[v] = dx * ww;
+    }
+  }
+  for (let v = 0; v < n; v++) {
+    if (dX[v]) skin.positions[v * 3] = skin.positions[v * 3]! + dX[v]!;
+  }
+}
+
 function cinchOmphalion(targets: DisplayRemapTargets, fade: Float32Array | null): void {
   const skin = targets.skin!;
   const arm = (i: number) => armWeight25(skin, i);
@@ -783,6 +839,8 @@ function cinchOmphalion(targets: DisplayRemapTargets, fade: Float32Array | null)
   if (skin.normals && skin.indices) recomputeNormals(skin.positions, skin.indices, skin.normals);
   if (glutePts && skin.normals && skin.indices) {
     burbridgePosteriorTopUp(skin, glutePts, arm);
+    recomputeNormals(skin.positions, skin.indices, skin.normals);
+    burbridgeColumnTopUp(skin, glutePts, arm);
     recomputeNormals(skin.positions, skin.indices, skin.normals);
   }
   if (targets.skeleton) stampBounds(targets.skeleton);

@@ -457,6 +457,13 @@ export type DerivedSatBuildOpts = {
   muscles: MusclesData;
   bones?: SkeletonData | null;
   officialFat?: OrgansData | null;
+  /**
+   * Map each skin vertex's current y into the frame satRegionFor expects.
+   * After map-last the skin is in the display frame; pass invMapY so the
+   * hard chest / waist / crotch cuts stay on the same anatomical vertices
+   * as the unmapped wrap (abe8ffb). Default is identity (unmapped skin).
+   */
+  regionY?: (y: number) => number;
 };
 
 
@@ -556,7 +563,8 @@ export function officialBreastFatPositions(officialFat: OrgansData): Float32Arra
 }
 
 export function buildDerivedSat(opts: DerivedSatBuildOpts): DerivedSatMesh {
-  const { skin, muscles, bones, officialFat } = opts;
+  const { skin, muscles, bones, officialFat, regionY } = opts;
+  const classY = regionY ?? ((y: number) => y);
   const n = skin.positions.length / 3;
   const nrm = new Float32Array(skin.normals);
   recomputeOutwardNormals(skin.positions, skin.indices, nrm);
@@ -572,7 +580,7 @@ export function buildDerivedSat(opts: DerivedSatBuildOpts): DerivedSatMesh {
     const s = i * 3;
     const x = skin.positions[s]!, y = skin.positions[s + 1]!, z = skin.positions[s + 2]!;
     const nx = nrm[s]!, ny = nrm[s + 1]!, nz = nrm[s + 2]!;
-    const region = satRegionFor(y, x, z, nx, ny, nz, jointName(skin, i));
+    const region = satRegionFor(classY(y), x, z, nx, ny, nz, jointName(skin, i));
     regions[i] = region;
     caps[i] = satCapForRegion(region);
   }
