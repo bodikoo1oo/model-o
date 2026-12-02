@@ -51,7 +51,7 @@ describe("vertical remap field", () => {
 
   it("is C1: d(mapY)/dy is continuous at the knots and throughout the bust band", () => {
     const h = 1e-5;
-    for (const y of [KNEE_Y, KNEE_Y + BLEND_H, HIP_JOINT_Y - BLEND_H, HIP_JOINT_Y, ILIOCRISTALE_Y, BREAST_Y0, BREAST_Y1, SUPRASTERNALE_Y]) {
+    for (const y of [KNEE_Y, KNEE_Y + BLEND_H, HIP_JOINT_Y + BLEND_H, HIP_JOINT_Y, ILIOCRISTALE_Y, BREAST_Y0, BREAST_Y1, SUPRASTERNALE_Y]) {
       const sl = dMapY(y - h), sr = dMapY(y + h);
       assert.ok(Math.abs(sl - sr) < 0.02, `slope jump ${sl.toFixed(4)} vs ${sr.toFixed(4)} at y=${y}`);
     }
@@ -78,7 +78,7 @@ describe("vertical remap field", () => {
     }
   });
   it("invMapY is the inverse of mapY, including at the knots", () => {
-    for (const y of [0, KNEE_Y, KNEE_Y + BLEND_H, (KNEE_Y + HIP_JOINT_Y) / 2, HIP_JOINT_Y - BLEND_H, HIP_JOINT_Y, 0.9, ILIOCRISTALE_Y, 1.05, BREAST_Y0, CHESTHEIGHT_Y, BREAST_Y1, SUPRASTERNALE_Y, 1.62843]) {
+    for (const y of [0, KNEE_Y, KNEE_Y + BLEND_H, (KNEE_Y + HIP_JOINT_Y) / 2, HIP_JOINT_Y + BLEND_H, HIP_JOINT_Y, 0.9, ILIOCRISTALE_Y, 1.05, BREAST_Y0, CHESTHEIGHT_Y, BREAST_Y1, SUPRASTERNALE_Y, 1.62843]) {
       assert.ok(Math.abs(invMapY(mapY(y)) - y) < 1e-10, `inv(map(${y})) got ${invMapY(mapY(y))}`);
     }
     assert.ok(isPelvisBone("left hip bone") && isPelvisBone("sacrum") && isPelvisBone("coccyx"));

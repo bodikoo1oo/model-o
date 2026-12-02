@@ -40,7 +40,8 @@ const SHAFT_SLOPE = SHAFT1 / SHAFT0;
 
 /**
  * Half-width of the C1 Hermite blends at the knee (right-sided, so feet
- * stay identity) and hip (left-sided, so mapY(hip) stays hip+Δ).
+ * stay identity) and hip (right-sided, so the shaft — and the gluteal SAT
+ * band — stay on the old linear stretch up to the joint, and mapY(hip) stays hip+Δ).
  */
 export const BLEND_H = 0.025;
 /**
@@ -102,10 +103,10 @@ export function mapY(y: number): number {
   if (y <= kneeBlend) {
     return hermite(y, KNEE_Y, KNEE_Y, 1, kneeBlend, shaftLinear(kneeBlend), SHAFT_SLOPE);
   }
-  const hipBlend = HIP_JOINT_Y - BLEND_H;
-  if (y <= hipBlend) return shaftLinear(y);
-  if (y <= HIP_JOINT_Y) {
-    return hermite(y, hipBlend, shaftLinear(hipBlend), SHAFT_SLOPE, HIP_JOINT_Y, HIP_JOINT_Y + HIP_RAISE_M, 1);
+  if (y <= HIP_JOINT_Y) return shaftLinear(y);
+  const hipBlend = HIP_JOINT_Y + BLEND_H;
+  if (y <= hipBlend) {
+    return hermite(y, HIP_JOINT_Y, HIP_JOINT_Y + HIP_RAISE_M, SHAFT_SLOPE, hipBlend, hipBlend + HIP_RAISE_M, 1);
   }
   if (y <= ILIOCRISTALE_Y) return y + HIP_RAISE_M;
   const abdoLo = ILIOCRISTALE_Y + BLEND_H;
@@ -127,9 +128,9 @@ export function dMapY(y: number): number {
   if (y <= KNEE_Y) return 1;
   const kneeBlend = KNEE_Y + BLEND_H;
   if (y <= kneeBlend) return hermiteDeriv(y, KNEE_Y, KNEE_Y, 1, kneeBlend, shaftLinear(kneeBlend), SHAFT_SLOPE);
-  const hipBlend = HIP_JOINT_Y - BLEND_H;
-  if (y <= hipBlend) return SHAFT_SLOPE;
-  if (y <= HIP_JOINT_Y) return hermiteDeriv(y, hipBlend, shaftLinear(hipBlend), SHAFT_SLOPE, HIP_JOINT_Y, HIP_JOINT_Y + HIP_RAISE_M, 1);
+  if (y <= HIP_JOINT_Y) return SHAFT_SLOPE;
+  const hipBlend = HIP_JOINT_Y + BLEND_H;
+  if (y <= hipBlend) return hermiteDeriv(y, HIP_JOINT_Y, HIP_JOINT_Y + HIP_RAISE_M, SHAFT_SLOPE, hipBlend, hipBlend + HIP_RAISE_M, 1);
   if (y <= ILIOCRISTALE_Y) return 1;
   const abdoLo = ILIOCRISTALE_Y + BLEND_H;
   const abdoHi = BREAST_Y0 - BLEND_H;
@@ -147,11 +148,11 @@ export function invMapY(y: number): number {
   if (y <= kneeBlendOut) {
     return invHermite(y, KNEE_Y, KNEE_Y, 1, kneeBlend, kneeBlendOut, SHAFT_SLOPE);
   }
-  const hipBlend = HIP_JOINT_Y - BLEND_H;
-  const hipBlendOut = shaftLinear(hipBlend);
-  if (y <= hipBlendOut) return KNEE_Y + (y - KNEE_Y) * (SHAFT0 / SHAFT1);
-  if (y <= HIP_JOINT_Y + HIP_RAISE_M) {
-    return invHermite(y, hipBlend, hipBlendOut, SHAFT_SLOPE, HIP_JOINT_Y, HIP_JOINT_Y + HIP_RAISE_M, 1);
+  if (y <= HIP_JOINT_Y + HIP_RAISE_M) return KNEE_Y + (y - KNEE_Y) * (SHAFT0 / SHAFT1);
+  const hipBlend = HIP_JOINT_Y + BLEND_H;
+  const hipBlendOut = hipBlend + HIP_RAISE_M;
+  if (y <= hipBlendOut) {
+    return invHermite(y, HIP_JOINT_Y, HIP_JOINT_Y + HIP_RAISE_M, SHAFT_SLOPE, hipBlend, hipBlendOut, 1);
   }
   if (y <= ILIOCRISTALE_TARGET_Y) return y - HIP_RAISE_M;
   const abdoLo = ILIOCRISTALE_Y + BLEND_H;

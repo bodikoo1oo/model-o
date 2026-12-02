@@ -43,11 +43,11 @@ def map_y(y: float) -> float:
     knee_blend = KNEE_Y + BLEND_H
     if y <= knee_blend:
         return _hermite(y, KNEE_Y, KNEE_Y, 1.0, knee_blend, _shaft_linear(knee_blend), _SHAFT_SLOPE)
-    hip_blend = HIP_JOINT_Y - BLEND_H
-    if y <= hip_blend:
-        return _shaft_linear(y)
     if y <= HIP_JOINT_Y:
-        return _hermite(y, hip_blend, _shaft_linear(hip_blend), _SHAFT_SLOPE, HIP_JOINT_Y, HIP_JOINT_Y + HIP_RAISE_M, 1.0)
+        return _shaft_linear(y)
+    hip_blend = HIP_JOINT_Y + BLEND_H
+    if y <= hip_blend:
+        return _hermite(y, HIP_JOINT_Y, HIP_JOINT_Y + HIP_RAISE_M, _SHAFT_SLOPE, hip_blend, hip_blend + HIP_RAISE_M, 1.0)
     if y <= ILIOCRISTALE_Y:
         return y + HIP_RAISE_M
     abdo_lo = ILIOCRISTALE_Y + BLEND_H
