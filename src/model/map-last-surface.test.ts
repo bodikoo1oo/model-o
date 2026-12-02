@@ -15,7 +15,7 @@ import { parseMakeHumanSkin, type MakeHumanSkinData } from "./mh-skin.ts";
 import { parseHraOrgans, type OrgansMeta } from "./hra-organs.ts";
 import { wrapSkinOverOfficialBreast, BREAST_TISSUE_ID_RE } from "./breast-envelope.ts";
 import { fairHipStep } from "./hip-fairing.ts";
-import { applyDisplayVerticalRemap } from "./vertical-remap.ts";
+import { applyDisplayVerticalRemap, mapY } from "./vertical-remap.ts";
 import { decodeBodyPartsMuscles, type MusclesMeta } from "./bp3d-muscles.ts";
 import { buildSkinSurfaceIndex, signedSkinDistance } from "./skin-surface-distance.ts";
 
@@ -127,6 +127,46 @@ function fatOutsideMm(pos: Float32Array, catalog: readonly { v0: number; verts: 
   return { n, nOut, maxMm: maxD * 1000 };
 }
 
+
+/** Front (max z) or back (min z) mid-sagittal contour at a station y, from edge–plane hits with |x| ≤ xCap. */
+function sagittalZ(pos: Float32Array, skin: MakeHumanSkinData, y: number, front: boolean, xCap = 0.05): number | null {
+  const I = skin.indices;
+  let best: number | null = null;
+  for (let t = 0; t < I.length; t += 3) {
+    for (let e = 0; e < 3; e++) {
+      const a = I[t + e]!, b = I[t + (e + 1) % 3]!;
+      const ya = pos[a * 3 + 1]!, yb = pos[b * 3 + 1]!;
+      if ((ya - y) * (yb - y) > 0 || ya === yb) continue;
+      const u = (y - ya) / (yb - ya);
+      const x = pos[a * 3]! + u * (pos[b * 3]! - pos[a * 3]!);
+      if (Math.abs(x) > xCap) continue;
+      const z = pos[a * 3 + 2]! + u * (pos[b * 3 + 2]! - pos[a * 3 + 2]!);
+      if (best == null || (front ? z > best : z < best)) best = z;
+    }
+  }
+  return best;
+}
+
+function sagittalDevMm(before: Float32Array, after: Float32Array, skin: MakeHumanSkinData, y0: number, y1: number) {
+  let maxF = 0, maxB = 0, yF = y0, yB = y0, n = 0;
+  for (let y = y0; y <= y1 + 1e-9; y += 0.002) {
+    const zfB = sagittalZ(before, skin, y, true);
+    const zfA = sagittalZ(after, skin, mapY(y), true);
+    const zbB = sagittalZ(before, skin, y, false);
+    const zbA = sagittalZ(after, skin, mapY(y), false);
+    if (zfB != null && zfA != null) {
+      const d = Math.abs(zfA - zfB);
+      if (d > maxF) { maxF = d; yF = y; }
+      n++;
+    }
+    if (zbB != null && zbA != null) {
+      const d = Math.abs(zbA - zbB);
+      if (d > maxB) { maxB = d; yB = y; }
+    }
+  }
+  return { maxFrontMm: maxF * 1000, maxBackMm: maxB * 1000, yFront: yF, yBack: yB, n };
+}
+
 describe("map-last surface (soft tissue, smoothness, breast)", () => {
   let beforeSkin: MakeHumanSkinData;
   let afterSkin: MakeHumanSkinData;
@@ -203,5 +243,28 @@ describe("map-last surface (soft tissue, smoothness, breast)", () => {
     console.log(`bust: before z=${(b.zmax * 1000).toFixed(2)} prot=${(b.protrusion * 1000).toFixed(2)} y=${b.yAt.toFixed(3)}; after z=${(a.zmax * 1000).toFixed(2)} prot=${(a.protrusion * 1000).toFixed(2)} y=${a.yAt.toFixed(3)}`);
     assert.ok(Math.abs(a.zmax - b.zmax) < 0.003, `zmax Δ ${((a.zmax - b.zmax) * 1000).toFixed(2)} mm`);
     assert.ok(Math.abs(a.protrusion - b.protrusion) < 0.003, `protrusion Δ ${((a.protrusion - b.protrusion) * 1000).toFixed(2)} mm`);
+  });
+
+  it("sagittal contour after map tracks the unmapped contour reparameterised by mapY (front and back, y 0.85–1.15)", () => {
+    // z_after(mapY(y)) ≈ z_before(y). The cinch is x-only, so a large
+    // front error would mean the y-displacement still has a kink, not a
+    // z pull. Cap is 4 mm; the number below is measured on this fixture.
+    const e = sagittalDevMm(beforeSkin.positions, afterSkin.positions, afterSkin, 0.85, 1.15);
+    console.log(`sagittal y 0.85-1.15: front max ${e.maxFrontMm.toFixed(2)} mm at unmapped y=${e.yFront.toFixed(3)}; back max ${e.maxBackMm.toFixed(2)} mm at y=${e.yBack.toFixed(3)} n=${e.n}`);
+    assert.ok(e.maxFrontMm <= 4, `front contour Δ ${e.maxFrontMm.toFixed(2)} mm > 4 mm at y ${e.yFront.toFixed(3)}`);
+    assert.ok(e.maxBackMm <= 4, `back contour Δ ${e.maxBackMm.toFixed(2)} mm > 4 mm at y ${e.yBack.toFixed(3)}`);
+  });
+
+  it("map-last + cinch does not change vertex z (cinch is x-only; smoothed dz stays 0)", () => {
+    let maxDz = 0, n = 0;
+    const keep = armKeep(afterSkin);
+    for (let i = 0; i < beforeSkin.positions.length; i += 3) {
+      if (!keep(i / 3)) continue;
+      const dz = Math.abs(afterSkin.positions[i + 2]! - beforeSkin.positions[i + 2]!);
+      if (dz > maxDz) maxDz = dz;
+      n++;
+    }
+    console.log(`max |Δz| over trunk verts ${ (maxDz * 1000).toFixed(4) } mm n=${n}`);
+    assert.ok(maxDz < 1e-6, `cinch/smooth changed z by ${(maxDz * 1000).toFixed(3)} mm`);
   });
 });

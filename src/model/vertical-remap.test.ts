@@ -8,7 +8,7 @@ import {
   HIP_RAISE_M, ILIOCRISTALE_TARGET_Y, ILIOCRISTALE_Y, KNEE_Y, SUPRASTERNALE_Y,
   CHESTHEIGHT_Y, HIP_JOINT_Y, BLEND_H, BREAST_Y0, BREAST_Y1, BREAST_DELTA, dMapY,
   isArmBone, isArmMuscle, isGirdleBone, isPelvisBone, invMapY, mapY,
-  applyDisplayVerticalRemap,
+  applyDisplayVerticalRemap, dSmoothBandWeight, dSmoothPinWeight, D_SMOOTH_Y0, D_SMOOTH_Y1,
 } from "./vertical-remap.ts";
 
 const json = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "vertical-remap.json"), "utf8"));
@@ -175,5 +175,19 @@ describe("applyDisplayVerticalRemap (map-last)", () => {
     const d1 = pack[4]! - 1.2, e1 = seated[4]! - 1.2;
     assert.ok(Math.abs(d0 - e0) < 1e-6, `index 0 fade y-shift pack ${d0} seated ${e0}`);
     assert.ok(Math.abs(d1 - e1) < 1e-6, `index 1 fade y-shift pack ${d1} seated ${e1}`);
+  });
+});
+
+describe("displacement-field smooth weights", () => {
+  it("is 0 outside [0.80, 1.15], 1 in the open band, and pins iliocristale", () => {
+    assert.equal(dSmoothBandWeight(0.79), 0);
+    assert.equal(dSmoothBandWeight(1.16), 0);
+    assert.ok(dSmoothBandWeight(0.90) > 0.99);
+    assert.ok(dSmoothBandWeight(1.00) > 0.99);
+    assert.ok(dSmoothBandWeight(D_SMOOTH_Y0 + 0.01) > 0 && dSmoothBandWeight(D_SMOOTH_Y0 + 0.01) < 1);
+    assert.ok(dSmoothBandWeight(D_SMOOTH_Y1 - 0.01) > 0 && dSmoothBandWeight(D_SMOOTH_Y1 - 0.01) < 1);
+    assert.equal(dSmoothPinWeight(ILIOCRISTALE_Y), 1);
+    assert.equal(dSmoothPinWeight(ILIOCRISTALE_Y + 0.02), 0);
+    assert.equal(dSmoothPinWeight(SUPRASTERNALE_Y), 0);
   });
 });
