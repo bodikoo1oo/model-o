@@ -497,6 +497,37 @@ export type DisplayRemapOpts = {
  */
 export const DISPLAY_MAP_LAST = false;
 
+/** Unmapped-y band in which the map+cinch displacement is Taubin-smoothed. */
+export const D_SMOOTH_Y0 = 0.80;
+export const D_SMOOTH_Y1 = 1.15;
+export const D_SMOOTH_FADE = 0.03;
+/** Tight pin around the unmapped iliocristale ring so the ANSUR raise stays. */
+export const D_SMOOTH_ANCHOR_R = 0.010;
+export const D_SMOOTH_ITERS = 12;
+export const D_SMOOTH_LAMBDA = 0.5;
+export const D_SMOOTH_MU = -0.53;
+
+function smoothstep(a: number, b: number, x: number): number {
+  if (a === b) return x >= b ? 1 : 0;
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+/** 1 inside the open band, 0 outside, smoothstep fade at each edge. */
+export function dSmoothBandWeight(yUnmapped: number): number {
+  return smoothstep(D_SMOOTH_Y0, D_SMOOTH_Y0 + D_SMOOTH_FADE, yUnmapped)
+    * (1 - smoothstep(D_SMOOTH_Y1 - D_SMOOTH_FADE, D_SMOOTH_Y1, yUnmapped));
+}
+
+/** 1 at an anchor (hold the original d), 0 away from it. */
+export function dSmoothPinWeight(yUnmapped: number): number {
+  // Suprasternale and stature already sit outside the band. Iliocristale
+  // is inside it and must keep the ANSUR II raise (0.94912 → 0.99573).
+  const d = Math.abs(yUnmapped - ILIOCRISTALE_Y);
+  if (d >= D_SMOOTH_ANCHOR_R) return 0;
+  return 1 - smoothstep(0, D_SMOOTH_ANCHOR_R, d);
+}
+
 export function applyDisplayVerticalRemap(targets: DisplayRemapTargets, opts?: DisplayRemapOpts): void {
   let fade: Float32Array | null = null;
   // Sample nearest-skin fade from UNMAPPED skin so attachments share the skin's
@@ -527,13 +558,174 @@ export function applyDisplayVerticalRemap(targets: DisplayRemapTargets, opts?: D
       if (k) fadeCache.set(k, weightsFromSkinFade(m.positions, skinPosUnmapped, fade));
     }
   }
+  // Unmapped copies for sampling the smoothed field at the same pre-map
+  // position the fade already uses (nearest skin vertex).
+  const skelUnmapped = targets.skeleton && !applied.has(targets.skeleton.positions)
+    ? targets.skeleton.positions.slice() : null;
+  const meshUnmapped = (targets.meshes ?? []).map((m) => applied.has(m.positions) ? null : m.positions.slice());
   if (targets.skeleton) mapMesh(targets.skeleton, fade, skinPosUnmapped, fadeCache);
   if (targets.meshes) for (const m of targets.meshes) mapMesh(m, fade, skinPosUnmapped, fadeCache);
   const nSkin = skin ? skin.positions.length / 3 : 0;
   const wantCinch = opts?.cinchWaist ?? nSkin > 1000;
   if (wantCinch && skin) cinchOmphalion(targets, fade);
+  if (skin && skinPosUnmapped && skin.indices && nSkin > 1000) {
+    smoothDisplacementField(targets, skinPosUnmapped, skelUnmapped, meshUnmapped);
+  }
   recomputeMappedNormals(targets);
   if (skin) keepDisplayMusclesInsideSkin(targets, skin);
+}
+
+/**
+ * Smooth d = mapped − unmapped on the skin graph (Taubin λ|μ, Taubin 1995)
+ * inside the unmapped band [0.80, 1.15], fade at the edges, hold d at the
+ * iliocristale ring. The residual (smooth − raw) is the same spatial field
+ * for every remapped layer, sampled at the unmapped position.
+ */
+function smoothDisplacementField(
+  targets: DisplayRemapTargets,
+  skinUnmapped: Float32Array,
+  skelUnmapped: Float32Array | null,
+  meshUnmapped: (Float32Array | null)[],
+): void {
+  const skin = targets.skin!;
+  const idx = skin.indices!;
+  const n = skin.positions.length / 3;
+  const raw = new Float32Array(n * 3);
+  const hold = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const y0 = skinUnmapped[i * 3 + 1]!;
+    const w = dSmoothBandWeight(y0) * (1 - dSmoothPinWeight(y0));
+    hold[i] = w;
+    raw[i * 3] = skin.positions[i * 3]! - skinUnmapped[i * 3]!;
+    raw[i * 3 + 1] = skin.positions[i * 3 + 1]! - skinUnmapped[i * 3 + 1]!;
+    raw[i * 3 + 2] = skin.positions[i * 3 + 2]! - skinUnmapped[i * 3 + 2]!;
+  }
+  const d = raw.slice();
+  taubinOnField(d, idx, hold, D_SMOOTH_ITERS, D_SMOOTH_LAMBDA, D_SMOOTH_MU);
+  // Residual r = smooth − raw; add r (not replace d) so fade/rigid map
+  // outside the band is untouched.
+  const residual = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) residual[i] = d[i]! - raw[i]!;
+  for (let i = 0; i < n; i++) {
+    skin.positions[i * 3] = skin.positions[i * 3]! + residual[i * 3]!;
+    skin.positions[i * 3 + 1] = skin.positions[i * 3 + 1]! + residual[i * 3 + 1]!;
+    skin.positions[i * 3 + 2] = skin.positions[i * 3 + 2]! + residual[i * 3 + 2]!;
+  }
+  // The residual is for the displayed skin envelope and the fat that
+  // sits on it (cinch: true). Applying it to bones / muscles / viscera
+  // by nearest-skin samples shears official-pack attachments (psoas,
+  // lats, costal cartilage, ureters). Those layers already share mapY
+  // and the x-only cinch does not touch them.
+  const apply = (positions: Float32Array, unmapped: Float32Array) => {
+    const hit = nearestSkinIndex(unmapped, skinUnmapped);
+    const m = positions.length / 3;
+    for (let i = 0; i < m; i++) {
+      const j = hit[i]!;
+      if (j < 0) continue;
+      positions[i * 3] = positions[i * 3]! + residual[j * 3]!;
+      positions[i * 3 + 1] = positions[i * 3 + 1]! + residual[j * 3 + 1]!;
+      positions[i * 3 + 2] = positions[i * 3 + 2]! + residual[j * 3 + 2]!;
+    }
+  };
+  void skelUnmapped;
+  if (targets.meshes) {
+    for (let k = 0; k < targets.meshes.length; k++) {
+      const mesh = targets.meshes[k]!;
+      const u = meshUnmapped[k];
+      if (!u || !mesh.cinch) continue;
+      apply(mesh.positions, u);
+      stampBounds(mesh);
+    }
+  }
+  if (skin.ymin != null || skin.ymax != null) {
+    const b = remapYBounds(skin.positions);
+    if (skin.ymin != null) skin.ymin = b.ymin;
+    if (skin.ymax != null) skin.ymax = b.ymax;
+  }
+}
+
+function taubinOnField(
+  d: Float32Array,
+  idx: ArrayLike<number>,
+  weight: Float32Array,
+  iters: number,
+  lambda: number,
+  mu: number,
+): void {
+  const n = d.length / 3;
+  const nb: number[][] = Array.from({ length: n }, () => []);
+  const seen = new Set<number>();
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t]!, b = idx[t + 1]!, c = idx[t + 2]!;
+    for (const [i, j] of [[a, b], [b, c], [c, a]] as [number, number][]) {
+      const k = i < j ? i * n + j : j * n + i;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      nb[i]!.push(j);
+      nb[j]!.push(i);
+    }
+  }
+  const tmp = new Float32Array(d.length);
+  for (let it = 0; it < iters * 2; it++) {
+    const f = it % 2 === 0 ? lambda : mu;
+    for (let v = 0; v < n; v++) {
+      const L = nb[v]!;
+      const w = f * weight[v]!;
+      if (!L.length || w === 0) {
+        tmp[v * 3] = d[v * 3]!;
+        tmp[v * 3 + 1] = d[v * 3 + 1]!;
+        tmp[v * 3 + 2] = d[v * 3 + 2]!;
+        continue;
+      }
+      let sx = 0, sy = 0, sz = 0;
+      for (const u of L) { sx += d[u * 3]!; sy += d[u * 3 + 1]!; sz += d[u * 3 + 2]!; }
+      const k = L.length;
+      tmp[v * 3] = d[v * 3]! + w * (sx / k - d[v * 3]!);
+      tmp[v * 3 + 1] = d[v * 3 + 1]! + w * (sy / k - d[v * 3 + 1]!);
+      tmp[v * 3 + 2] = d[v * 3 + 2]! + w * (sz / k - d[v * 3 + 2]!);
+    }
+    d.set(tmp);
+  }
+}
+
+const SAMPLE_CELL = 0.04;
+
+/** Nearest skin-vertex index in the unmapped frame, same grid as the arm fade. */
+export function nearestSkinIndex(positions: Float32Array, skinPos: Float32Array): Int32Array {
+  const grid = new Map<string, number[]>();
+  const ns = skinPos.length / 3;
+  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  for (let i = 0; i < ns; i++) {
+    const k = key(
+      Math.floor(skinPos[i * 3]! / SAMPLE_CELL),
+      Math.floor(skinPos[i * 3 + 1]! / SAMPLE_CELL),
+      Math.floor(skinPos[i * 3 + 2]! / SAMPLE_CELL),
+    );
+    let list = grid.get(k);
+    if (!list) grid.set(k, (list = []));
+    list.push(i);
+  }
+  const n = positions.length / 3;
+  const out = new Int32Array(n);
+  out.fill(-1);
+  for (let i = 0; i < n; i++) {
+    const px = positions[i * 3]!, py = positions[i * 3 + 1]!, pz = positions[i * 3 + 2]!;
+    const cx = Math.floor(px / SAMPLE_CELL), cy = Math.floor(py / SAMPLE_CELL), cz = Math.floor(pz / SAMPLE_CELL);
+    let bestI = -1, bestD = Infinity;
+    for (let r = 0; r <= 3; r++) {
+      for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let c = -r; c <= r; c++) {
+        const list = grid.get(key(cx + a, cy + b, cz + c));
+        if (!list) continue;
+        for (const j of list) {
+          const dd = (skinPos[j * 3]! - px) ** 2 + (skinPos[j * 3 + 1]! - py) ** 2 + (skinPos[j * 3 + 2]! - pz) ** 2;
+          if (dd < bestD) { bestD = dd; bestI = j; }
+        }
+      }
+      if (bestI >= 0 && r >= 1) break;
+    }
+    out[i] = bestI;
+  }
+  return out;
 }
 
 function recomputeMappedNormals(targets: DisplayRemapTargets): void {
